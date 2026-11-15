@@ -26,6 +26,7 @@ nauczyciela z podstroną (np. `/lekcja`).
 | Uczniowie – symulator       | `http://<IP-komputera-nauczyciela>/obwod`    |
 | Uczniowie – budżet domowy   | `http://<IP-komputera-nauczyciela>/budzet`   |
 | Gra „Wyścig do 60” (projektor) | `http://localhost/wyscig`                |
+| Dzwonek (zegar lekcji, tylko nauczyciel) | `http://localhost/dzwonek`     |
 
 Panel nauczyciela sam pokazuje adresy dla uczniów (z adresami kart sieciowych komputera) przy każdej aplikacji.
 Strony ucznia i nauczyciela są podpisane „Lekcja Informatyki” (nagłówki i tytuły kart w `wwwroot/lekcja.html` i `wwwroot/teacher.html`).

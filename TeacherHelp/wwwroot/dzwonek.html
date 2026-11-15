@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dzwonek</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="dzwonek.css">
+</head>
+<body class="bell-page">
+  <header>
+    <h1>🔔 Dzwonek</h1>
+    <div class="header-right">
+      <button id="btn-settings" type="button" class="secondary">⚙️ Ustawienia</button>
+      <button id="btn-full" type="button" class="secondary" title="Pełny ekran" aria-label="Pełny ekran">⛶</button>
+    </div>
+  </header>
+
+  <main class="bell-main">
+    <button id="unlock" type="button" class="bell-unlock">🔇 Kliknij, aby włączyć sygnał dźwiękowy</button>
+
+    <section id="bell" class="bell" aria-live="polite">
+      <div id="clock" class="bell-clock">--:--:--</div>
+      <div id="date" class="bell-date"></div>
+      <div id="status" class="bell-status"></div>
+      <div id="countdown" class="bell-countdown"></div>
+      <div id="progress" class="bell-progress hidden"><div id="progress-bar"></div></div>
+      <div id="note" class="bell-note hidden"></div>
+    </section>
+
+    <details class="bell-today card">
+      <summary>Plan na dziś</summary>
+      <ol id="today" class="bell-list"></ol>
+    </details>
+  </main>
+
+  <dialog id="settings" class="bell-settings">
+    <form method="dialog" id="settings-form">
+      <h2>Ustawienia</h2>
+
+      <h3>Godziny lekcji</h3>
+      <p class="muted">Przerwy to czas między kolejnymi lekcjami.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Lekcja</th><th>Początek</th><th>Koniec</th><th>Przerwa po</th><th></th></tr></thead>
+          <tbody id="lessons-body"></tbody>
+        </table>
+      </div>
+      <button id="btn-add-lesson" type="button" class="secondary">+ Dodaj lekcję</button>
+
+      <h3>Moje dyżury</h3>
+      <p class="muted">Zaznacz przerwy, na których masz dyżur.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Przerwa</th><th>Pn</th><th>Wt</th><th>Śr</th><th>Cz</th><th>Pt</th></tr></thead>
+          <tbody id="duties-body"></tbody>
+        </table>
+      </div>
+
+      <h3>Sygnał</h3>
+      <div class="bell-fields">
+        <label>Minut przed końcem lekcji
+          <input id="warn-minutes" type="number" min="1" max="30" step="1" required>
+        </label>
+        <label>Dźwięk
+          <select id="sound"></select>
+        </label>
+        <label>Głośność
+          <input id="volume" type="range" min="0" max="1" step="0.05">
+        </label>
+        <button id="btn-test" type="button" class="secondary">▶ Testuj</button>
+      </div>
+
+      <h3>Kopia ustawień</h3>
+      <div class="bell-fields">
+        <button id="btn-export" type="button" class="secondary">💾 Eksportuj do pliku</button>
+        <button id="btn-import" type="button" class="secondary">📂 Importuj z pliku…</button>
+        <input id="import-file" type="file" accept=".json,application/json" hidden>
+        <button id="btn-defaults" type="button" class="secondary">↺ Przywróć domyślne</button>
+      </div>
+
+      <div id="settings-error" class="error"></div>
+      <div class="bell-actions">
+        <button id="btn-cancel" type="button" class="secondary">Anuluj</button>
+        <button id="btn-save" type="submit">Zapisz</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="dzwonek.js"></script>
+</body>
+</html>

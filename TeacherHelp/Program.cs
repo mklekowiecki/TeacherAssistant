@@ -86,6 +86,7 @@ var pages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     ["/obwod"] = "/obwod.html",
     ["/budzet"] = "/budzet.html",
     ["/wyscig"] = "/wyscig.html",
+    ["/dzwonek"] = "/dzwonek.html",
     ["/nauczyciel"] = "/teacher.html",
 };
 app.UseForwardedHeaders();

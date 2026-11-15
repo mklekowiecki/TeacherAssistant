@@ -1,0 +1,62 @@
+/* Dzwonek – zegar lekcji/przerw dla nauczyciela. Kolory z tokenów style.css. */
+.bell-page { --warn: #d97706; --warn-bg: #fff4e0; --duty: #7c3aed; --duty-bg: #f1eafe; }
+@media (prefers-color-scheme: dark) {
+  .bell-page { --warn: #f5a524; --warn-bg: #3a2a10; --duty: #b392f5; --duty-bg: #2c2140; }
+}
+.bell-main { max-width: 900px; }
+
+.bell-unlock {
+  display: block; width: 100%; margin-bottom: 16px; background: var(--warn-bg); color: var(--text);
+  border-color: var(--warn);
+}
+
+.bell { text-align: center; padding: 4vh 0 3vh; border-radius: var(--radius); transition: background-color .3s; }
+.bell-clock {
+  font-size: clamp(4rem, 18vw, 11rem); font-weight: 700; line-height: 1;
+  font-variant-numeric: tabular-nums; letter-spacing: -.03em;
+}
+.bell-date { color: var(--muted); font-size: 1.1rem; margin-top: 6px; }
+.bell-date::first-letter { text-transform: uppercase; }
+.bell-status { font-size: clamp(1.4rem, 5vw, 2.4rem); font-weight: 700; margin-top: 4vh; }
+.bell-countdown { font-size: clamp(1.1rem, 3.5vw, 1.6rem); color: var(--muted); font-variant-numeric: tabular-nums; margin-top: 4px; }
+.bell-progress { height: 12px; max-width: 560px; margin: 18px auto 0; background: var(--bar-bg); border-radius: 999px; overflow: hidden; }
+.bell-progress > div { height: 100%; width: 0; background: var(--accent); transition: width 1s linear; }
+.bell-note {
+  display: inline-block; margin-top: 18px; padding: 6px 16px; border-radius: 999px; font-weight: 600;
+  background: var(--duty-bg); color: var(--duty); border: 1px solid var(--duty);
+}
+
+.bell.warn { background: var(--warn-bg); }
+.bell.warn .bell-status, .bell.warn .bell-countdown { color: var(--warn); }
+.bell.warn .bell-progress > div { background: var(--warn); }
+.bell.duty { background: var(--duty-bg); }
+.bell.duty .bell-status { color: var(--duty); }
+.bell.duty .bell-progress > div { background: var(--duty); }
+.bell.ringing { animation: bell-flash 1s ease-in-out 5; }
+@keyframes bell-flash { 50% { background: color-mix(in srgb, var(--warn) 35%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .bell.ringing { animation: none; } }
+
+.bell-today { margin-top: 24px; padding: 12px 20px; }
+.bell-today summary { cursor: pointer; font-weight: 600; }
+.bell-list { margin: 10px 0 0; padding-left: 0; list-style: none; font-variant-numeric: tabular-nums; }
+.bell-list li { padding: 3px 8px; border-radius: 6px; display: flex; gap: 12px; }
+.bell-list li.break { color: var(--muted); font-size: .9rem; }
+.bell-list li.duty { color: var(--duty); font-weight: 600; }
+.bell-list li.now { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+
+.bell-settings {
+  width: min(720px, calc(100vw - 32px)); max-height: calc(100vh - 32px); border: 1px solid var(--border);
+  border-radius: var(--radius); background: var(--surface); color: var(--text); box-shadow: var(--shadow-lg); padding: 20px;
+}
+.bell-settings::backdrop { background: rgba(0,0,0,.45); }
+.bell-settings h2 { margin-top: 0; }
+.bell-settings h3 { margin: 22px 0 4px; }
+.bell-settings p.muted { margin: 0 0 8px; }
+.bell-settings .table-wrap { margin-bottom: 8px; }
+.bell-settings td input[type=time] { padding: 4px 6px; }
+.bell-settings td input[type=checkbox] { width: 20px; height: 20px; }
+.bell-settings td.actions button { padding: 2px 8px; min-height: 30px; }
+.bell-fields { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: end; }
+.bell-fields label { display: flex; flex-direction: column; gap: 4px; font-size: .9rem; }
+.bell-fields input[type=number] { width: 90px; }
+.bell-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
