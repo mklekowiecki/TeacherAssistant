@@ -1074,60 +1074,157 @@ const Store = {
    DŹWIĘK (Web Audio API, styl 8-bit)
    ===================================================================== */
 const Sound = {
-  ctx: null, master: null, noiseBuf: null,
+  // Wszystkie dźwięki są syntezowane w Web Audio (bez plików, działa offline):
+  // szum biały/brązowy + filtry + obwiednie, pogłos z generowanej odpowiedzi impulsowej.
+  ctx: null, master: null, dry: null, wet: null, white: null, brown: null,
   ensure() {
     try {
       if (!this.ctx) {
         const AC = window.AudioContext || window.webkitAudioContext;
         if (!AC) return;
-        this.ctx = new AC();
-        this.master = this.ctx.createGain();
-        this.master.gain.value = APP.settings.volume * 0.5;
-        this.master.connect(this.ctx.destination);
-        const len = this.ctx.sampleRate * 0.6;
-        this.noiseBuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
-        const d = this.noiseBuf.getChannelData(0);
-        for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+        const c = this.ctx = new AC(), sr = c.sampleRate;
+        // master → kompresor (żeby wybuchy nie przesterowały) → głośniki
+        const comp = c.createDynamicsCompressor();
+        comp.threshold.value = -14; comp.knee.value = 10; comp.ratio.value = 5; comp.attack.value = 0.003; comp.release.value = 0.25;
+        this.master = c.createGain();
+        this.master.gain.value = APP.settings.volume * 0.7;
+        this.master.connect(comp); comp.connect(c.destination);
+        this.dry = c.createGain(); this.dry.connect(this.master);
+        // pogłos „portu”: zanikający szum stereo ~2,2 s
+        const rev = c.createConvolver(), irLen = Math.floor(sr * 2.2), ir = c.createBuffer(2, irLen, sr);
+        for (let ch = 0; ch < 2; ch++) {
+          const d = ir.getChannelData(ch);
+          for (let i = 0; i < irLen; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / irLen, 3.2);
+        }
+        rev.buffer = ir;
+        this.wet = c.createGain(); this.wet.gain.value = 0.32;
+        this.wet.connect(rev); rev.connect(this.master);
+        // bufory szumu (3 s): biały i brązowy (głęboki, do huku i dudnienia)
+        const len = sr * 3;
+        this.white = c.createBuffer(1, len, sr); this.brown = c.createBuffer(1, len, sr);
+        const w = this.white.getChannelData(0), b = this.brown.getChannelData(0);
+        let last = 0;
+        for (let i = 0; i < len; i++) {
+          const r = Math.random() * 2 - 1; w[i] = r;
+          last = (last + 0.02 * r) / 1.02; b[i] = last * 3.5;
+        }
       }
       if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
     } catch (e) { this.ctx = null; }
   },
-  setVolume(v) { if (this.master) this.master.gain.setTargetAtTime(v * 0.5, this.ctx.currentTime, 0.05); },
-  tone(f, t, dur, type = 'square', vol = 0.22, slide) {
-    const c = this.ctx, o = c.createOscillator(), g = c.createGain();
-    o.type = type; o.frequency.setValueAtTime(f, t);
-    if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + dur);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(vol, t + 0.008);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g); g.connect(this.master);
-    o.start(t); o.stop(t + dur + 0.03);
+  setVolume(v) { if (this.master) this.master.gain.setTargetAtTime(v * 0.7, this.ctx.currentTime, 0.05); },
+  out(node, wet = 0.5) {           // podłącz do wyjścia: sucho + część w pogłos
+    node.connect(this.dry);
+    if (wet > 0) { const g = this.ctx.createGain(); g.gain.value = wet; node.connect(g); g.connect(this.wet); }
   },
-  noise(t, dur, vol = 0.3, freq = 1200) {
+  env(g, t, a, peak, dur, curve = 'exp') {
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(peak, t + a);
+    if (curve === 'exp') g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    else g.gain.linearRampToValueAtTime(0.0001, t + dur);
+  },
+  // szum przez filtr: o = {buf, type, f0, f1, q, a, vol, dur, wet, off}
+  nz(t, o) {
     const c = this.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
-    s.buffer = this.noiseBuf; f.type = 'lowpass'; f.frequency.setValueAtTime(freq, t); f.frequency.exponentialRampToValueAtTime(120, t + dur);
-    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    s.connect(f); f.connect(g); g.connect(this.master);
-    s.start(t); s.stop(t + dur + 0.03);
+    s.buffer = o.buf || this.white;
+    f.type = o.type || 'lowpass'; f.Q.value = o.q || 0.7;
+    f.frequency.setValueAtTime(o.f0, t);
+    if (o.f1) f.frequency.exponentialRampToValueAtTime(o.f1, t + o.dur);
+    this.env(g, t, o.a || 0.005, o.vol, o.dur);
+    s.connect(f); f.connect(g); this.out(g, o.wet ?? 0.5);
+    s.start(t, o.off ?? Math.random() * 1.5); s.stop(t + o.dur + 0.05);
+  },
+  // oscylator z obwiednią i opcjonalnym zjazdem częstotliwości
+  osc(t, o) {
+    const c = this.ctx, v = c.createOscillator(), g = c.createGain();
+    v.type = o.type || 'sine';
+    v.frequency.setValueAtTime(o.f0, t);
+    if (o.f1) v.frequency.exponentialRampToValueAtTime(o.f1, t + (o.slide || o.dur));
+    if (o.detune) v.detune.value = o.detune;
+    this.env(g, t, o.a || 0.005, o.vol, o.dur, o.curve);
+    let node = g;
+    if (o.lp) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = o.lp; f.Q.value = o.q || 0.7; g.connect(f); node = f; }
+    v.connect(g); this.out(node, o.wet ?? 0.4);
+    v.start(t); v.stop(t + o.dur + 0.05);
+    return v;
+  },
+  // --- efekty bitewne ---
+  cannon(t) {
+    this.osc(t, { f0: 120, f1: 38, slide: 0.35, dur: 0.6, vol: 0.9, wet: 0.6 });                          // uderzenie w klatkę
+    this.nz(t, { buf: this.brown, f0: 1400, f1: 120, dur: 1.4, vol: 1.0, a: 0.003, wet: 0.8 });          // huk i dudnienie
+    this.nz(t, { type: 'highpass', f0: 2500, dur: 0.07, vol: 0.5, a: 0.001, wet: 0.3 });                 // trzask prochu
+  },
+  splash(t) {
+    this.osc(t, { f0: 220, f1: 70, dur: 0.25, vol: 0.35, wet: 0.2 });                                     // „plum”
+    this.nz(t, { type: 'bandpass', f0: 900, f1: 2600, q: 0.9, dur: 0.35, a: 0.03, vol: 0.55, wet: 0.4 }); // wyrzut wody
+    this.nz(t + 0.18, { type: 'bandpass', f0: 3200, f1: 900, q: 0.6, dur: 1.1, a: 0.08, vol: 0.4, wet: 0.6 }); // opadająca kurtyna
+    for (let i = 0; i < 9; i++) {                                                                            // krople
+      const d = 0.3 + Math.random() * 0.9, f = 900 + Math.random() * 1800;
+      this.osc(t + d, { f0: f, f1: f * 1.6, dur: 0.05, vol: 0.06 + Math.random() * 0.05, wet: 0.5 });
+    }
+  },
+  clang(t, vol = 0.18) {                                                                                     // metaliczne partie niharmoniczne
+    [[311, 1.4], [847, 1.0], [1373, 0.7], [2089, 0.5], [2964, 0.35]].forEach(([f, d], i) =>
+      this.osc(t, { f0: f * (0.97 + Math.random() * 0.06), dur: d, vol: vol / (1 + i * 0.6), a: 0.002, wet: 0.7 }));
+  },
+  explosion(t, big) {
+    const k = big ? 1.25 : 1;
+    this.osc(t, { f0: 90, f1: 28, slide: 0.5, dur: 0.9 * k, vol: 1.0, wet: 0.6 });
+    this.nz(t, { buf: this.brown, f0: 3000, f1: 150, dur: 1.8 * k, vol: 1.1, a: 0.004, wet: 0.9 });
+    this.nz(t, { f0: 6000, f1: 500, dur: 0.5, vol: 0.45, a: 0.002, wet: 0.6 });
+    this.clang(t + 0.01, big ? 0.22 : 0.16);
+    for (let i = 0; i < 12; i++) {                                                                           // spadające odłamki
+      const d = 0.15 + Math.random() * 1.2 * k;
+      this.nz(t + d, { type: 'bandpass', f0: 1500 + Math.random() * 3500, q: 4, dur: 0.03 + Math.random() * 0.05, vol: 0.12 + Math.random() * 0.15, wet: 0.5 });
+    }
+  },
+  sinking(t) {
+    // jęk giętej stali
+    const g = this.osc(t, { type: 'sawtooth', f0: 82, f1: 41, slide: 2.2, dur: 2.4, a: 0.35, vol: 0.22, lp: 380, q: 6, curve: 'lin', wet: 0.8 });
+    const lfo = this.ctx.createOscillator(), lg = this.ctx.createGain();
+    lfo.frequency.value = 5.5; lg.gain.value = 3; lfo.connect(lg); lg.connect(g.frequency);
+    lfo.start(t); lfo.stop(t + 2.5);
+    this.osc(t + 0.5, { type: 'sawtooth', f0: 128, f1: 64, dur: 1.6, a: 0.3, vol: 0.12, lp: 600, q: 8, curve: 'lin', wet: 0.8 });
+    // woda wdzierająca się do kadłuba
+    this.nz(t + 0.2, { buf: this.brown, f0: 700, f1: 200, dur: 2.6, a: 0.5, vol: 0.55, wet: 0.7 });
+    // bąble
+    for (let i = 0; i < 22; i++) {
+      const d = 0.4 + Math.random() * 2.2, f = 250 + Math.random() * 500;
+      this.osc(t + d, { f0: f, f1: f * 2.2, dur: 0.07, vol: 0.08 + Math.random() * 0.07, wet: 0.4 });
+    }
+  },
+  // --- dźwięki okrętowe dla interfejsu ---
+  bell(t, f = 880, vol = 0.22, dur = 1.6) {
+    [[1, 1], [2.0, 0.5], [2.76, 0.35], [5.4, 0.15], [8.9, 0.06]].forEach(([m, a], i) =>
+      this.osc(t, { f0: f * m, dur: dur / (1 + i * 0.5), vol: vol * a, a: 0.002, wet: 0.6 }));
+  },
+  horn(t, dur = 0.65, vol = 0.24) {
+    [[98, 0], [147, 6], [98, -9]].forEach(([f, dt]) =>
+      this.osc(t, { type: 'sawtooth', f0: f, detune: dt, dur, a: 0.07, vol: vol / 2, lp: 520, curve: 'lin', wet: 0.6 }));
+  },
+  brass(t, f, dur, vol = 0.16) {
+    [-7, 7].forEach(dt => this.osc(t, { type: 'sawtooth', f0: f, detune: dt, dur, a: 0.03, vol, lp: f * 3.5, wet: 0.5 }));
   },
   play(name) {
     if (!APP.settings.sound) return;
     this.ensure();
     if (!this.ctx) return;
-    const t = this.ctx.currentTime + 0.01;
-    switch (name) {
-      case 'correct': [523, 659, 784, 1047].forEach((f, i) => this.tone(f, t + i * 0.08, 0.14)); break;
-      case 'wrong': this.tone(330, t, 0.18, 'square', 0.18); this.tone(247, t + 0.18, 0.32, 'square', 0.18, 180); break;
-      case 'tick': this.tone(1400, t, 0.05, 'square', 0.12); break;
-      case 'go': this.tone(660, t, 0.08); this.tone(990, t + 0.09, 0.12); break;
-      case 'click': this.tone(880, t, 0.04, 'square', 0.1); break;
-      case 'fire': this.tone(900, t, 0.25, 'sawtooth', 0.12, 200); break;
-      case 'miss': this.noise(t, 0.45, 0.22, 2500); this.tone(300, t, 0.2, 'triangle', 0.12, 150); break;
-      case 'hit': this.noise(t, 0.4, 0.4, 3000); this.tone(160, t, 0.3, 'square', 0.2, 60); break;
-      case 'sunk': this.noise(t, 0.7, 0.45, 3500); [392, 330, 262, 196].forEach((f, i) => this.tone(f, t + 0.12 + i * 0.1, 0.16, 'square', 0.18)); break;
-      case 'alarm': [0, 0.25, 0.5].forEach(d => this.tone(880, t + d, 0.15, 'square', 0.16)); break;
-      case 'fanfare': [[523, 0], [523, 0.12], [523, 0.24], [659, 0.36], [784, 0.6], [659, 0.84], [784, 0.96], [1047, 1.1]].forEach(([f, d]) => this.tone(f, t + d, d >= 1.1 ? 0.6 : 0.16, 'square', 0.2)); break;
-    }
+    const t = this.ctx.currentTime + 0.02;
+    try {
+      switch (name) {
+        case 'correct': this.bell(t, 1046, 0.2); this.bell(t + 0.22, 1046, 0.2); break;     // dwa uderzenia dzwonu
+        case 'wrong': this.horn(t, 0.75); break;                                            // syrena mgłowa
+        case 'tick': this.nz(t, { type: 'bandpass', f0: 2600, q: 4, dur: 0.04, vol: 1.6, a: 0.001, wet: 0.1 }); this.osc(t, { f0: 1900, dur: 0.03, vol: 0.12, a: 0.001, wet: 0.1 }); break; // tyknięcie zegara
+        case 'go': this.osc(t, { f0: 1650, f1: 2350, slide: 0.12, dur: 0.32, vol: 0.3, a: 0.02, wet: 0.4 }); break;   // gwizdek bosmański
+        case 'click': this.nz(t, { type: 'bandpass', f0: 1800, q: 2, dur: 0.03, vol: 1.2, a: 0.001, wet: 0 }); break;
+        case 'miss': this.cannon(t); this.splash(t + 0.32); break;
+        case 'hit': this.cannon(t); this.explosion(t + 0.3, false); break;
+        case 'sunk': this.cannon(t); this.explosion(t + 0.3, true); this.sinking(t + 1.0); break;
+        case 'alarm': [0, 0.32, 0.9, 1.22].forEach(d => this.bell(t + d, 784, 0.26, 1.2)); break; // „szklanki” – koniec czasu
+        case 'fanfare': [[523, 0, 0.14], [523, 0.15, 0.14], [523, 0.3, 0.14], [659, 0.45, 0.22], [784, 0.7, 0.3], [659, 1.0, 0.14], [784, 1.15, 0.14], [1047, 1.3, 0.9]]
+          .forEach(([f, d, l]) => this.brass(t + d, f, l)); this.bell(t + 1.3, 523, 0.18, 2.2); break;
+      }
+    } catch (e) { /* dźwięk nigdy nie może zatrzymać gry */ }
   },
 };
 
