@@ -116,11 +116,8 @@ input[type=range]{width:300px;height:56px;accent-color:var(--yellow)}
 .fleet-h .fn{flex:1;min-width:0;height:30px;line-height:30px;overflow:hidden}
 .fleet-rows{display:flex;flex-direction:column;gap:9px}
 .frow{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
-.ship{position:relative;display:flex;gap:3px;padding:3px;border:2px solid transparent}
-.ship i{width:24px;height:24px;background:#5a6bb5;border:2px solid #9fb1ff;display:block}
-.ship.sunk i{background:#4a0f35;border-color:var(--mag)}
-.ship.sunk::after{content:"✕";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
-  font:900 26px var(--font-px);color:#fff;text-shadow:0 0 6px var(--mag)}
+.ship{display:block;overflow:visible}
+.ship.sunk{filter:drop-shadow(0 0 5px rgba(255,61,200,.55))}
 .fleet-leg{font:600 17px var(--font);color:var(--muted);margin-top:6px}
 
 /* SVG plansz */
@@ -134,9 +131,17 @@ input[type=range]{width:300px;height:56px;accent-color:var(--yellow)}
 .auto{fill:#6271b0}
 .hit-bg{stroke:#000;stroke-width:11;stroke-linecap:square}
 .hit{stroke:var(--orange);stroke-width:6;stroke-linecap:square}
-.sunk-c{fill:#4a0f35;stroke:var(--mag);stroke-width:3}
-.sunk-x{stroke:#ffc1f1;stroke-width:4}
-.sunk-o{fill:none;stroke:var(--mag);stroke-width:3;stroke-dasharray:7 5}
+.sunk-x{stroke:#ffc1f1;stroke-width:4;stroke-linecap:round}
+/* modele statków (rysowane w jednostkach jednego masztu, obrys bez skalowania) */
+.hull{fill:#5a6bb5;stroke:#cfd9ff;stroke-width:2.5;stroke-linejoin:round}
+.deck{fill:#3a4785;stroke:#9fb1ff;stroke-width:1.5}
+.mast{fill:#e9eeff;stroke:#091034;stroke-width:1.5}
+.wreck .hull{fill:#4a0f35;stroke:var(--mag);stroke-width:3}
+.wreck .deck{fill:#2a0820;stroke:#ff7ad9}
+.wreck .mast{fill:#ff7ad9;stroke:#2a0820}
+.crack{fill:none;stroke:#ffc1f1;stroke-width:2;stroke-linecap:round}
+.frag{fill:#3a4785;stroke:#9fb1ff;stroke-width:2.5}
+.flame{fill:var(--orange);stroke:#ffe27a;stroke-width:1.5;stroke-linejoin:round}
 .aimline{stroke:var(--yellow);stroke-width:3;stroke-dasharray:8 6}
 .aimret{fill:none;stroke:var(--yellow);stroke-width:4}
 .pulse{fill:none;stroke:#fff;stroke-width:3;transform-box:fill-box;transform-origin:center;animation:pulse 1.2s ease-out 2}
@@ -1662,6 +1667,31 @@ function renderBoards(g) {
     fitText($('fleet' + c).querySelector('.fn'), 22, 15);
   });
 }
+// Model statku o długości len w jednostkach masztu: dziób w +x, oś kadłuba na y = 0.
+function mastX(len, k) { return k + (len > 1 ? 0.45 : 0.42); }
+function shipModel(g, len, wreck) {
+  const b = len - 0.08, n = 0.08, ns = { 'vector-effect': 'non-scaling-stroke' };
+  s('path', { ...ns, class: 'hull',
+    d: `M${n},-0.24 L${b - 0.34},-0.24 Q${b - 0.1},-0.2 ${b},0 Q${b - 0.1},0.2 ${b - 0.34},0.24 L${n},0.24 Q${n - 0.06},0 ${n},-0.24 Z` }, g);
+  if (len > 1) s('rect', { ...ns, class: 'deck', x: 0.3, y: -0.12, width: len - 0.95, height: 0.24, rx: 0.06 }, g);
+  for (let k = 0; k < len; k++) s('circle', { ...ns, class: 'mast', cx: mastX(len, k), cy: 0, r: 0.085 }, g);
+  if (wreck) for (let k = 1; k < len; k++)
+    s('path', { ...ns, class: 'crack', d: `M${k - 0.05},-0.24 L${k + 0.06},-0.06 L${k - 0.04},0.08 L${k + 0.04},0.24` }, g);
+  return g;
+}
+function crossAt(parent, cx, cy, d) {
+  s('line', { x1: cx - d, y1: cy - d, x2: cx + d, y2: cy + d, class: 'sunk-x' }, parent);
+  s('line', { x1: cx - d, y1: cy + d, x2: cx + d, y2: cy - d, class: 'sunk-x' }, parent);
+}
+// Statek na planszy (statki stoją na punktach kratowych): poziomy dziobem w prawo, pionowy w górę.
+function drawShipOnBoard(layer, G, sh, wreck) {
+  const xs = sh.cells.map(c => c[0]), ys = sh.cells.map(c => c[1]);
+  const vert = sh.len > 1 && xs[0] === xs[1];
+  const ox = vert ? G.px(xs[0]) : G.px(Math.min(...xs)) - G.step / 2;
+  const oy = vert ? G.py(Math.min(...ys)) + G.step / 2 : G.py(ys[0]);
+  const g = s('g', { class: wreck ? 'wreck' : '', transform: `translate(${ox},${oy}) rotate(${vert ? -90 : 0}) scale(${G.step})` }, layer);
+  return shipModel(g, sh.len, wreck);
+}
 function drawBoardDyn(layer, board, aim, last) {
   layer.replaceChildren();
   const R = CONFIG.range, G = BG, auto = new Set(board.auto);
@@ -1671,21 +1701,20 @@ function drawBoardDyn(layer, board, aim, last) {
       if (auto.has(`${x},${y}`)) s('circle', { cx, cy, r: 5, class: 'auto' }, layer);
       else { s('circle', { cx, cy, r: 12, class: 'miss' }, layer); s('circle', { cx, cy, r: 3.5, class: 'missc' }, layer); }
     } else if (v === CELL.HIT) {
+      // fragment pokładu z ogniem – nie zdradza ułożenia statku
+      s('rect', { x: cx - 16, y: cy - 16, width: 32, height: 32, rx: 8, class: 'frag' }, layer);
+      s('path', { class: 'flame', d: `M${cx + 3},${cy - 4} q-10,-8 -3,-21 q2,8 7,6 q-1,-6 4,-10 q5,15 -2,25 z` }, layer);
       const d = 12;
       for (const cls of ['hit-bg', 'hit']) {
         s('line', { x1: cx - d, y1: cy - d, x2: cx + d, y2: cy + d, class: cls }, layer);
         s('line', { x1: cx - d, y1: cy + d, x2: cx + d, y2: cy - d, class: cls }, layer);
       }
-    } else if (v === CELL.SUNK) {
-      s('rect', { x: cx - 15, y: cy - 15, width: 30, height: 30, class: 'sunk-c' }, layer);
-      s('line', { x1: cx - 9, y1: cy - 9, x2: cx + 9, y2: cy + 9, class: 'sunk-x' }, layer);
-      s('line', { x1: cx - 9, y1: cy + 9, x2: cx + 9, y2: cy - 9, class: 'sunk-x' }, layer);
     }
   }
+  // zatopione: pełny model wraku, na każdym maszcie znak trafienia
   board.ships.filter(sh => sh.sunk).forEach(sh => {
-    const xs = sh.cells.map(c => c[0]), ys = sh.cells.map(c => c[1]);
-    const x0 = G.px(Math.min(...xs)) - 21, x1 = G.px(Math.max(...xs)) + 21, y0 = G.py(Math.max(...ys)) - 21, y1 = G.py(Math.min(...ys)) + 21;
-    s('rect', { x: x0, y: y0, width: x1 - x0, height: y1 - y0, rx: 8, class: 'sunk-o' }, layer);
+    drawShipOnBoard(layer, G, sh, true);
+    sh.cells.forEach(([x, y]) => crossAt(layer, G.px(x), G.py(y), 6));
   });
   if (last) s('circle', { cx: G.px(last.x), cy: G.py(last.y), r: 20, class: 'pulse' }, layer);
   if (aim) {
@@ -1712,16 +1741,18 @@ function renderFleet(el, board, owner) {
   [4, 3, 2, 1].forEach(len => {
     const row = h('div', { class: 'frow' });
     board.ships.filter(x => x.len === len).forEach(sh => {
-      const sp = h('span', { class: 'ship' + (sh.sunk ? ' sunk' : ''), role: 'img', 'aria-label': `${SHIP_NAMES[len]}${sh.sunk ? ' – zatopiony' : ' – pływa'}` });
-      for (let k = 0; k < len; k++) sp.append(h('i'));
-      row.append(sp);
+      const U = 36, sv = s('svg', { class: 'ship' + (sh.sunk ? ' sunk' : ''), role: 'img', width: len * U, height: U,
+        viewBox: `0 ${-U / 2} ${len * U} ${U}`, 'aria-label': `${SHIP_NAMES[len]}${sh.sunk ? ' – zatopiony' : ' – pływa'}` });
+      shipModel(s('g', { class: sh.sunk ? 'wreck' : '', transform: `scale(${U})` }, sv), len, sh.sunk);
+      if (sh.sunk) for (let k = 0; k < len; k++) crossAt(sv, mastX(len, k) * U, 0, 6);
+      row.append(sv);
     });
     rows.append(row);
   });
   el.replaceChildren(
     h('div', { class: 'fleet-h' }, h('span', { class: 'fn', text: `FLOTA: ${owner.icon} ${owner.name}` }), h('span', { text: `zatopione ${sunkN}/${board.ships.length}` })),
     rows,
-    h('div', { class: 'fleet-leg', text: '○ pudło   ✕ trafiony   ▣ zatopiony   · woda przy wraku' }));
+    h('div', { class: 'fleet-leg', text: '○ pudło   ✕ trafienie   wrak = zatopiony   · woda przy wraku' }));
 }
 function renderCenter(g) {
   const qMode = ['think', 'question', 'judge', 'feedback', 'tiebreak'].includes(g.phase);
