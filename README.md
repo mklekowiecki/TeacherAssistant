@@ -26,6 +26,7 @@ nauczyciela z podstroną (np. `/lekcja`).
 | Uczniowie – symulator       | `http://<IP-komputera-nauczyciela>/obwod`    |
 | Uczniowie – budżet domowy   | `http://<IP-komputera-nauczyciela>/budzet`   |
 | Gra „Wyścig do 60” (projektor) | `http://localhost/wyscig`                |
+| Gra „Bitwa na Ćwiartkach” (tablica) | `http://localhost/statki`          |
 | Dzwonek (zegar lekcji, tylko nauczyciel) | `http://localhost/dzwonek`     |
 
 Panel nauczyciela sam pokazuje adresy dla uczniów (z adresami kart sieciowych komputera) przy każdej aplikacji.
@@ -218,6 +219,15 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   (np. dokończenie gry na następnej lekcji albo na innym komputerze).
 - Podsumowanie: ranking i lista „Do omówienia” (pytania z błędnymi odpowiedziami i poprawną odpowiedzią) do skopiowania.
 - Klawisze: spacja – rzut, A–D – odpowiedź, Enter – dalej, T/N – wyzwanie. Dźwięk i pełny ekran. Gra i własne pytania zapisują się w `localStorage` („Kontynuuj zapisaną grę”).
+
+**Gra „Bitwa na Ćwiartkach” (statki na układzie współrzędnych, matematyka kl. 7)**
+- Jeden samodzielny plik `wwwroot/statki.html` (adres `/statki`), bez serwera, bibliotek i internetu – można go też otworzyć wprost z dysku w Chrome/Edge.
+  Scena 1920 × 1080 skalowana do ekranu, obsługa wyłącznie dotykiem (tablica interaktywna), styl retro automatu.
+- 2 drużyny; plansza to układ współrzędnych od −5 do 5 (statki w punktach kratowych, 1×4, 2×3, 3×2, 4×1, nie stykają się).
+  Tura: 5 s dla całej klasy → odpowiedź wskazanego gracza (A–D) → poprawna odpowiedź z wyjaśnieniem → za dobrą odpowiedź strzał przez podanie (x, y).
+  Trafienie = kolejny strzał. Wygrywa zatopienie całej floty albo więcej trafień po czasie (15/20/25 min); remis → dogrywka (3 pytania w rezerwie).
+- Treści i liczby: tablice `CONTENT` i `CONFIG` na początku skryptu; walidacja treści na ekranie startowym.
+  Panel nauczyciela: przytrzymaj ⚙ w lewym górnym rogu przez 2 s. Stan zapisuje się w `localStorage` („Wznów grę”). `selfTest()` w konsoli symuluje pełne gry.
 
 **Gra „Budżet domowy” (scenariusz 6 harcerskiego tutoringu)**
 - Osobna aplikacja w panelu (kafelek „Budżet domowy”); uczniowie wchodzą na `/budzet` (plik `budzet.html`).

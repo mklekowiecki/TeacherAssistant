@@ -1,0 +1,2113 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Bitwa na Ćwiartkach</title>
+<style>
+/* ===== Kolory i czcionki ===== */
+:root{
+  --bg:#070a1c; --panel:#11173c; --panel2:#19215a; --line:#2c3778;
+  --text:#f1f5ff; --muted:#bcc5ec; --dim:#8f9ad0;
+  --cyan:#3df2ff; --yellow:#ffd84a; --mag:#ff6ade; --green:#4dff9e; --red:#ff7a8f; --orange:#ffa04a;
+  --t0:#3df2ff; --t1:#ffd84a;
+  --font-px:"Consolas","Lucida Console","Courier New",monospace;
+  --font:"Segoe UI","Trebuchet MS",system-ui,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--text);font-family:var(--font);
+  user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation;
+  overscroll-behavior:none;-webkit-touch-callout:none}
+input{user-select:text;-webkit-user-select:text}
+[hidden]{display:none!important}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ===== Scena 1920×1080 ===== */
+#stage{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;overflow:hidden;
+  background:radial-gradient(ellipse at 50% 0%,#1a2368 0%,transparent 60%),
+             linear-gradient(#0b1030 0 0);}
+#stage::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:90;
+  background:repeating-linear-gradient(to bottom,rgba(255,255,255,.022) 0 2px,transparent 2px 4px)}
+.screen{position:absolute;inset:0}
+
+/* ===== Przyciski w stylu automatu ===== */
+.btn{font:700 28px/1.1 var(--font-px);color:var(--text);background:var(--panel2);border:4px solid var(--cyan);
+  min-height:64px;padding:8px 22px;cursor:pointer;box-shadow:6px 6px 0 #000;display:inline-flex;align-items:center;
+  justify-content:center;gap:12px;letter-spacing:1px;touch-action:manipulation;transition:transform .08s,background-color .15s}
+.btn:active:not(:disabled){transform:translate(3px,3px);box-shadow:3px 3px 0 #000}
+.btn:disabled{opacity:.38;filter:grayscale(.85);cursor:default;box-shadow:none}
+.btn:focus-visible,.chip:focus-visible,input:focus-visible{outline:4px dashed #fff;outline-offset:4px}
+.btn.primary{background:#0c5560;border-color:var(--cyan)}
+.btn.go{background:#124d2c;border-color:var(--green)}
+.btn.warn{background:#5a1a2b;border-color:var(--red)}
+.btn.yellow{background:#4d3f08;border-color:var(--yellow)}
+.btn.big{font-size:40px;min-height:96px;padding:12px 40px}
+.btn.small{font-size:22px;min-height:56px;padding:6px 14px}
+.chip{font:700 26px var(--font-px);min-width:66px;min-height:60px;padding:6px 14px;background:#0d1236;color:var(--text);
+  border:3px solid var(--line);cursor:pointer;box-shadow:4px 4px 0 #000}
+.chip[aria-pressed="true"]{border-color:var(--yellow);background:#3d3410;color:#fff6c8}
+.chip[aria-pressed="true"]::before{content:"✔ "}
+.chip:disabled{opacity:.38;cursor:default}
+.card{background:rgba(17,23,60,.92);border:4px solid var(--line);box-shadow:8px 8px 0 #000;padding:24px}
+h2.px{font:700 34px var(--font-px);color:var(--yellow);letter-spacing:2px;margin-bottom:16px;text-shadow:0 0 12px rgba(255,216,74,.45)}
+
+/* Odznaki drużyn: kolor + ikona + wzór */
+.badge{display:inline-flex;align-items:center;justify-content:center;width:56px;height:56px;border:4px solid;font:700 32px var(--font-px);flex:none}
+.badge.t0{color:var(--t0);border-color:var(--t0);background:repeating-linear-gradient(45deg,rgba(61,242,255,.18) 0 6px,transparent 6px 12px)}
+.badge.t1{color:var(--t1);border-color:var(--t1);background:radial-gradient(circle,rgba(255,216,74,.28) 2px,transparent 3px) 0 0/10px 10px}
+.tc0{color:var(--t0)} .tc1{color:var(--t1)}
+
+/* ===== Ekran startowy ===== */
+#scr-start{padding:36px 60px}
+.start-head{display:flex;align-items:center;gap:36px;height:170px}
+.logo{font:900 92px var(--font-px);letter-spacing:6px;color:var(--cyan);
+  text-shadow:4px 4px 0 #b0228f,0 0 26px rgba(61,242,255,.6)}
+.sub{font:600 28px var(--font);color:var(--muted);margin-top:6px}
+.start-cols{display:grid;grid-template-columns:900px 1fr;gap:40px;margin-top:20px;height:810px}
+.srow{display:flex;align-items:center;gap:14px;margin-bottom:20px;flex-wrap:nowrap}
+.lbl{font:700 26px var(--font);color:var(--muted);width:215px;flex:none}
+.chips{display:flex;gap:10px;flex-wrap:nowrap}
+.name-in{font:700 32px var(--font);width:330px;height:64px;padding:0 16px;background:#070b26;color:var(--text);border:3px solid var(--line)}
+.note{font:500 20px var(--font);color:var(--muted)}
+.start-info ol{font:500 25px/1.38 var(--font);padding-left:34px;color:var(--text)}
+.start-info li{margin-bottom:8px}
+.est{font:700 28px var(--font-px);color:var(--green);margin:18px 0 10px}
+.valid{font:600 22px/1.35 var(--font);color:#ffc2cc;max-height:150px;overflow:auto;touch-action:pan-y}
+.valid.ok{color:var(--green)}
+.start-buttons{display:flex;gap:24px;margin-top:20px;flex-wrap:wrap}
+input[type=range]{width:300px;height:56px;accent-color:var(--yellow)}
+
+/* ===== Ekran gry: górny pasek ===== */
+#topbar{position:absolute;left:0;top:0;width:1920px;height:116px;display:grid;
+  grid-template-columns:330px 1fr 330px 1fr 340px;gap:16px;align-items:center;padding:12px 20px;
+  background:rgba(5,8,26,.9);border-bottom:4px solid var(--line)}
+.mini-logo{font:900 26px/1.05 var(--font-px);color:var(--cyan);padding-left:84px;text-shadow:2px 2px 0 #b0228f}
+.team-card{position:relative;display:flex;align-items:center;gap:16px;height:92px;padding:0 18px;border:4px solid var(--line);background:#0d1236}
+.team-card.active.t0{border-color:var(--t0);box-shadow:0 0 22px rgba(61,242,255,.45)}
+.team-card.active.t1{border-color:var(--t1);box-shadow:0 0 22px rgba(255,216,74,.45)}
+.tname{font:800 32px var(--font);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tscore{font:900 48px var(--font-px);min-width:140px;text-align:right}
+.thits{font:600 20px var(--font);color:var(--muted)}
+.tturn{position:absolute;top:-4px;right:-4px;font:800 18px var(--font-px);padding:3px 10px;background:var(--green);color:#03240f}
+.clock{text-align:center}
+.clock-t{font:900 52px var(--font-px);color:var(--text)}
+.clock-t.low{color:var(--red)}
+.clock-s{font:600 21px var(--font);color:var(--muted)}
+.tb-btns{display:flex;gap:12px;justify-content:flex-end}
+.tb-btns .btn{min-width:100px;font-size:22px;padding:6px 12px;flex-direction:column;gap:0}
+.tb-btns .btn b{font-size:28px;line-height:1}
+.float{position:absolute;font:900 54px var(--font-px);pointer-events:none;z-index:60;animation:floatUp 1.6s ease-out forwards;
+  text-shadow:3px 3px 0 #000}
+.float.plus{color:var(--green)} .float.minus{color:var(--red)}
+@keyframes floatUp{0%{transform:translateY(10px) scale(.7);opacity:0}15%{opacity:1;transform:translateY(0) scale(1.1)}100%{transform:translateY(-90px) scale(1);opacity:0}}
+
+/* ===== Ekran gry: kolumny ===== */
+#main{position:absolute;left:0;top:124px;width:1920px;height:950px;display:grid;grid-template-columns:570px 1fr 570px;gap:22px;padding:0 20px}
+.bcol{display:flex;flex-direction:column;gap:8px}
+.bhead{height:66px;display:flex;align-items:center;gap:12px;padding:0 12px;border:3px solid var(--line);background:#0d1236}
+.bhead .bt{font:800 26px var(--font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}
+.bhead .bs{font:600 18px var(--font);color:var(--muted);display:block}
+.bhead .tag{font:800 20px var(--font-px);padding:4px 10px;background:var(--green);color:#03240f}
+.bcol.active .bhead{border-color:var(--green)}
+.board{width:570px;height:570px;display:block;border:3px solid var(--line);background:#091034}
+.bcol.active .board{border-color:var(--green);box-shadow:0 0 26px rgba(77,255,158,.35)}
+.fleet{flex:1;border:3px solid var(--line);background:#0d1236;padding:10px 14px;overflow:hidden}
+.fleet-h{font:800 22px var(--font);margin-bottom:8px;display:flex;justify-content:space-between}
+.fleet-rows{display:flex;flex-direction:column;gap:9px}
+.frow{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.ship{position:relative;display:flex;gap:3px;padding:3px;border:2px solid transparent}
+.ship i{width:24px;height:24px;background:#5a6bb5;border:2px solid #9fb1ff;display:block}
+.ship.sunk i{background:#4a0f35;border-color:var(--mag)}
+.ship.sunk::after{content:"✕";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  font:900 26px var(--font-px);color:#fff;text-shadow:0 0 6px var(--mag)}
+.fleet-leg{font:600 17px var(--font);color:var(--muted);margin-top:6px}
+
+/* SVG plansz */
+.grid-l{stroke:#26336f;stroke-width:2}
+.axis{stroke:#e9eeff;stroke-width:3}
+.lab{font:700 17px var(--font-px);fill:#d6deff;paint-order:stroke;stroke:#091034;stroke-width:5px}
+.axlab{font:900 22px var(--font-px);fill:var(--yellow)}
+.dot{fill:#4f5ea6}
+.miss{fill:none;stroke:#a9c2ff;stroke-width:3}
+.missc{fill:#a9c2ff}
+.auto{fill:#6271b0}
+.hit-bg{stroke:#000;stroke-width:11;stroke-linecap:square}
+.hit{stroke:var(--orange);stroke-width:6;stroke-linecap:square}
+.sunk-c{fill:#4a0f35;stroke:var(--mag);stroke-width:3}
+.sunk-x{stroke:#ffc1f1;stroke-width:4}
+.sunk-o{fill:none;stroke:var(--mag);stroke-width:3;stroke-dasharray:7 5}
+.aimline{stroke:var(--yellow);stroke-width:3;stroke-dasharray:8 6}
+.aimret{fill:none;stroke:var(--yellow);stroke-width:4}
+.pulse{fill:none;stroke:#fff;stroke-width:3;transform-box:fill-box;transform-origin:center;animation:pulse 1.2s ease-out 2}
+@keyframes pulse{0%{transform:scale(.4);opacity:1}100%{transform:scale(1.8);opacity:0}}
+.ptP{fill:var(--mag);stroke:#fff;stroke-width:2}
+.ptL{font:900 24px var(--font-px);fill:var(--mag);paint-order:stroke;stroke:#091034;stroke-width:5px}
+
+/* ===== Środek: pytanie ===== */
+#center{position:relative;display:flex;flex-direction:column}
+#qbox,#aimbox{display:flex;flex-direction:column;gap:10px;height:100%}
+.chead{height:96px;display:flex;align-items:center;gap:16px;padding:0 18px;border:4px solid var(--line);background:#0d1236}
+.chead .who{font:900 36px var(--font);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chead .player{font:800 28px var(--font-px);padding:8px 14px;border:3px solid var(--green);color:var(--green);white-space:nowrap}
+.meta{height:52px;display:flex;gap:12px;align-items:center}
+.lv{font:800 24px var(--font-px);padding:6px 14px;border:3px solid}
+.lv.easy{color:var(--green);border-color:var(--green)}
+.lv.medium{color:var(--yellow);border-color:var(--yellow)}
+.lv.hard{color:var(--mag);border-color:var(--mag)}
+.rev{font:800 22px var(--font-px);padding:6px 12px;background:var(--mag);color:#2a0020}
+.qnum{font:600 22px var(--font);color:var(--muted);margin-left:auto}
+.qcard{height:350px;display:flex;gap:18px;align-items:center;padding:16px 22px;border:4px solid var(--cyan);background:#0a1236;box-shadow:6px 6px 0 #000}
+.qgraph{width:320px;height:320px;flex:none;background:#091034;border:2px solid var(--line)}
+.qtext{flex:1;height:100%;display:flex;align-items:center;font:800 40px/1.25 var(--font);overflow:hidden}
+.answers{display:grid;grid-template-columns:1fr 1fr;gap:14px;height:230px}
+.ans{display:flex;align-items:center;gap:14px;text-align:left;padding:8px 14px;min-height:108px;height:108px;
+  font:700 30px/1.15 var(--font);background:#151d52;border:4px solid #6f80d8;color:var(--text);box-shadow:5px 5px 0 #000;cursor:pointer}
+.ans .L{flex:none;width:58px;height:58px;display:flex;align-items:center;justify-content:center;font:900 34px var(--font-px);background:#000;color:var(--yellow);border:3px solid var(--yellow)}
+.ans .T{flex:1;height:92px;display:flex;align-items:center;overflow:hidden}
+.ans .M{flex:none;font:900 20px var(--font-px);padding:4px 8px}
+.ans:disabled{cursor:default}
+.ans:active:not(:disabled){transform:translate(3px,3px);box-shadow:2px 2px 0 #000}
+.ans.chosen{border-color:#fff;background:#2b3580}
+.ans.correct{border-color:var(--green);background:#0f4a2c;opacity:1}
+.ans.correct .M{background:var(--green);color:#03240f}
+.ans.wrong{border-color:var(--red);background:#4d1525;opacity:1;background-image:repeating-linear-gradient(135deg,rgba(255,122,143,.18) 0 8px,transparent 8px 16px)}
+.ans.wrong .M{background:var(--red);color:#2b0009}
+.ans.dim{opacity:.45}
+.ans:disabled:not(.correct):not(.wrong):not(.chosen):not(.dim){opacity:.7}
+.cfoot{flex:1;border:4px solid var(--line);background:#0d1236;padding:14px 20px;display:flex;flex-direction:column;justify-content:center;gap:8px;overflow:hidden}
+.think{display:flex;align-items:center;gap:22px}
+.think .num{font:900 96px var(--font-px);color:var(--yellow);width:110px;text-align:center;text-shadow:0 0 22px rgba(255,216,74,.6)}
+.think .tx{font:700 30px/1.3 var(--font)}
+.tbar{height:22px;border:3px solid var(--line);background:#050820}
+.tbar i{display:block;height:100%;background:var(--cyan);transform-origin:left center}
+.tbar i.low{background:var(--red)}
+.qtime{font:700 28px var(--font);display:flex;justify-content:space-between}
+.verdict{display:flex;align-items:center;gap:16px;font:800 32px var(--font)}
+.verdict .ic{font:900 40px var(--font-px)}
+.verdict.ok{color:var(--green)} .verdict.bad{color:#ffb3c0} .verdict.neu{color:var(--yellow)}
+.delta{font:900 30px var(--font-px);padding:2px 12px;border:3px solid}
+.delta.plus{color:var(--green);border-color:var(--green)} .delta.minus{color:var(--red);border-color:var(--red)} .delta.zero{color:var(--muted);border-color:var(--muted)}
+.fb-row{display:flex;gap:16px;align-items:center}
+.fb-row .btn{flex:none;max-width:300px;font-size:24px;padding:6px 14px}
+.why{flex:1;height:96px;font:600 26px/1.3 var(--font);overflow:hidden;color:var(--text)}
+.corr{font:700 26px var(--font);color:var(--green)}
+.tbwho{display:flex;gap:20px;align-items:center;flex-wrap:wrap}
+.tbwho .tx{font:800 30px var(--font);width:100%}
+
+/* ===== Środek: celowanie ===== */
+.readout{height:150px;display:flex;align-items:center;justify-content:center;gap:10px;font:900 96px var(--font-px);border:4px solid var(--yellow);background:#0a1236;box-shadow:6px 6px 0 #000;color:var(--yellow)}
+.readout .q{color:#8d7a2a}
+.axrow{display:flex;align-items:center;gap:10px}
+.axrow .an{width:70px;font:900 44px var(--font-px);color:var(--yellow);text-align:center}
+.axbtns{display:grid;grid-template-columns:repeat(11,1fr);gap:6px;flex:1}
+.axb{min-height:76px;font:800 26px var(--font-px);padding:0;background:#151d52;border:3px solid #6f80d8;color:var(--text);box-shadow:3px 3px 0 #000;cursor:pointer}
+.axb.zero{border-color:#e9eeff}
+.axb[aria-pressed="true"]{background:var(--yellow);color:#201800;border-color:#fff}
+.axb:disabled{opacity:.38}
+.aimhint{font:700 26px/1.3 var(--font);min-height:70px;color:var(--muted);display:flex;align-items:center}
+.aimhint.warn{color:#ffb3c0}
+.aimhint.good{color:var(--green)}
+.aimfoot{display:flex;gap:18px;align-items:center}
+.aimfoot .btn{flex:1}
+.lastshot{font:600 22px var(--font);color:var(--muted)}
+
+/* Baner wyniku strzału */
+#shotban{position:absolute;left:50%;top:40%;width:640px;transform:translate(-50%,-50%);z-index:40;text-align:center;
+  padding:26px;border:6px solid;background:rgba(5,8,26,.96);box-shadow:10px 10px 0 #000;animation:pop .35s ease-out}
+#shotban .big{font:900 70px var(--font-px);letter-spacing:3px}
+#shotban .det{font:700 32px var(--font);margin-top:8px}
+#shotban.hit{border-color:var(--orange);color:var(--orange)}
+#shotban.sunk{border-color:var(--mag);color:var(--mag)}
+#shotban.miss{border-color:#a9c2ff;color:#a9c2ff}
+@keyframes pop{0%{transform:translate(-50%,-50%) scale(.6);opacity:0}100%{transform:translate(-50%,-50%) scale(1);opacity:1}}
+
+/* ===== Ekran końcowy ===== */
+#scr-end{padding:30px 40px 30px 100px;display:grid;grid-template-columns:880px 1fr;gap:36px}
+.end-title{font:900 70px var(--font-px);color:var(--yellow);text-shadow:4px 4px 0 #b0228f}
+.end-reason{font:700 30px/1.3 var(--font);margin:10px 0 16px;min-height:80px}
+.podium{display:flex;align-items:flex-end;justify-content:center;gap:16px;height:440px}
+.pod{width:280px;display:flex;flex-direction:column;align-items:center}
+.pod .pn{font:800 30px var(--font);text-align:center;margin-bottom:8px;max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pod .ps{font:600 22px var(--font);color:var(--muted);margin-bottom:8px;text-align:center}
+.pod .blk{width:100%;display:flex;align-items:flex-start;justify-content:center;font:900 80px var(--font-px);border:5px solid;box-shadow:8px 8px 0 #000;padding-top:10px}
+.pod.p1 .blk{height:240px;border-color:var(--yellow);color:var(--yellow);background:repeating-linear-gradient(0deg,#3d3410 0 12px,#332b0c 12px 24px)}
+.pod.p2 .blk{height:170px;border-color:#cfd8ff;color:#cfd8ff;background:repeating-linear-gradient(0deg,#262f63 0 12px,#1f2756 12px 24px)}
+.pod.p3 .blk{height:110px;border-color:var(--orange);color:var(--orange);background:repeating-linear-gradient(0deg,#3a2410 0 12px,#311e0d 12px 24px)}
+.end-btns{display:flex;gap:16px;flex-wrap:wrap;margin-top:26px}
+.end-list{display:flex;flex-direction:column;height:1020px}
+.end-list h2{margin-bottom:10px}
+.scroll{overflow-y:auto;touch-action:pan-y;overscroll-behavior:contain}
+.items{flex:1;padding-right:10px}
+.item{border:3px solid var(--line);background:#0d1236;padding:12px 16px;margin-bottom:10px}
+.item .iq{font:700 23px/1.3 var(--font)}
+.item .ia{font:700 22px var(--font);color:var(--green);margin-top:4px}
+.item .iw{font:500 20px/1.3 var(--font);color:var(--muted);margin-top:4px}
+.item .ib{font:800 18px var(--font-px);padding:2px 8px;margin-right:8px;border:2px solid;display:inline-block}
+.ib.err{color:var(--red);border-color:var(--red)} .ib.okb{color:var(--green);border-color:var(--green)} .ib.na{color:var(--muted);border-color:var(--muted)}
+.subh{font:800 24px var(--font-px);color:var(--muted);margin:16px 0 8px}
+#confetti{position:absolute;inset:0;pointer-events:none;z-index:70}
+
+/* ===== Nakładki: pauza, panel, okno, komunikat ===== */
+.overlay{position:absolute;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;background:rgba(3,5,18,.55)}
+#pause-ov .card{text-align:center;padding:40px 60px;border-color:var(--yellow)}
+#pause-ov .pt{font:900 90px var(--font-px);color:var(--yellow);letter-spacing:8px}
+#pause-ov p{font:600 28px var(--font);margin:10px 0 26px;color:var(--muted)}
+#teacher-ov{justify-content:flex-end;background:rgba(3,5,18,.6)}
+.tpanel{width:760px;height:1080px;background:#0b1030;border-left:6px solid var(--mag);padding:26px 30px;display:flex;flex-direction:column;gap:14px;box-shadow:-10px 0 0 #000}
+.tpanel h2{color:var(--mag)}
+.tgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.tgrid .btn{font-size:23px;min-height:72px;padding:6px 10px}
+.tstate{font:600 21px/1.35 var(--font);color:var(--muted)}
+.tshow{font:700 24px var(--font);color:var(--green);min-height:32px}
+.tadj{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:center}
+.tadj .tn{font:800 26px var(--font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#modal-ov .card{width:1100px;max-height:900px;display:flex;flex-direction:column;border-color:var(--cyan)}
+#modal-ov .mbody{font:600 26px/1.4 var(--font);margin-bottom:22px}
+#modal-ov .mbody .item{font-size:22px}
+#modal-ov textarea{width:100%;height:380px;font:16px var(--font-px);background:#050820;color:var(--text);user-select:text;-webkit-user-select:text}
+.mbtns{display:flex;gap:18px;justify-content:flex-end;flex-wrap:wrap}
+#toast{position:absolute;left:50%;bottom:40px;transform:translateX(-50%);z-index:95;padding:14px 26px;font:800 28px var(--font);
+  background:#0b1030;border:4px solid var(--yellow);box-shadow:6px 6px 0 #000;animation:pop2 .3s ease-out}
+@keyframes pop2{from{opacity:0;transform:translateX(-50%) translateY(20px)}to{opacity:1;transform:translateX(-50%)}}
+
+/* Przycisk panelu nauczyciela (przytrzymaj 2 s) */
+#teacher-btn{position:absolute;left:12px;top:22px;width:64px;height:64px;z-index:85;border:3px solid #56619c;background:#0d1236;color:#cdd5ff;
+  font:900 30px var(--font-px);opacity:.75;cursor:pointer;padding:0}
+#teacher-btn svg{position:absolute;inset:-3px;width:64px;height:64px;pointer-events:none}
+#teacher-btn .ring{fill:none;stroke:var(--mag);stroke-width:5;stroke-dasharray:226;stroke-dashoffset:226}
+
+/* Wyłączone animacje (przełącznik albo ustawienie systemu) */
+body.anim-off *,body.anim-off *::before,body.anim-off *::after{animation:none!important;transition:none!important}
+@media (prefers-reduced-motion: reduce){
+  body:not(.anim-force) *,body:not(.anim-force) *::before,body:not(.anim-force) *::after{animation-duration:.001s!important;animation-iteration-count:1!important;transition:none!important}
+}
+</style>
+</head>
+<body>
+<div id="stage" aria-label="Bitwa na Ćwiartkach – gra w statki na układzie współrzędnych">
+
+  <!-- ===== EKRAN STARTOWY ===== -->
+  <section id="scr-start" class="screen" aria-labelledby="start-title">
+    <header class="start-head">
+      <svg id="logo-ship" width="220" height="150" viewBox="0 0 16 11" shape-rendering="crispEdges" aria-hidden="true"></svg>
+      <div>
+        <h1 id="start-title" class="logo">BITWA NA ĆWIARTKACH</h1>
+        <p class="sub">Gra w statki na układzie współrzędnych · matematyka · klasa 7</p>
+      </div>
+    </header>
+    <div class="start-cols">
+      <div class="card">
+        <h2 class="px">USTAWIENIA</h2>
+        <div class="srow">
+          <span class="lbl">Liczba drużyn</span>
+          <div class="chips">
+            <button class="chip" aria-pressed="true" data-act="noop">2</button>
+            <button class="chip" aria-pressed="false" disabled>3</button>
+            <button class="chip" aria-pressed="false" disabled>4</button>
+          </div>
+          <span class="note">W tej grze: dokładnie 2 drużyny.</span>
+        </div>
+        <div class="srow">
+          <label class="lbl" for="name0">Drużyna 1</label>
+          <span class="badge t0" aria-hidden="true">▲</span>
+          <input id="name0" class="name-in" maxlength="14" autocomplete="off" spellcheck="false">
+          <button class="btn small" data-act="randname" data-arg="0" aria-label="Losuj nazwę drużyny 1">🎲 Losuj</button>
+        </div>
+        <div class="srow">
+          <label class="lbl" for="name1">Drużyna 2</label>
+          <span class="badge t1" aria-hidden="true">◆</span>
+          <input id="name1" class="name-in" maxlength="14" autocomplete="off" spellcheck="false">
+          <button class="btn small" data-act="randname" data-arg="1" aria-label="Losuj nazwę drużyny 2">🎲 Losuj</button>
+        </div>
+        <div class="srow"><span class="lbl">Graczy w drużynie</span><div class="chips" id="chips-players"></div></div>
+        <div class="srow"><span class="lbl">Długość gry</span><div class="chips" id="chips-length"></div></div>
+        <div class="srow">
+          <span class="lbl">Dźwięk i ruch</span>
+          <button class="chip" id="st-sound" data-act="sound">Dźwięk</button>
+          <button class="chip" id="st-anim" data-act="anim">Animacje</button>
+        </div>
+        <div class="srow">
+          <label class="lbl" for="vol0">Głośność</label>
+          <input type="range" id="vol0" min="0" max="100" step="5">
+          <button class="chip" id="st-fs" data-act="fullscreen">⛶ Pełny ekran</button>
+        </div>
+      </div>
+      <div class="card start-info">
+        <h2 class="px">JAK GRAĆ?</h2>
+        <ol>
+          <li>Pytanie pojawia się najpierw na 5 s dla <b>całej klasy</b>, potem odpowiada wskazany gracz drużyny.</li>
+          <li>Dobra odpowiedź = strzał: podajcie współrzędne punktu <b>(x, y)</b> od −5 do 5 i naciśnijcie OGNIA.</li>
+          <li>Trafienie daje kolejny strzał bez pytania. Statki stoją w punktach kratowych, poziomo lub pionowo, i się nie stykają.</li>
+          <li>Wygrywa drużyna, która zatopi całą flotę przeciwnika, albo ma więcej trafień, gdy skończy się czas.</li>
+          <li>Punkty: łatwe 100, średnie 150, trudne 200, trafienie +50, zatopienie +100, błędna odpowiedź −50.</li>
+        </ol>
+        <p class="est" id="est"></p>
+        <div class="valid" id="valid" role="status"></div>
+        <div class="start-buttons">
+          <button class="btn primary big" id="btn-start" data-act="start">▶ START</button>
+          <button class="btn yellow" id="btn-resume" data-act="resume" hidden>↻ Wznów grę</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== EKRAN GRY ===== -->
+  <section id="scr-game" class="screen" hidden>
+    <header id="topbar">
+      <div class="mini-logo" aria-hidden="true">BITWA NA<br>ĆWIARTKACH</div>
+      <div class="team-card t0" id="tc0"><span class="badge t0" aria-hidden="true">▲</span>
+        <div style="flex:1;min-width:0"><div class="tname tc0" id="tn0"></div><div class="thits" id="th0"></div></div>
+        <div class="tscore tc0" id="ts0"></div><span class="tturn" id="tt0">RUCH</span></div>
+      <div class="clock"><div class="clock-t" id="clock" aria-label="Pozostały czas"></div><div class="clock-s" id="clock-s"></div></div>
+      <div class="team-card t1" id="tc1"><span class="badge t1" aria-hidden="true">◆</span>
+        <div style="flex:1;min-width:0"><div class="tname tc1" id="tn1"></div><div class="thits" id="th1"></div></div>
+        <div class="tscore tc1" id="ts1"></div><span class="tturn" id="tt1">RUCH</span></div>
+      <div class="tb-btns">
+        <button class="btn yellow" data-act="pause" id="b-pause"><b>⏸</b>Pauza</button>
+        <button class="btn" data-act="sound" id="b-sound"><b>🔊</b>Dźwięk</button>
+        <button class="btn" data-act="fullscreen" id="b-fs"><b>⛶</b>Ekran</button>
+      </div>
+    </header>
+    <main id="main">
+      <div class="bcol" id="bcol0">
+        <div class="bhead"><span class="badge t0" aria-hidden="true">▲</span><span class="bt" id="bh0"></span><span class="tag" id="btag0">CEL</span></div>
+        <svg class="board" id="board0" viewBox="0 0 570 570" role="img"></svg>
+        <div class="fleet" id="fleet0"></div>
+      </div>
+      <div id="center">
+        <div id="qbox">
+          <div class="chead"><span class="who" id="q-who"></span><span class="player" id="q-player"></span></div>
+          <div class="meta"><span class="lv" id="q-lv"></span><span class="rev" id="q-rev">↺ POWTÓRKA</span><span class="qnum" id="q-num"></span></div>
+          <div class="qcard"><svg class="qgraph" id="q-graph" viewBox="0 0 320 320" aria-hidden="true"></svg><div class="qtext" id="q-text"></div></div>
+          <div class="answers" id="answers"></div>
+          <div class="cfoot">
+            <div class="think" id="f-think"><span class="num" id="think-n"></span><span class="tx">👀 CAŁA KLASA: zapiszcie albo pokażcie odpowiedź na palcach (A = 1, B = 2, C = 3, D = 4)!</span></div>
+            <div id="f-question"><div class="qtime"><span id="qt-who"></span><span id="qt-left"></span></div><div class="tbar"><i id="qt-bar"></i></div></div>
+            <div id="f-judge" class="verdict neu"><span class="ic">…</span>Sprawdzamy odpowiedź…</div>
+            <div id="f-feedback">
+              <div class="verdict" id="fb-verdict"></div>
+              <div class="corr" id="fb-corr"></div>
+              <div class="fb-row"><div class="why" id="fb-why"></div><button class="btn go" data-act="next" id="b-next"></button></div>
+            </div>
+            <div id="f-tbwho" class="tbwho"><span class="tx">Która drużyna zgłosiła się pierwsza? Nauczyciel wskazuje:</span>
+              <button class="btn primary" data-act="tbfirst" data-arg="0" id="tbw0"></button>
+              <button class="btn yellow" data-act="tbfirst" data-arg="1" id="tbw1"></button></div>
+          </div>
+        </div>
+        <div id="aimbox" hidden>
+          <div class="chead"><span class="who" id="a-who"></span><span class="player" id="a-player"></span></div>
+          <div class="readout" aria-live="off"><span>(</span><span id="ro-x"></span><span>,</span><span id="ro-y"></span><span>)</span></div>
+          <div class="axrow"><span class="an">x</span><div class="axbtns" id="ax-x"></div></div>
+          <div class="axrow"><span class="an">y</span><div class="axbtns" id="ax-y"></div></div>
+          <div class="aimhint" id="aimhint"></div>
+          <div class="aimfoot"><button class="btn warn big" data-act="fire" id="b-fire">💥 OGNIA!</button></div>
+          <div class="lastshot" id="lastshot"></div>
+        </div>
+        <div id="shotban" hidden><div class="big" id="sb-big"></div><div class="det" id="sb-det"></div></div>
+      </div>
+      <div class="bcol" id="bcol1">
+        <div class="bhead"><span class="badge t1" aria-hidden="true">◆</span><span class="bt" id="bh1"></span><span class="tag" id="btag1">CEL</span></div>
+        <svg class="board" id="board1" viewBox="0 0 570 570" role="img"></svg>
+        <div class="fleet" id="fleet1"></div>
+      </div>
+    </main>
+  </section>
+
+  <!-- ===== EKRAN KOŃCOWY ===== -->
+  <section id="scr-end" class="screen" hidden>
+    <div>
+      <div class="end-title">KONIEC BITWY!</div>
+      <div class="end-reason" id="end-reason"></div>
+      <div class="podium" id="podium"></div>
+      <div class="end-btns">
+        <button class="btn go" data-act="again">↻ Zagraj jeszcze raz</button>
+        <button class="btn" data-act="settings">⚙ Zmień ustawienia</button>
+        <button class="btn yellow" data-act="hardest">❓ Co sprawiło trudność?</button>
+        <button class="btn" data-act="copy">⧉ Kopiuj statystykę</button>
+      </div>
+    </div>
+    <div class="end-list card">
+      <h2 class="px">OMÓWIENIE: PYTANIA I ODPOWIEDZI</h2>
+      <div class="items scroll" id="end-items"></div>
+    </div>
+    <canvas id="confetti" width="1920" height="1080"></canvas>
+  </section>
+
+  <!-- Przycisk panelu nauczyciela -->
+  <button id="teacher-btn" aria-label="Panel nauczyciela – przytrzymaj 2 sekundy" hidden>⚙
+    <svg viewBox="0 0 64 64"><rect class="ring" id="t-ring" x="2.5" y="2.5" width="59" height="59" pathLength="226"/></svg></button>
+
+  <!-- Pauza -->
+  <div id="pause-ov" class="overlay" hidden>
+    <div class="card"><div class="pt">PAUZA</div><p>Czas na omówienie zadania z klasą. Zegar stoi.</p>
+      <button class="btn go big" data-act="unpause">▶ Wznów</button></div>
+  </div>
+
+  <!-- Panel nauczyciela -->
+  <div id="teacher-ov" class="overlay" hidden>
+    <div class="tpanel" role="dialog" aria-label="Panel nauczyciela">
+      <h2 class="px">PANEL NAUCZYCIELA</h2>
+      <div class="tstate" id="t-state"></div>
+      <div class="tgrid">
+        <button class="btn" data-act="t-skip" id="t-skip">⏭ Pomiń pytanie</button>
+        <button class="btn" data-act="t-undo" id="t-undo">↶ Cofnij ostatni ruch</button>
+        <button class="btn" data-act="t-pass" id="t-pass">⇄ Przekaż kolejkę bez kary</button>
+        <button class="btn" data-act="t-show" id="t-show">👁 Pokaż odpowiedź</button>
+      </div>
+      <div class="tshow" id="t-showtxt"></div>
+      <h2 class="px" style="font-size:26px;margin:4px 0 0">POPRAW PUNKTY</h2>
+      <div class="tadj"><span class="tn tc0" id="t-n0"></span><button class="btn small warn" data-act="t-adj" data-arg="0:-50" id="t-a0m">−50</button><button class="btn small go" data-act="t-adj" data-arg="0:50" id="t-a0p">+50</button></div>
+      <div class="tadj"><span class="tn tc1" id="t-n1"></span><button class="btn small warn" data-act="t-adj" data-arg="1:-50" id="t-a1m">−50</button><button class="btn small go" data-act="t-adj" data-arg="1:50" id="t-a1p">+50</button></div>
+      <div class="tgrid">
+        <button class="chip" data-act="sound" id="t-sound">Dźwięk</button>
+        <button class="chip" data-act="anim" id="t-anim">Animacje</button>
+      </div>
+      <div class="srow" style="margin:0"><label class="lbl" for="vol1" style="width:160px">Głośność</label><input type="range" id="vol1" min="0" max="100" step="5"></div>
+      <div class="tgrid">
+        <button class="btn yellow" data-act="t-pause" id="t-pause">⏸ Pauza</button>
+        <button class="btn" data-act="fullscreen" id="t-fs">⛶ Pełny ekran</button>
+        <button class="btn warn" data-act="t-end" id="t-end">■ Zakończ grę</button>
+        <button class="btn go" data-act="t-close">✕ Zamknij panel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Okno dialogowe -->
+  <div id="modal-ov" class="overlay" hidden>
+    <div class="card" role="dialog" aria-modal="true" aria-labelledby="m-title">
+      <h2 class="px" id="m-title"></h2>
+      <div class="mbody scroll" id="m-body"></div>
+      <div class="mbtns" id="m-btns"></div>
+    </div>
+  </div>
+  <div id="toast" role="status" hidden></div>
+  <div id="live" class="sr-only" aria-live="polite"></div>
+</div>
+
+<script>
+'use strict';
+
+/* =====================================================================
+   CONFIG – wszystkie liczby i ustawienia gry
+   ===================================================================== */
+const CONFIG = {
+  gameId: 'bitwa-na-cwiartkach',
+  version: 1,
+  title: 'Bitwa na Ćwiartkach',
+  range: 5,                                   // plansza od −5 do 5 na obu osiach (11 × 11 punktów)
+  fleet: [4, 3, 3, 2, 2, 2, 1, 1, 1, 1],      // długości statków
+  markAroundSunk: true,                       // po zatopieniu oznacz wodę wokół statku
+  teamIcons: ['▲', '◆'],
+  teamNamePool: ['Rekiny', 'Orki', 'Albatrosy', 'Delfiny', 'Krakeny', 'Mewy', 'Kosatki', 'Barrakudy', 'Fregaty', 'Korsarze'],
+  maxNameLength: 14,
+  playersOptions: [2, 3, 4, 5, 6, 7, 8],
+  defaultPlayers: 4,
+  lengths: [
+    { id: 'short', label: 'Krótka', minutes: 15, questions: 24 },
+    { id: 'medium', label: 'Średnia', minutes: 20, questions: 32 },
+    { id: 'full', label: 'Pełna', minutes: 25, questions: 37 },
+  ],
+  defaultLength: 'full',
+  tiebreakReserve: 3,                         // pytania odłożone na dogrywkę (nie trafiają do zwykłej talii)
+  points: { easy: 100, medium: 150, hard: 200, wrong: -50, hit: 50, sink: 100 },
+  allowNegativeScore: false,                  // wynik nie spada poniżej zera
+  thinkSeconds: 5,                            // czas dla całej klasy przed odpowiedzią drużyny
+  answerSeconds: 60,                          // limit na odpowiedź drużyny (0 = bez limitu)
+  judgeMs: 1200,                              // krótkie napięcie przed odsłonięciem
+  autoAdvanceSeconds: 0,                      // 0 = „Dalej” tylko przyciskiem; np. 6 = automatycznie po 6 s
+  shotMs: 1700,                               // jak długo widać wynik strzału
+  reviewWindowMinutes: 5,                     // w ostatnich minutach wracają pytania z błędami
+  secondsPerTurn: 38,                         // do szacowania czasu gry
+  teacherHoldMs: 2000,
+  undoLimit: 30,
+  tapDebounceMs: 280,
+  limits: { question: 170, answer: 40, explanation: 200 },
+  defaultVolume: 0.6,
+};
+
+/* =====================================================================
+   CONTENT – pytania (łatwo podmienić)
+   level: easy | medium | hard; a: 4 odpowiedzi; correct: numer poprawnej (0–3);
+   why: jednozdaniowe wyjaśnienie; pt: opcjonalny punkt P narysowany przy pytaniu.
+   Minus można pisać zwykłym „-” – gra pokaże go jako „−”.
+   ===================================================================== */
+const CONTENT = [
+  // ---- ŁATWE ----
+  { id: 'e1', level: 'easy', q: 'Punkt A ma współrzędne (-3, 2). Ile wynosi jego pierwsza współrzędna x?', a: ['-3', '2', '3', '-2'], correct: 0, why: 'Pierwsza liczba w nawiasie to zawsze x, więc x = -3.' },
+  { id: 'e2', level: 'easy', q: 'Punkt B ma współrzędne (4, -1). Ile wynosi jego druga współrzędna y?', a: ['-1', '4', '1', '-4'], correct: 0, why: 'Druga liczba w nawiasie to y, więc y = -1.' },
+  { id: 'e3', level: 'easy', q: 'Jakie współrzędne ma początek układu współrzędnych?', a: ['(0, 0)', '(1, 1)', '(0, 1)', '(1, 0)'], correct: 0, why: 'Osie x i y przecinają się w punkcie (0, 0).' },
+  { id: 'e4', level: 'easy', q: 'Jakie współrzędne ma zaznaczony punkt P?', pt: [-4, 3], a: ['(-4, 3)', '(3, -4)', '(4, 3)', '(-4, -3)'], correct: 0, why: 'Od zera idziemy 4 w lewo (x = -4), a potem 3 w górę (y = 3).' },
+  { id: 'e5', level: 'easy', q: 'Jakie współrzędne ma zaznaczony punkt P?', pt: [2, -5], a: ['(2, -5)', '(-5, 2)', '(2, 5)', '(-2, -5)'], correct: 0, why: 'Od zera idziemy 2 w prawo (x = 2), a potem 5 w dół (y = -5).' },
+  { id: 'e6', level: 'easy', q: 'W której ćwiartce układu leży punkt (-2, 3)?', a: ['II', 'I', 'III', 'IV'], correct: 0, why: 'x jest ujemny, a y dodatni – to II ćwiartka, lewa górna.' },
+  { id: 'e7', level: 'easy', q: 'W której ćwiartce układu leży punkt (-4, -1)?', a: ['III', 'II', 'IV', 'I'], correct: 0, why: 'Obie współrzędne są ujemne – to III ćwiartka, lewa dolna.' },
+  { id: 'e8', level: 'easy', q: 'W której ćwiartce układu leży zaznaczony punkt P?', pt: [4, -3], a: ['IV', 'II', 'III', 'I'], correct: 0, why: 'P leży na prawo od osi y (x > 0) i pod osią x (y < 0) – to IV ćwiartka.' },
+  { id: 'e9', level: 'easy', q: 'Gdzie leży punkt (0, -3)?', a: ['na osi y', 'na osi x', 'w III ćwiartce', 'w IV ćwiartce'], correct: 0, why: 'Skoro x = 0, punkt leży na osi y, 3 jednostki pod zerem.' },
+  { id: 'e10', level: 'easy', q: 'Gdzie leży punkt (-5, 0)?', a: ['na osi x', 'na osi y', 'w II ćwiartce', 'w III ćwiartce'], correct: 0, why: 'Skoro y = 0, punkt leży na osi x, 5 jednostek na lewo od zera.' },
+  { id: 'e11', level: 'easy', q: 'Zaczynamy w punkcie (0, 0), idziemy 3 jednostki w lewo i 2 w dół. W jakim punkcie jesteśmy?', a: ['(-3, -2)', '(-2, -3)', '(3, -2)', '(-3, 2)'], correct: 0, why: 'W lewo to ujemny x (-3), w dół to ujemny y (-2).' },
+  { id: 'e12', level: 'easy', q: 'Który punkt leży najbardziej na lewo?', a: ['(-5, 1)', '(-1, 5)', '(0, -5)', '(-3, -3)'], correct: 0, why: 'Najbardziej na lewo leży punkt o najmniejszym x, a najmniejsza z tych liczb to -5.' },
+  { id: 'e13', level: 'easy', q: 'Jakie współrzędne ma zaznaczony punkt P?', pt: [-1, -4], a: ['(-1, -4)', '(-4, -1)', '(1, -4)', '(-1, 4)'], correct: 0, why: 'P leży 1 w lewo (x = -1) i 4 w dół (y = -4) od początku układu.' },
+  { id: 'e14', level: 'easy', q: 'Który punkt leży w I ćwiartce?', a: ['(2, 3)', '(-2, 3)', '(2, -3)', '(-2, -3)'], correct: 0, why: 'W I ćwiartce obie współrzędne są dodatnie.' },
+  // ---- ŚREDNIE ----
+  { id: 'm1', level: 'medium', q: 'Punkt (a, b) leży w IV ćwiartce. Co wiemy o liczbach a i b?', a: ['a > 0 i b < 0', 'a < 0 i b > 0', 'a < 0 i b < 0', 'a > 0 i b > 0'], correct: 0, why: 'IV ćwiartka to prawa dolna: x dodatni, y ujemny.' },
+  { id: 'm2', level: 'medium', q: 'Punkt A = (-2, 1) przesuwamy o 4 jednostki w prawo. Jakie współrzędne ma nowy punkt?', a: ['(2, 1)', '(-6, 1)', '(-2, 5)', '(2, 5)'], correct: 0, why: 'Ruch w prawo zwiększa x: -2 + 4 = 2, a y się nie zmienia.' },
+  { id: 'm3', level: 'medium', q: 'Punkt B = (3, -1) przesuwamy o 3 jednostki w dół. Jakie współrzędne ma nowy punkt?', a: ['(3, -4)', '(0, -1)', '(3, 2)', '(-3, -1)'], correct: 0, why: 'Ruch w dół zmniejsza y: -1 − 3 = -4, a x się nie zmienia.' },
+  { id: 'm4', level: 'medium', q: 'Ile jednostek dzieli punkty (-3, 2) i (4, 2)?', a: ['7', '1', '6', '-7'], correct: 0, why: 'Punkty leżą na jednej poziomej prostej: od -3 do 0 są 3 jednostki, od 0 do 4 – 4, razem 7.' },
+  { id: 'm5', level: 'medium', q: 'Ile jednostek dzieli punkty (1, -4) i (1, 3)?', a: ['7', '1', '-7', '6'], correct: 0, why: 'Odcinek jest pionowy: od -4 do 0 są 4 jednostki, od 0 do 3 – 3, razem 7.' },
+  { id: 'm6', level: 'medium', q: 'Który punkt leży na osi x?', a: ['(-4, 0)', '(0, -4)', '(-4, -4)', '(4, 4)'], correct: 0, why: 'Na osi x leżą punkty, których y = 0.' },
+  { id: 'm7', level: 'medium', q: 'Co łączy punkty (-3, 1), (0, 1) i (4, 1)?', a: ['leżą na jednej poziomej prostej', 'leżą na jednej pionowej prostej', 'wszystkie leżą w II ćwiartce', 'wszystkie leżą na osi x'], correct: 0, why: 'Mają ten sam y = 1, więc leżą na prostej poziomej, równoległej do osi x.' },
+  { id: 'm8', level: 'medium', q: 'Punkt leży 2 jednostki pod osią x i 5 jednostek na lewo od osi y. Jakie ma współrzędne?', a: ['(-5, -2)', '(-2, -5)', '(5, -2)', '(-5, 2)'], correct: 0, why: 'Na lewo od osi y to x = -5, pod osią x to y = -2; x zawsze piszemy pierwszy.' },
+  { id: 'm9', level: 'medium', q: 'Jakie współrzędne ma zaznaczony punkt P?', pt: [0, -2], a: ['(0, -2)', '(-2, 0)', '(-2, -2)', '(0, 2)'], correct: 0, why: 'P leży na osi y (x = 0), 2 jednostki w dół (y = -2).' },
+  { id: 'm10', level: 'medium', q: 'Jakie współrzędne ma zaznaczony punkt P?', pt: [-5, 4], a: ['(-5, 4)', '(4, -5)', '(5, 4)', '(-4, 5)'], correct: 0, why: 'P leży 5 w lewo (x = -5) i 4 w górę (y = 4).' },
+  { id: 'm11', level: 'medium', q: 'Ile punktów o współrzędnych całkowitych leży na odcinku od (-2, 0) do (2, 0), razem z końcami?', a: ['5', '4', '3', '2'], correct: 0, why: 'To punkty o x = -2, -1, 0, 1, 2 – razem 5, nie zapominajmy o zerze.' },
+  { id: 'm12', level: 'medium', q: 'Prostokąt ma wierzchołki (-3, -2), (2, -2), (2, 1) i (-3, 1). Ile wynosi długość jego dłuższego boku?', a: ['5', '1', '3', '6'], correct: 0, why: 'Od x = -3 do x = 2 jest 5 jednostek, a od y = -2 do y = 1 tylko 3.' },
+  { id: 'm13', level: 'medium', q: 'Który punkt leży najniżej?', a: ['(3, -5)', '(-5, 3)', '(-4, -4)', '(0, 0)'], correct: 0, why: 'Najniżej leży punkt o najmniejszym y, czyli y = -5.' },
+  { id: 'm14', level: 'medium', q: 'Punkt C = (-1, -3) przesuwamy o 2 jednostki w lewo i 5 w górę. Jakie współrzędne ma nowy punkt?', a: ['(-3, 2)', '(1, 2)', '(-3, -8)', '(1, -8)'], correct: 0, why: 'W lewo: -1 − 2 = -3, w górę: -3 + 5 = 2.' },
+  // ---- TRUDNE ----
+  { id: 'h1', level: 'hard', q: 'Jakie współrzędne ma punkt symetryczny do (-3, 2) względem osi x?', a: ['(-3, -2)', '(3, 2)', '(3, -2)', '(2, -3)'], correct: 0, why: 'Odbicie względem osi x zmienia znak y, a x zostaje bez zmian.' },
+  { id: 'h2', level: 'hard', q: 'Zaznaczony punkt P odbijamy symetrycznie względem osi y. Jakie współrzędne ma obraz punktu P?', pt: [-4, -2], a: ['(4, -2)', '(-4, 2)', '(4, 2)', '(-2, -4)'], correct: 0, why: 'Odbicie względem osi y zmienia znak x: -4 zmienia się w 4, a y = -2 zostaje.' },
+  { id: 'h3', level: 'hard', q: 'Jakie współrzędne ma punkt symetryczny do (-2, -5) względem początku układu (0, 0)?', a: ['(2, 5)', '(-2, 5)', '(2, -5)', '(-5, -2)'], correct: 0, why: 'Symetria względem punktu (0, 0) zmienia znaki obu współrzędnych.' },
+  { id: 'h4', level: 'hard', q: 'Jakie współrzędne ma środek odcinka o końcach (-4, 1) i (2, 1)?', a: ['(-1, 1)', '(-2, 1)', '(3, 1)', '(1, 1)'], correct: 0, why: 'x środka to (-4 + 2) : 2 = -1, a y = 1 się nie zmienia.' },
+  { id: 'h5', level: 'hard', q: 'Jakie współrzędne ma środek odcinka o końcach (-3, -5) i (-3, 1)?', a: ['(-3, -2)', '(-3, -3)', '(-3, 3)', '(0, -2)'], correct: 0, why: 'y środka to (-5 + 1) : 2 = -2, a x = -3 się nie zmienia.' },
+  { id: 'h6', level: 'hard', q: 'Trzy wierzchołki kwadratu to (-2, -1), (1, -1) i (1, 2). Jakie współrzędne ma czwarty wierzchołek?', a: ['(-2, 2)', '(2, -2)', '(-1, 2)', '(-2, 1)'], correct: 0, why: 'Brakujący wierzchołek ma x jak punkt (-2, -1) i y jak punkt (1, 2), czyli (-2, 2).' },
+  { id: 'h7', level: 'hard', q: 'Jakie pole ma prostokąt o wierzchołkach (-4, -1), (1, -1), (1, 2) i (-4, 2)?', a: ['15', '8', '16', '6'], correct: 0, why: 'Boki mają 5 i 3 jednostki, więc pole wynosi 5 · 3 = 15.' },
+  { id: 'h8', level: 'hard', q: 'Punkt (a, b) leży w II ćwiartce. W której ćwiartce leży punkt (b, a)?', a: ['IV', 'II', 'III', 'I'], correct: 0, why: 'a < 0 i b > 0, więc punkt (b, a) ma x dodatni i y ujemny – to IV ćwiartka.' },
+  { id: 'h9', level: 'hard', q: 'Punkt (a, b) leży w III ćwiartce. W której ćwiartce leży punkt (-a, b)?', a: ['IV', 'II', 'I', 'III'], correct: 0, why: 'Liczba -a jest dodatnia, a b ujemne, więc to IV ćwiartka.' },
+  { id: 'h10', level: 'hard', q: 'Ile punktów o obu współrzędnych całkowitych leży wewnątrz kwadratu o wierzchołkach (-2, -2), (2, -2), (2, 2), (-2, 2), bez brzegów?', a: ['9', '25', '16', '4'], correct: 0, why: 'Wewnątrz x i y mogą być równe -1, 0 lub 1, czyli 3 · 3 = 9 punktów.' },
+  { id: 'h11', level: 'hard', q: 'Środkiem odcinka AB jest punkt (0, 0), a A = (-3, 4). Jakie współrzędne ma punkt B?', a: ['(3, -4)', '(-3, -4)', '(3, 4)', '(4, -3)'], correct: 0, why: 'B jest symetryczny do A względem (0, 0), więc obie współrzędne zmieniają znak.' },
+  { id: 'h12', level: 'hard', q: 'Który punkt leży tak samo daleko od osi x, jak od osi y?', a: ['(-3, 3)', '(-3, 0)', '(2, -4)', '(0, 5)'], correct: 0, why: 'Odległość od osi x to |y|, a od osi y to |x|; dla (-3, 3) obie wynoszą 3.' },
+];
+
+/* =====================================================================
+   NARZĘDZIA OGÓLNE (bez DOM)
+   ===================================================================== */
+const LEVELS = {
+  easy: { label: 'ŁATWY', name: 'łatwy', stars: '★☆☆' },
+  medium: { label: 'ŚREDNI', name: 'średni', stars: '★★☆' },
+  hard: { label: 'TRUDNY', name: 'trudny', stars: '★★★' },
+};
+const CELL = { EMPTY: 0, SHIP: 1, MISS: 2, HIT: 3, SUNK: 4 };
+const SHIP_NAMES = { 1: 'jednomasztowiec', 2: 'dwumasztowiec', 3: 'trójmasztowiec', 4: 'czteromasztowiec' };
+const collator = new Intl.Collator('pl', { sensitivity: 'base', numeric: true });
+let byId = new Map(CONTENT.map(c => [c && c.id, c]));
+
+// Tasowanie Fishera-Yatesa (zwraca nową tablicę)
+function shuffle(arr, rng = Math.random) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+// Porównywanie tekstów: NFC, małe litery po polsku, bez zbędnych spacji (ą ≠ a)
+function norm(s) { return String(s == null ? '' : s).normalize('NFC').toLocaleLowerCase('pl-PL').replace(/\s+/g, ' ').trim(); }
+// Ładny minus w wyświetlanych liczbach
+function fmt(s) { return String(s).replace(/-(?=\d)/g, '−').replace(/ - /g, ' − '); }
+function coord(x, y) { return fmt(`(${x}, ${y})`); }
+function signed(n) { return n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0'; }
+
+/* =====================================================================
+   WALIDACJA TREŚCI
+   ===================================================================== */
+function validateContent(list, cfg) {
+  const errors = [];
+  if (!Array.isArray(list) || !list.length) return { errors: ['Tablica CONTENT jest pusta.'] };
+  const ids = new Set(), texts = new Map();
+  list.forEach((c, i) => {
+    const where = `Pytanie nr ${i + 1}${c && c.id ? ` (id „${c.id}”)` : ''}`;
+    if (!c || typeof c !== 'object') { errors.push(`${where}: to nie jest obiekt.`); return; }
+    if (!c.id || typeof c.id !== 'string') errors.push(`${where}: brak pola id.`);
+    else if (ids.has(c.id)) errors.push(`${where}: id się powtarza.`);
+    else ids.add(c.id);
+    if (!LEVELS[c.level]) errors.push(`${where}: poziom (level) musi mieć wartość easy, medium albo hard.`);
+    const q = String(c.q == null ? '' : c.q);
+    if (!q.trim()) errors.push(`${where}: puste pytanie.`);
+    else if (q.length > cfg.limits.question) errors.push(`${where}: pytanie jest za długie (${q.length} znaków, maks. ${cfg.limits.question}).`);
+    else {
+      const key = norm(q) + '|' + (Array.isArray(c.pt) ? c.pt.join(',') : '');
+      if (texts.has(key)) errors.push(`${where}: to samo pytanie co nr ${texts.get(key)}.`);
+      else texts.set(key, i + 1);
+    }
+    if (!Array.isArray(c.a) || c.a.length !== 4) errors.push(`${where}: potrzebne są dokładnie 4 odpowiedzi.`);
+    else {
+      c.a.forEach((a, j) => {
+        const s = String(a == null ? '' : a);
+        if (!s.trim()) errors.push(`${where}: pusta odpowiedź nr ${j + 1}.`);
+        else if (s.length > cfg.limits.answer) errors.push(`${where}: odpowiedź nr ${j + 1} jest za długa (maks. ${cfg.limits.answer} znaków).`);
+      });
+      if (new Set(c.a.map(norm)).size !== c.a.length) errors.push(`${where}: odpowiedzi się powtarzają.`);
+    }
+    if (!Number.isInteger(c.correct) || c.correct < 0 || c.correct > 3) errors.push(`${where}: pole correct musi być liczbą od 0 do 3.`);
+    const why = String(c.why == null ? '' : c.why);
+    if (!why.trim()) errors.push(`${where}: brak wyjaśnienia (why).`);
+    else if (why.length > cfg.limits.explanation) errors.push(`${where}: wyjaśnienie jest za długie (maks. ${cfg.limits.explanation} znaków).`);
+    if (c.pt !== undefined && !(Array.isArray(c.pt) && c.pt.length === 2 && c.pt.every(v => Number.isInteger(v) && Math.abs(v) <= cfg.range)))
+      errors.push(`${where}: pt musi być parą liczb całkowitych od −${cfg.range} do ${cfg.range}.`);
+  });
+  for (const lv of Object.keys(LEVELS)) if (!list.some(c => c && c.level === lv)) errors.push(`Brak pytań na poziomie „${LEVELS[lv].name}”.`);
+  return { errors };
+}
+
+/* =====================================================================
+   REGUŁY: PLANSZA I FLOTA (czyste funkcje, bez DOM)
+   ===================================================================== */
+function emptyGrid(n) { return Array.from({ length: n }, () => Array(n).fill(CELL.EMPTY)); }
+function areaFree(grid, gx, gy, n) {
+  for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+    const a = gx + dx, b = gy + dy;
+    if (a >= 0 && b >= 0 && a < n && b < n && grid[a][b] !== CELL.EMPTY) return false;
+  }
+  return true;
+}
+// Losowe rozmieszczenie floty: próby z odrzucaniem, strefa buforowa jednego pola (także po skosie)
+function placeFleet(sizes, range, rng = Math.random) {
+  const n = 2 * range + 1;
+  for (let attempt = 0; attempt < 2000; attempt++) {
+    const grid = emptyGrid(n), ships = [];
+    let ok = true;
+    for (const len of sizes.slice().sort((a, b) => b - a)) {
+      let placed = false;
+      for (let t = 0; t < 300 && !placed; t++) {
+        const horiz = rng() < 0.5;
+        const x0 = Math.floor(rng() * (n - (horiz ? len - 1 : 0)));
+        const y0 = Math.floor(rng() * (n - (horiz ? 0 : len - 1)));
+        const cells = [];
+        for (let k = 0; k < len; k++) cells.push(horiz ? [x0 + k, y0] : [x0, y0 + k]);
+        if (cells.every(([a, b]) => areaFree(grid, a, b, n))) {
+          cells.forEach(([a, b]) => { grid[a][b] = CELL.SHIP; });
+          ships.push({ len, cells: cells.map(([a, b]) => [a - range, b - range]), sunk: false });
+          placed = true;
+        }
+      }
+      if (!placed) { ok = false; break; }
+    }
+    if (ok) return { grid, ships, auto: [] };
+  }
+  throw new Error('Nie udało się rozmieścić floty.');
+}
+// Sprawdzenie, czy statki się nie stykają (do autotestu)
+function fleetValid(board, range) {
+  const n = 2 * range + 1, owner = emptyGrid(n).map(r => r.map(() => -1));
+  board.ships.forEach((s, i) => s.cells.forEach(([x, y]) => { owner[x + range][y + range] = i; }));
+  for (let i = 0; i < board.ships.length; i++) for (const [x, y] of board.ships[i].cells)
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+      const a = x + range + dx, b = y + range + dy;
+      if (a >= 0 && b >= 0 && a < n && b < n && owner[a][b] !== -1 && owner[a][b] !== i) return false;
+    }
+  return true;
+}
+function cellAt(board, x, y, range) { return board.grid[x + range][y + range]; }
+function isShot(board, x, y, range = CONFIG.range) { const v = cellAt(board, x, y, range); return v === CELL.MISS || v === CELL.HIT || v === CELL.SUNK; }
+function fleetSunk(board) { return board.ships.every(s => s.sunk); }
+function freePoints(board, range) {
+  const out = [];
+  for (let x = -range; x <= range; x++) for (let y = -range; y <= range; y++) if (!isShot(board, x, y, range)) out.push([x, y]);
+  return out;
+}
+// Strzał w punkt (x, y): miss | hit | sunk | repeat | invalid
+function fire(board, x, y, cfg) {
+  const r = cfg.range;
+  if (!Number.isInteger(x) || !Number.isInteger(y) || Math.abs(x) > r || Math.abs(y) > r) return { result: 'invalid' };
+  const v = board.grid[x + r][y + r];
+  if (v === CELL.MISS || v === CELL.HIT || v === CELL.SUNK) return { result: 'repeat' };
+  if (v === CELL.EMPTY) { board.grid[x + r][y + r] = CELL.MISS; return { result: 'miss' }; }
+  board.grid[x + r][y + r] = CELL.HIT;
+  const ship = board.ships.find(s => s.cells.some(([sx, sy]) => sx === x && sy === y));
+  if (ship.cells.every(([sx, sy]) => board.grid[sx + r][sy + r] === CELL.HIT)) {
+    ship.sunk = true;
+    ship.cells.forEach(([sx, sy]) => { board.grid[sx + r][sy + r] = CELL.SUNK; });
+    if (cfg.markAroundSunk) ship.cells.forEach(([sx, sy]) => {
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+        const a = sx + dx, b = sy + dy;
+        if (Math.abs(a) <= r && Math.abs(b) <= r && board.grid[a + r][b + r] === CELL.EMPTY) {
+          board.grid[a + r][b + r] = CELL.MISS; board.auto.push(`${a},${b}`);
+        }
+      }
+    });
+    return { result: 'sunk', len: ship.len };
+  }
+  return { result: 'hit' };
+}
+
+/* =====================================================================
+   REGUŁY: PUNKTACJA I ZWYCIĘZCA (czyste funkcje)
+   ===================================================================== */
+function answerDelta(level, ok, pts) { return ok ? pts[level] : pts.wrong; }
+function shotDelta(result, pts) { return result === 'hit' ? pts.hit : result === 'sunk' ? pts.hit + pts.sink : 0; }
+function clampDelta(score, delta, allowNeg) { return allowNeg ? delta : Math.max(delta, -score); }
+// sunk[i] = czy flota drużyny i jest zatopiona
+function decideWinner(teams, sunk) {
+  for (let i = 0; i < 2; i++) if (sunk[1 - i]) return { winner: i, reason: 'fleet', tie: false };
+  if (teams[0].hits !== teams[1].hits) return { winner: teams[0].hits > teams[1].hits ? 0 : 1, reason: 'hits', tie: false };
+  return { winner: null, reason: 'tie', tie: true };
+}
+function hardest(stats, n = 5) {
+  return Object.entries(stats).filter(([, s]) => s.wrong > 0)
+    .map(([id, s]) => ({ id, ...s }))
+    .filter(h => byId.has(h.id))
+    .sort((a, b) => b.wrong - a.wrong || (b.wrong / b.asked) - (a.wrong / a.asked) || collator.compare(byId.get(a.id).q, byId.get(b.id).q))
+    .slice(0, n);
+}
+function estimateMinutes(len, cfg, total = CONTENT.length) { return Math.min(len.minutes, Math.round(Math.min(len.questions, total - cfg.tiebreakReserve) * cfg.secondsPerTurn / 60)); }
+
+/* =====================================================================
+   MASZYNA STANÓW GRY (bez DOM)
+   Fazy: think → question → judge → feedback → aim → shot → (aim | kolejna tura) … → tiebreak → end
+   ===================================================================== */
+// Talia: łatwe → średnie → trudne, każdy poziom potasowany, proporcjonalnie do długości gry
+function buildDeck(content, count, rng) {
+  const lv = Object.keys(LEVELS), total = content.length, n = Math.max(1, Math.min(count, total - CONFIG.tiebreakReserve));
+  const groups = lv.map(l => shuffle(content.filter(c => c.level === l).map(c => c.id), rng));
+  const exact = groups.map(g => g.length * n / total);
+  const base = exact.map(Math.floor);
+  let rest = n - base.reduce((a, b) => a + b, 0);
+  exact.map((e, i) => [e - Math.floor(e), i]).sort((a, b) => b[0] - a[0]).forEach(([, i]) => {
+    if (rest > 0 && base[i] < groups[i].length) { base[i]++; rest--; }
+  });
+  return groups.flatMap((g, i) => g.slice(0, base[i]));
+}
+function createGame(settings, rng = Math.random, content = CONTENT) {
+  const len = CONFIG.lengths.find(l => l.id === settings.lengthId) || CONFIG.lengths[CONFIG.lengths.length - 1];
+  const deck = buildDeck(content, len.questions, rng);
+  const tbPool = shuffle(content.filter(c => !deck.includes(c.id)).map(c => c.id), rng);
+  const g = {
+    v: CONFIG.version, phase: 'think',
+    settings: { names: settings.names.slice(0, 2), players: settings.players, lengthId: len.id, minutes: len.minutes, questions: deck.length },
+    teams: [0, 1].map(i => ({ name: settings.names[i], icon: CONFIG.teamIcons[i], score: 0, hits: 0, shots: 0, correct: 0, wrong: 0, player: 1, turns: 0 })),
+    boards: [placeFleet(CONFIG.fleet, CONFIG.range, rng), placeFleet(CONFIG.fleet, CONFIG.range, rng)],
+    current: 0, round: 1, qNumber: 0,
+    deck, pool: deck.slice(), tbPool, review: [], asked: [], stats: {},
+    q: null, aim: { x: null, y: null }, lastShot: null, chain: 0,
+    phaseLeftMs: 0, elapsedMs: 0, limitMs: len.minutes * 60000, timeUp: false,
+    log: [], end: null, tb: null, endCause: null,
+  };
+  startTurn(g, rng);
+  return g;
+}
+function applyScore(g, t, delta, kind) {
+  const applied = clampDelta(g.teams[t].score, delta, CONFIG.allowNegativeScore);
+  g.teams[t].score += applied;
+  g.log.push({ t, delta: applied, kind });
+  return applied;
+}
+function drawQuestion(g) {
+  const nearEnd = g.limitMs - g.elapsedMs <= CONFIG.reviewWindowMinutes * 60000;
+  if (g.review.length && (nearEnd || !g.deck.length)) return { id: g.review.shift(), review: true };
+  if (g.deck.length) return { id: g.deck.shift(), review: false };
+  return null;
+}
+function setQuestion(g, d, rng = Math.random) {
+  g.q = { id: d.id, review: d.review, order: shuffle([0, 1, 2, 3], rng), chosen: null, result: null, delta: 0 };
+  g.qNumber++;
+  g.phase = 'think';
+  g.phaseLeftMs = CONFIG.thinkSeconds * 1000;
+  g.aim = { x: null, y: null };
+  g.chain = 0;
+}
+function startTurn(g, rng = Math.random) {
+  const d = drawQuestion(g);
+  if (!d) { finishGame(g, 'questions', rng); return; }
+  setQuestion(g, d, rng);
+}
+function endThink(g) { g.phase = 'question'; g.phaseLeftMs = CONFIG.answerSeconds * 1000; }
+function chooseAnswer(g, pos) {
+  if (g.phase !== 'question' || pos < 0 || pos > 3) return false;
+  g.q.chosen = g.q.order[pos];
+  g.phase = 'judge';
+  g.phaseLeftMs = CONFIG.judgeMs;
+  return true;
+}
+function revealAnswer(g, timedOut = false) {
+  const item = byId.get(g.q.id), team = g.teams[g.current];
+  const ok = !timedOut && g.q.chosen === item.correct;
+  const st = g.stats[item.id] || (g.stats[item.id] = { asked: 0, wrong: 0 });
+  st.asked++;
+  if (ok) team.correct++;
+  else {
+    team.wrong++; st.wrong++;
+    if (!g.q.review && !g.review.includes(item.id)) g.review.push(item.id);   // wraca raz pod koniec gry
+  }
+  g.q.delta = applyScore(g, g.current, answerDelta(item.level, ok, CONFIG.points), ok ? 'answer' : 'wrong');
+  g.q.result = ok ? 'ok' : (timedOut ? 'timeout' : 'wrong');
+  g.asked.push({ id: item.id, team: g.current, result: g.q.result, review: g.q.review });
+  g.phase = 'feedback';
+  g.phaseLeftMs = CONFIG.autoAdvanceSeconds * 1000;
+}
+function showAnswerNow(g) {
+  const st = g.stats[g.q.id] || (g.stats[g.q.id] = { asked: 0, wrong: 0 });
+  st.asked++;
+  g.q.chosen = null; g.q.result = 'shown'; g.q.delta = 0;
+  g.asked.push({ id: g.q.id, team: g.current, result: 'shown', review: g.q.review });
+  g.phase = 'feedback';
+  g.phaseLeftMs = CONFIG.autoAdvanceSeconds * 1000;
+}
+function afterFeedback(g, rng = Math.random) {
+  if (g.q.result === 'ok') { g.phase = 'aim'; g.aim = { x: null, y: null }; }
+  else endTurn(g, rng);
+}
+function fireAt(g, x, y) {
+  if (g.phase !== 'aim') return { result: 'invalid' };
+  const r = fire(g.boards[1 - g.current], x, y, CONFIG);
+  if (r.result === 'repeat' || r.result === 'invalid') return r;
+  const team = g.teams[g.current];
+  team.shots++;
+  if (r.result !== 'miss') { team.hits++; g.chain++; }
+  const delta = applyScore(g, g.current, shotDelta(r.result, CONFIG.points), 'shot');
+  g.lastShot = { team: g.current, x, y, result: r.result, len: r.len || 0, delta };
+  g.phase = 'shot';
+  g.phaseLeftMs = CONFIG.shotMs;
+  return r;
+}
+function afterShot(g, rng = Math.random) {
+  if (fleetSunk(g.boards[1 - g.current])) { finishGame(g, 'fleet', rng); return; }
+  if (g.lastShot && g.lastShot.result !== 'miss') { g.phase = 'aim'; g.aim = { x: null, y: null }; }
+  else endTurn(g, rng);
+}
+function endTurn(g, rng = Math.random) {
+  const team = g.teams[g.current];
+  team.player = team.player % g.settings.players + 1;   // rotacja odpowiadających
+  team.turns++;
+  g.current = 1 - g.current;
+  if (g.current === 0) g.round++;
+  // po upływie czasu kończymy po pełnej rundzie (obie drużyny miały tyle samo tur)
+  if (g.timeUp && g.current === 0) { finishGame(g, 'time', rng); return; }
+  startTurn(g, rng);
+}
+function skipQuestion(g, rng = Math.random) {
+  if (g.phase === 'tiebreak') { startTiebreak(g, rng); return; }
+  const d = drawQuestion(g);
+  if (!d) { finishGame(g, 'questions', rng); return; }
+  setQuestion(g, d, rng);
+}
+function passTurn(g, rng = Math.random) {
+  if (g.phase === 'tiebreak') { if (g.tb.step === 'answer') g.tb.answering = 1 - g.tb.answering; return; }
+  if (['think', 'question', 'judge'].includes(g.phase) && g.q) (g.q.review ? g.review : g.deck).push(g.q.id);
+  endTurn(g, rng);
+}
+function finishGame(g, cause, rng = Math.random) {
+  const d = decideWinner(g.teams, [fleetSunk(g.boards[0]), fleetSunk(g.boards[1])]);
+  g.q = null; g.aim = { x: null, y: null }; g.endCause = cause;
+  if (d.tie) { startTiebreak(g, rng); return; }
+  g.end = { winner: d.winner, by: d.reason, cause };
+  g.phase = 'end';
+}
+// Dogrywka: jedno pytanie, odpowiada drużyna, która zgłosi się pierwsza
+function startTiebreak(g, rng = Math.random) {
+  const id = g.tbPool.length ? g.tbPool.shift() : g.deck.length ? g.deck.shift() : g.review.length ? g.review.shift() : null;
+  if (!id) {
+    const s0 = g.teams[0].score, s1 = g.teams[1].score;
+    g.end = s0 === s1 ? { winner: null, by: 'draw', cause: g.endCause } : { winner: s0 > s1 ? 0 : 1, by: 'points', cause: g.endCause };
+    g.phase = 'end'; g.tb = null;
+    return;
+  }
+  g.tb = { id, order: shuffle([0, 1, 2, 3], rng), step: 'who', answering: null, triedTeams: [], tried: [], winner: null, count: ((g.tb && g.tb.count) || 0) + 1 };
+  g.phase = 'tiebreak';
+}
+function tbFirst(g, team) {
+  if (g.phase !== 'tiebreak' || g.tb.step !== 'who') return false;
+  g.tb.step = 'answer'; g.tb.answering = team;
+  return true;
+}
+function tbAnswer(g, pos) {
+  const tb = g.tb;
+  if (g.phase !== 'tiebreak' || tb.step !== 'answer') return false;
+  const idx = tb.order[pos], item = byId.get(tb.id);
+  if (tb.tried.includes(idx)) return false;
+  const st = g.stats[item.id] || (g.stats[item.id] = { asked: 0, wrong: 0 });
+  if (!tb.triedTeams.length) st.asked++;
+  if (idx === item.correct) {
+    tb.winner = tb.answering; tb.step = 'reveal';
+  } else {
+    st.wrong++; tb.tried.push(idx); tb.triedTeams.push(tb.answering);
+    if (!tb.triedTeams.includes(1 - tb.answering)) tb.answering = 1 - tb.answering;
+    else tb.step = 'reveal';
+  }
+  if (tb.step === 'reveal') g.asked.push({ id: item.id, team: tb.winner, result: tb.winner === null ? 'wrong' : 'ok', review: false, tiebreak: true });
+  return true;
+}
+function tbShow(g) {
+  const st = g.stats[g.tb.id] || (g.stats[g.tb.id] = { asked: 0, wrong: 0 });
+  if (!g.tb.triedTeams.length) st.asked++;
+  g.tb.step = 'reveal'; g.tb.winner = null;
+  g.asked.push({ id: g.tb.id, team: null, result: 'shown', review: false, tiebreak: true });
+}
+function tbNext(g, rng = Math.random) {
+  if (g.tb.winner !== null) { g.end = { winner: g.tb.winner, by: 'tiebreak', cause: g.endCause }; g.phase = 'end'; }
+  else startTiebreak(g, rng);
+}
+
+/* Teksty podsumowania (bez DOM) */
+function endReasonText(g) {
+  const e = g.end; if (!e) return '';
+  const w = e.winner !== null ? g.teams[e.winner] : null, wn = w ? `${w.icon} ${w.name}` : '';
+  const cause = { time: 'Koniec czasu', questions: 'Skończyły się pytania', teacher: 'Nauczyciel zakończył grę', fleet: '' }[e.cause] || '';
+  if (e.by === 'fleet') return `${wn} zatapia całą flotę przeciwnika!`;
+  if (e.by === 'hits') return `${cause} – ${wn} ma więcej trafień i wygrywa!`;
+  if (e.by === 'tiebreak') return `${cause} przy remisie w trafieniach – ${wn} wygrywa dogrywkę!`;
+  if (e.by === 'points') return `${cause}, remis w trafieniach i brak pytań na dogrywkę – zdecydowały punkty: wygrywa ${wn}.`;
+  return 'Remis! Obie drużyny mają tyle samo trafień i punktów.';
+}
+function itemLine(it) { return fmt(`${it.q}${it.pt ? ` [P = (${it.pt[0]}, ${it.pt[1]})]` : ''}`); }
+function buildStatsText(g) {
+  const L = [];
+  L.push(`${CONFIG.title} – podsumowanie gry (${new Date().toLocaleString('pl-PL')})`);
+  g.teams.forEach(t => L.push(`${t.icon} ${t.name}: ${t.score} pkt, trafienia: ${t.hits}, strzały: ${t.shots}, dobre odpowiedzi: ${t.correct}, błędne: ${t.wrong}`));
+  L.push(endReasonText(g), '', 'CO SPRAWIŁO TRUDNOŚĆ (najwięcej błędnych odpowiedzi):');
+  const hard = hardest(g.stats, 5);
+  if (!hard.length) L.push('– brak błędnych odpowiedzi');
+  hard.forEach((h, i) => { const it = byId.get(h.id); L.push(`${i + 1}. [${LEVELS[it.level].name}] ${itemLine(it)} — błędne: ${h.wrong} z ${h.asked}. Poprawna: ${fmt(it.a[it.correct])}. ${fmt(it.why)}`); });
+  L.push('', 'WSZYSTKIE PYTANIA Z TEJ GRY:');
+  uniqueAsked(g).forEach((id, i) => { const it = byId.get(id), s = g.stats[id] || { asked: 0, wrong: 0 }; L.push(`${i + 1}. ${itemLine(it)} → ${fmt(it.a[it.correct])} (błędne: ${s.wrong}/${s.asked}). ${fmt(it.why)}`); });
+  return L.join('\n');
+}
+function uniqueAsked(g) { return [...new Set(g.asked.map(a => a.id))].filter(id => byId.has(id)); }
+
+/* =====================================================================
+   AUTOTEST – wywołaj selfTest() w konsoli
+   ===================================================================== */
+function selfTest(games = 40) {
+  const errors = [];
+  const check = (c, msg) => { if (!c && errors.length < 50) errors.push(msg); };
+  const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+  const v = validateContent(CONTENT, CONFIG);
+  check(!v.errors.length, 'Treści: ' + v.errors.join(' | '));
+  // Punktacja jako czyste funkcje
+  check(answerDelta('easy', true, CONFIG.points) === CONFIG.points.easy, 'punkty: łatwe');
+  check(answerDelta('hard', true, CONFIG.points) === CONFIG.points.hard, 'punkty: trudne');
+  check(answerDelta('hard', false, CONFIG.points) === CONFIG.points.wrong, 'punkty: kara');
+  check(shotDelta('sunk', CONFIG.points) === CONFIG.points.hit + CONFIG.points.sink, 'punkty: zatopienie');
+  check(shotDelta('miss', CONFIG.points) === 0, 'punkty: pudło');
+  check(clampDelta(30, -50, false) === -30 && clampDelta(30, -50, true) === -50, 'punkty: dolna granica');
+  check(decideWinner([{ hits: 3 }, { hits: 3 }], [false, false]).tie, 'remis wykryty');
+  check(decideWinner([{ hits: 1 }, { hits: 9 }], [true, false]).winner === 1, 'zatopiona flota wygrywa');
+  check(decideWinner([{ hits: 5 }, { hits: 4 }], [false, false]).winner === 0, 'więcej trafień wygrywa');
+  // Flota
+  for (let i = 0; i < 300; i++) {
+    const b = placeFleet(CONFIG.fleet, CONFIG.range);
+    check(fleetValid(b, CONFIG.range), 'statki się stykają');
+    check(b.ships.map(s => s.len).sort().join() === CONFIG.fleet.slice().sort().join(), 'zły skład floty');
+  }
+  // Pełne gry z losowymi odpowiedziami
+  const stats = { games: 0, byReason: {}, tiebreaks: 0 };
+  for (let n = 0; n < games; n++) {
+    const g = createGame({ names: ['A', 'B'], players: 3, lengthId: CONFIG.lengths[n % CONFIG.lengths.length].id });
+    if (n % 5 === 4) { g.teams[0].hits = g.teams[1].hits = 0; finishGame(g, 'teacher'); }   // wymuszona dogrywka
+    const seen = new Set(), reviewSeen = new Set();
+    let lastQ = null, guard = 0;
+    while (g.phase !== 'end' && guard++ < 20000) {
+      g.elapsedMs += 9000; if (g.elapsedMs >= g.limitMs) g.timeUp = true;
+      if (g.q && g.q !== lastQ && g.phase === 'think') {
+        lastQ = g.q;
+        if (g.q.review) { check(!reviewSeen.has(g.q.id), 'powtórka dwa razy: ' + g.q.id); check((g.stats[g.q.id] || {}).wrong > 0, 'powtórka bez błędu'); reviewSeen.add(g.q.id); }
+        else { check(!seen.has(g.q.id), 'pytanie powtórzone: ' + g.q.id); seen.add(g.q.id); }
+      }
+      switch (g.phase) {
+        case 'think': endThink(g); break;
+        case 'question': chooseAnswer(g, Math.floor(Math.random() * 4)); break;
+        case 'judge': revealAnswer(g); break;
+        case 'feedback': afterFeedback(g); break;
+        case 'aim': {
+          const board = g.boards[1 - g.current];
+          const [x, y] = pick(freePoints(board, CONFIG.range));
+          const r = fireAt(g, x, y);
+          check(['miss', 'hit', 'sunk'].includes(r.result), 'strzał w wolny punkt');
+          check(fire(JSON.parse(JSON.stringify(board)), x, y, CONFIG).result === 'repeat', 'drugi strzał w to samo pole');
+          break;
+        }
+        case 'shot': afterShot(g); break;
+        case 'tiebreak':
+          stats.tiebreaks++;
+          if (g.tb.step === 'who') tbFirst(g, Math.random() < 0.5 ? 0 : 1);
+          else if (g.tb.step === 'answer') tbAnswer(g, pick([0, 1, 2, 3].filter(p => !g.tb.tried.includes(g.tb.order[p]))));
+          else tbNext(g);
+          break;
+      }
+      // seen dla pytań dogrywki
+      if (g.phase === 'tiebreak' && g.tb.step === 'who' && !g.tb._c) { g.tb._c = 1; check(!seen.has(g.tb.id), 'dogrywka powtarza pytanie'); seen.add(g.tb.id); }
+    }
+    check(g.phase === 'end', 'gra się nie skończyła');
+    stats.games++;
+    stats.byReason[g.end.by] = (stats.byReason[g.end.by] || 0) + 1;
+    g.teams.forEach((t, i) => {
+      const sum = g.log.filter(e => e.t === i).reduce((a, e) => a + e.delta, 0);
+      check(sum === t.score, `suma punktów drużyny ${i}: ${sum} ≠ ${t.score}`);
+      check(t.score >= 0 || CONFIG.allowNegativeScore, 'ujemny wynik');
+      const b = g.boards[1 - i];
+      let hitCells = 0;
+      b.grid.forEach(col => col.forEach(c => { if (c === CELL.HIT || c === CELL.SUNK) hitCells++; }));
+      if (n % 5 !== 4) check(hitCells === t.hits, `trafienia drużyny ${i}: ${hitCells} ≠ ${t.hits}`);
+      b.ships.forEach(s => check(s.sunk === s.cells.every(([x, y]) => cellAt(b, x, y, CONFIG.range) === CELL.SUNK), 'stan zatopienia'));
+    });
+    const e = g.end;
+    if (e.by === 'fleet') check(fleetSunk(g.boards[1 - e.winner]), 'zwycięstwo bez zatopionej floty');
+    if (e.by === 'hits') check(g.teams[e.winner].hits > g.teams[1 - e.winner].hits, 'zwycięzca ma mniej trafień');
+    const snap = JSON.stringify(g);
+    check(JSON.stringify(JSON.parse(snap)) === snap, 'migawka stanu');
+  }
+  const result = { ok: !errors.length, errors, ...stats };
+  if (errors.length) console.warn('selfTest: problemy', result); else console.log('selfTest: OK', result);
+  return result;
+}
+window.selfTest = selfTest;
+
+/* =====================================================================
+   PAMIĘĆ: localStorage z pamięcią zastępczą
+   ===================================================================== */
+const SAVE_KEY = `${CONFIG.gameId}-v${CONFIG.version}`;
+const SETTINGS_KEY = `${CONFIG.gameId}-settings-v${CONFIG.version}`;
+const Store = {
+  mem: {},
+  get(k) { try { const v = localStorage.getItem(k); if (v !== null) return v; } catch (e) { /* pamięć zastępcza */ } return k in this.mem ? this.mem[k] : null; },
+  set(k, v) { this.mem[k] = v; try { localStorage.setItem(k, v); } catch (e) { /* pamięć zastępcza */ } },
+  del(k) { delete this.mem[k]; try { localStorage.removeItem(k); } catch (e) { /* pamięć zastępcza */ } },
+};
+
+/* =====================================================================
+   DŹWIĘK (Web Audio API, styl 8-bit)
+   ===================================================================== */
+const Sound = {
+  ctx: null, master: null, noiseBuf: null,
+  ensure() {
+    try {
+      if (!this.ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        this.ctx = new AC();
+        this.master = this.ctx.createGain();
+        this.master.gain.value = APP.settings.volume * 0.5;
+        this.master.connect(this.ctx.destination);
+        const len = this.ctx.sampleRate * 0.6;
+        this.noiseBuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+        const d = this.noiseBuf.getChannelData(0);
+        for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      }
+      if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+    } catch (e) { this.ctx = null; }
+  },
+  setVolume(v) { if (this.master) this.master.gain.setTargetAtTime(v * 0.5, this.ctx.currentTime, 0.05); },
+  tone(f, t, dur, type = 'square', vol = 0.22, slide) {
+    const c = this.ctx, o = c.createOscillator(), g = c.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, t);
+    if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(this.master);
+    o.start(t); o.stop(t + dur + 0.03);
+  },
+  noise(t, dur, vol = 0.3, freq = 1200) {
+    const c = this.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = this.noiseBuf; f.type = 'lowpass'; f.frequency.setValueAtTime(freq, t); f.frequency.exponentialRampToValueAtTime(120, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(g); g.connect(this.master);
+    s.start(t); s.stop(t + dur + 0.03);
+  },
+  play(name) {
+    if (!APP.settings.sound) return;
+    this.ensure();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime + 0.01;
+    switch (name) {
+      case 'correct': [523, 659, 784, 1047].forEach((f, i) => this.tone(f, t + i * 0.08, 0.14)); break;
+      case 'wrong': this.tone(330, t, 0.18, 'square', 0.18); this.tone(247, t + 0.18, 0.32, 'square', 0.18, 180); break;
+      case 'tick': this.tone(1400, t, 0.05, 'square', 0.12); break;
+      case 'go': this.tone(660, t, 0.08); this.tone(990, t + 0.09, 0.12); break;
+      case 'click': this.tone(880, t, 0.04, 'square', 0.1); break;
+      case 'fire': this.tone(900, t, 0.25, 'sawtooth', 0.12, 200); break;
+      case 'miss': this.noise(t, 0.45, 0.22, 2500); this.tone(300, t, 0.2, 'triangle', 0.12, 150); break;
+      case 'hit': this.noise(t, 0.4, 0.4, 3000); this.tone(160, t, 0.3, 'square', 0.2, 60); break;
+      case 'sunk': this.noise(t, 0.7, 0.45, 3500); [392, 330, 262, 196].forEach((f, i) => this.tone(f, t + 0.12 + i * 0.1, 0.16, 'square', 0.18)); break;
+      case 'alarm': [0, 0.25, 0.5].forEach(d => this.tone(880, t + d, 0.15, 'square', 0.16)); break;
+      case 'fanfare': [[523, 0], [523, 0.12], [523, 0.24], [659, 0.36], [784, 0.6], [659, 0.84], [784, 0.96], [1047, 1.1]].forEach(([f, d]) => this.tone(f, t + d, d >= 1.1 ? 0.6 : 0.16, 'square', 0.2)); break;
+    }
+  },
+};
+
+/* =====================================================================
+   JEDEN OBIEKT STANU APLIKACJI
+   ===================================================================== */
+const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const APP = {
+  game: null,
+  undo: [],
+  settings: {
+    names: [CONFIG.teamNamePool[0], CONFIG.teamNamePool[1]],
+    players: CONFIG.defaultPlayers, lengthId: CONFIG.defaultLength,
+    sound: true, anim: !reducedMotion, volume: CONFIG.defaultVolume,
+  },
+  ui: { screen: 'start', paused: false, panelOpen: false, modal: null, toast: null, hint: '', saved: null, contentErrors: [], shownScores: null, endShown: false, showTxt: '', fs: false },
+};
+let modalHandlers = {};
+
+function loadSettings() {
+  try {
+    const s = JSON.parse(Store.get(SETTINGS_KEY) || 'null');
+    if (s && typeof s === 'object') {
+      if (Array.isArray(s.names) && s.names.length === 2) APP.settings.names = s.names.map(n => String(n).slice(0, CONFIG.maxNameLength));
+      if (CONFIG.playersOptions.includes(s.players)) APP.settings.players = s.players;
+      if (CONFIG.lengths.some(l => l.id === s.lengthId)) APP.settings.lengthId = s.lengthId;
+      if (typeof s.sound === 'boolean') APP.settings.sound = s.sound;
+      if (typeof s.anim === 'boolean') APP.settings.anim = s.anim;
+      if (typeof s.volume === 'number') APP.settings.volume = Math.min(1, Math.max(0, s.volume));
+    }
+  } catch (e) { /* zostają domyślne */ }
+}
+function saveSettings() { Store.set(SETTINGS_KEY, JSON.stringify(APP.settings)); }
+function saveGame() {
+  if (!APP.game) { Store.del(SAVE_KEY); return; }
+  Store.set(SAVE_KEY, JSON.stringify({ game: APP.game, undo: APP.undo.slice(-12), savedAt: Date.now() }));
+}
+function loadSaved() {
+  try {
+    const s = JSON.parse(Store.get(SAVE_KEY) || 'null');
+    if (!s || !s.game || s.game.v !== CONFIG.version) return null;
+    if (!Array.isArray(s.game.tbPool)) s.game.tbPool = [];
+    const ids = [...s.game.pool, ...(s.game.q ? [s.game.q.id] : []), ...(s.game.tb ? [s.game.tb.id] : [])];
+    if (!ids.every(id => byId.has(id))) return null;   // treści zmieniono – starego zapisu nie wznawiamy
+    return s;
+  } catch (e) { return null; }
+}
+function pushUndo() {
+  APP.undo.push(JSON.stringify(APP.game));
+  if (APP.undo.length > CONFIG.undoLimit) APP.undo.shift();
+}
+// Zatwierdzenie zmiany: zapis + odświeżenie widoku
+function commit() { saveGame(); render(); }
+
+/* =====================================================================
+   KONTROLER: AKCJE UŻYTKOWNIKA
+   ===================================================================== */
+const PLAY_PHASES = ['think', 'question', 'judge', 'feedback', 'aim', 'shot'];
+function announce(text) { const el = $('live'); el.textContent = ''; setTimeout(() => { el.textContent = text; }, 30); }
+function toast(text, ms = 2600) {
+  APP.ui.toast = text; renderToast();
+  clearTimeout(toast._t); toast._t = setTimeout(() => { APP.ui.toast = null; renderToast(); }, ms);
+}
+function openModal(title, bodyBuilder, buttons) {
+  APP.ui.modal = { title, bodyBuilder, buttons };
+  modalHandlers = {};
+  buttons.forEach((b, i) => { modalHandlers['modal-' + i] = b.onTap || (() => {}); });
+  render();
+}
+function closeModal() { APP.ui.modal = null; render(); }
+function cleanName(s, i) { const t = String(s || '').replace(/\s+/g, ' ').trim().slice(0, CONFIG.maxNameLength); return t || CONFIG.teamNamePool[i]; }
+function nameProblem() {
+  const [a, b] = APP.settings.names.map((n, i) => cleanName(n, i));
+  return norm(a) === norm(b) ? 'Drużyny muszą mieć różne nazwy.' : '';
+}
+
+function afterReveal() {
+  const g = APP.game, item = byId.get(g.q.id);
+  const ok = g.q.result === 'ok';
+  Sound.play(ok ? 'correct' : 'wrong');
+  announce(`${ok ? 'Dobra odpowiedź' : 'Niestety, to nie ta odpowiedź'}. Poprawna odpowiedź: ${fmt(item.a[item.correct])}. ${fmt(item.why)}`);
+}
+function afterShotFired(r) {
+  const g = APP.game, s = g.lastShot;
+  Sound.play(r.result);
+  const t = s.result === 'miss' ? 'Pudło' : s.result === 'hit' ? 'Trafiony' : `Zatopiony ${SHIP_NAMES[s.len]}`;
+  announce(`Strzał w punkt ${coord(s.x, s.y)}: ${t}.`);
+}
+function onGameEnded() {
+  Sound.play('fanfare');
+  APP.ui.endShown = false;
+  announce(endReasonText(APP.game));
+}
+function beginGame() {
+  APP.settings.names = APP.settings.names.map(cleanName);
+  saveSettings();
+  APP.game = createGame(APP.settings);
+  APP.undo = [];
+  APP.ui.screen = 'game'; APP.ui.paused = false; APP.ui.panelOpen = false; APP.ui.shownScores = null; APP.ui.endShown = false; APP.ui.hint = '';
+  Sound.play('go');
+  commit();
+}
+function withPhaseEnd(prev) { if (APP.game.phase === 'end' && prev !== 'end') onGameEnded(); }
+
+const ACTIONS = {
+  noop() {},
+  // --- ekran startowy ---
+  players(arg) { APP.settings.players = +arg; saveSettings(); Sound.play('click'); },
+  length(arg) { APP.settings.lengthId = arg; saveSettings(); Sound.play('click'); },
+  randname(arg) {
+    const i = +arg, other = norm(APP.settings.names[1 - i]), pool = CONFIG.teamNamePool;
+    let k = (pool.findIndex(n => norm(n) === norm(APP.settings.names[i])) + 1) % pool.length;
+    if (norm(pool[k]) === other) k = (k + 1) % pool.length;
+    APP.settings.names[i] = pool[k]; saveSettings(); Sound.play('click');
+  },
+  sound() { APP.settings.sound = !APP.settings.sound; saveSettings(); Sound.play('click'); },
+  anim() { APP.settings.anim = !APP.settings.anim; saveSettings(); },
+  fullscreen() { toggleFullscreen(); },
+  start() {
+    if (APP.ui.contentErrors.length || nameProblem()) return;
+    if (APP.ui.saved && APP.ui.saved.game.phase !== 'end') {
+      openModal('Nowa gra?', b => b.append(h('p', { text: 'Jest zapisana, niedokończona gra. Rozpoczęcie nowej gry usunie ten zapis.' })), [
+        { label: 'Anuluj', cls: '' },
+        { label: '▶ Nowa gra', cls: 'go', onTap: () => { APP.ui.modal = null; beginGame(); } },
+      ]);
+      return;
+    }
+    beginGame();
+  },
+  resume() {
+    const s = APP.ui.saved; if (!s) return;
+    APP.game = s.game; APP.undo = s.undo || [];
+    APP.ui.screen = 'game'; APP.ui.paused = APP.game.phase !== 'end'; APP.ui.shownScores = null; APP.ui.endShown = false;
+    commit();
+  },
+  // --- gra ---
+  answer(arg) {
+    const g = APP.game;
+    if (g.phase === 'tiebreak') {
+      if (g.tb.step !== 'answer') return;
+      pushUndo();
+      const before = g.tb.step;
+      if (!tbAnswer(g, +arg)) { APP.undo.pop(); return; }
+      if (g.tb.step === 'reveal') {
+        Sound.play(g.tb.winner !== null ? 'correct' : 'wrong');
+        const it = byId.get(g.tb.id);
+        announce(`${g.tb.winner !== null ? 'Dobra odpowiedź!' : 'Nikt nie odpowiedział dobrze.'} Poprawna odpowiedź: ${fmt(it.a[it.correct])}.`);
+      } else if (before === 'answer') { Sound.play('wrong'); announce('Zła odpowiedź – teraz odpowiada druga drużyna.'); }
+      commit(); return;
+    }
+    if (g.phase !== 'question') return;
+    pushUndo();
+    chooseAnswer(g, +arg);
+    Sound.play('click');
+    commit();
+  },
+  next() {
+    const g = APP.game, prev = g.phase;
+    if (g.phase === 'feedback') { afterFeedback(g); if (g.phase === 'aim') Sound.play('go'); }
+    else if (g.phase === 'tiebreak' && g.tb.step === 'reveal') tbNext(g);
+    else return;
+    withPhaseEnd(prev);
+    commit();
+  },
+  aimx(arg) { const g = APP.game; if (g.phase !== 'aim') return; g.aim.x = +arg; APP.ui.hint = ''; Sound.play('click'); },
+  aimy(arg) { const g = APP.game; if (g.phase !== 'aim') return; g.aim.y = +arg; APP.ui.hint = ''; Sound.play('click'); },
+  fire() {
+    const g = APP.game; if (g.phase !== 'aim') return;
+    const { x, y } = g.aim;
+    if (x === null || y === null) return;
+    if (isShot(g.boards[1 - g.current], x, y)) { APP.ui.hint = 'W ten punkt już strzelaliście – wybierzcie inny.'; return; }
+    pushUndo();
+    const r = fireAt(g, x, y);
+    afterShotFired(r);
+    commit();
+  },
+  tbfirst(arg) { const g = APP.game; if (g.phase !== 'tiebreak') return; pushUndo(); if (!tbFirst(g, +arg)) { APP.undo.pop(); return; } Sound.play('go'); commit(); },
+  pause() { if (!APP.game || APP.game.phase === 'end') return; APP.ui.paused = true; saveGame(); },
+  unpause() { APP.ui.paused = false; Sound.play('go'); },
+  // --- panel nauczyciela ---
+  't-close'() { APP.ui.panelOpen = false; APP.ui.showTxt = ''; },
+  't-pause'() { if (!APP.game || APP.game.phase === 'end') return; APP.ui.paused = true; APP.ui.panelOpen = false; saveGame(); },
+  't-skip'() {
+    const g = APP.game; if (!canTeacher('skip')) return;
+    pushUndo(); const prev = g.phase; skipQuestion(g); withPhaseEnd(prev); toast('⏭ Pominięto pytanie'); APP.ui.showTxt = ''; commit();
+  },
+  't-undo'() {
+    const snap = APP.undo.pop(); if (!snap) return;
+    const keepElapsed = APP.game ? APP.game.elapsedMs : 0;
+    APP.game = JSON.parse(snap);
+    APP.game.elapsedMs = Math.max(APP.game.elapsedMs, keepElapsed);
+    APP.game.timeUp = APP.game.elapsedMs >= APP.game.limitMs;
+    APP.ui.screen = 'game'; APP.ui.endShown = false; APP.ui.hint = ''; APP.ui.showTxt = '';
+    toast('↶ Cofnięto ostatni ruch'); commit();
+  },
+  't-pass'() {
+    const g = APP.game; if (!canTeacher('pass')) return;
+    pushUndo(); const prev = g.phase; passTurn(g); withPhaseEnd(prev);
+    toast('⇄ Kolejka przekazana bez kary'); APP.ui.showTxt = ''; commit();
+  },
+  't-show'() {
+    const g = APP.game; if (!canTeacher('show')) return;
+    pushUndo();
+    let it;
+    if (g.phase === 'tiebreak') { it = byId.get(g.tb.id); tbShow(g); }
+    else { it = byId.get(g.q.id); showAnswerNow(g); }
+    APP.ui.showTxt = `Poprawna odpowiedź: ${fmt(it.a[it.correct])}`;
+    announce(APP.ui.showTxt);
+    commit();
+  },
+  't-adj'(arg) {
+    const g = APP.game; if (!canTeacher('adj')) return;
+    const [t, d] = arg.split(':').map(Number);
+    pushUndo(); applyScore(g, t, d, 'teacher'); commit();
+  },
+  't-end'() {
+    if (!canTeacher('end')) return;
+    openModal('Zakończyć grę?', b => b.append(h('p', { text: 'Gra zakończy się teraz. Wygra drużyna z większą liczbą trafień; przy remisie będzie dogrywka.' })), [
+      { label: 'Anuluj', cls: '' },
+      { label: '■ Zakończ grę', cls: 'warn', onTap: () => {
+        const g = APP.game, prev = g.phase;
+        pushUndo(); APP.ui.modal = null; APP.ui.panelOpen = false;
+        finishGame(g, 'teacher'); withPhaseEnd(prev); commit();
+      } },
+    ]);
+  },
+  // --- ekran końcowy ---
+  again() { beginGame(); },
+  settings() { APP.game = null; APP.undo = []; Store.del(SAVE_KEY); APP.ui.saved = null; APP.ui.screen = 'start'; },
+  hardest() {
+    const g = APP.game, list = hardest(g.stats, 5);
+    openModal('CO SPRAWIŁO TRUDNOŚĆ?', b => {
+      if (!list.length) { b.append(h('p', { text: 'W tej grze nie padła ani jedna błędna odpowiedź. Brawo!' })); return; }
+      list.forEach((x, i) => b.append(itemCard(byId.get(x.id), x, i + 1)));
+    }, [{ label: '⧉ Kopiuj statystykę', cls: '', onTap: () => copyStats() }, { label: '✕ Zamknij', cls: 'go' }]);
+  },
+  copy() { copyStats(); },
+};
+function canTeacher(what) {
+  const g = APP.game; if (!g) return false;
+  const p = g.phase, tb = g.tb;
+  switch (what) {
+    case 'skip': return ['think', 'question'].includes(p) || (p === 'tiebreak' && tb.step !== 'reveal');
+    case 'pass': return ['think', 'question', 'judge', 'feedback', 'aim'].includes(p) || (p === 'tiebreak' && tb.step === 'answer');
+    case 'show': return ['think', 'question', 'judge'].includes(p) || (p === 'tiebreak' && tb.step !== 'reveal');
+    case 'adj': return p !== 'end';
+    case 'end': return p !== 'end';
+    case 'undo': return APP.undo.length > 0;
+  }
+  return false;
+}
+function copyStats() {
+  const text = buildStatsText(APP.game);
+  const fallback = () => {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.append(ta); ta.select();
+    let ok = false; try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    ta.remove();
+    if (ok) toast('⧉ Skopiowano statystykę');
+    else openModal('Skopiuj statystykę', b => { const t = h('textarea', {}); t.value = text; t.readOnly = true; b.append(h('p', { text: 'Zaznacz tekst i skopiuj go:' }), t); }, [{ label: '✕ Zamknij', cls: 'go' }]);
+  };
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(() => toast('⧉ Skopiowano statystykę'), fallback);
+  else fallback();
+}
+// Która akcja jest dozwolona przy otwartych nakładkach
+function allowed(act) {
+  if (APP.ui.modal) return act.startsWith('modal-');
+  if (APP.ui.panelOpen) return act.startsWith('t-') || ['sound', 'anim', 'fullscreen'].includes(act);
+  if (APP.ui.paused) return ['unpause', 'fullscreen', 'sound'].includes(act);
+  const g = APP.game;
+  if (g && ['judge', 'shot'].includes(g.phase) && APP.ui.screen === 'game') return ['pause', 'sound', 'fullscreen'].includes(act);   // blokada wejścia
+  return true;
+}
+function dispatch(act, arg) {
+  if (!allowed(act)) return;
+  if (act.startsWith('modal-')) { const fn = modalHandlers[act]; APP.ui.modal = null; if (fn) fn(); render(); return; }
+  const fn = ACTIONS[act]; if (!fn) return;
+  try { fn(arg); } catch (e) { console.error(e); toast('Coś poszło nie tak – spróbuj jeszcze raz.'); }
+  render();
+}
+
+/* =====================================================================
+   PĘTLA CZASU (requestAnimationFrame z krokiem delta)
+   ===================================================================== */
+let lastFrame = performance.now(), saveAcc = 0;
+function frame(now) {
+  const dt = Math.min(250, now - lastFrame); lastFrame = now;
+  try { update(dt); } catch (e) { console.error(e); }
+  updateConfetti(dt);
+  requestAnimationFrame(frame);
+}
+function secs(ms) { return Math.ceil(ms / 1000); }
+function update(dt) {
+  const g = APP.game;
+  if (!g || APP.ui.screen !== 'game' || APP.ui.paused || APP.ui.panelOpen || APP.ui.modal) { renderTimers(); return; }
+  if (PLAY_PHASES.includes(g.phase)) {
+    g.elapsedMs += dt;
+    if (!g.timeUp && g.elapsedMs >= g.limitMs) {
+      g.timeUp = true; Sound.play('alarm');
+      toast('⏰ Czas minął! Dokończcie tę rundę – potem podsumowanie.', 4000);
+      render();
+    }
+  }
+  const before = g.phaseLeftMs;
+  let changed = false;
+  if (g.phase === 'think') {
+    g.phaseLeftMs -= dt;
+    if (secs(g.phaseLeftMs) !== secs(before) && g.phaseLeftMs > 0) Sound.play('tick');
+    if (g.phaseLeftMs <= 0) { endThink(g); Sound.play('go'); changed = true; }
+  } else if (g.phase === 'question' && CONFIG.answerSeconds > 0) {
+    g.phaseLeftMs -= dt;
+    if (secs(g.phaseLeftMs) !== secs(before) && g.phaseLeftMs > 0 && g.phaseLeftMs <= 5000) Sound.play('tick');
+    if (g.phaseLeftMs <= 0) { pushUndo(); revealAnswer(g, true); afterReveal(); changed = true; }
+  } else if (g.phase === 'judge') {
+    g.phaseLeftMs -= dt;
+    if (g.phaseLeftMs <= 0) { revealAnswer(g); afterReveal(); changed = true; }
+  } else if (g.phase === 'feedback' && CONFIG.autoAdvanceSeconds > 0) {
+    g.phaseLeftMs -= dt;
+    if (g.phaseLeftMs <= 0) { afterFeedback(g); changed = true; }
+  } else if (g.phase === 'shot') {
+    g.phaseLeftMs -= dt;
+    if (g.phaseLeftMs <= 0) { const prev = g.phase; afterShot(g); withPhaseEnd(prev); changed = true; }
+  }
+  if (changed) { commit(); return; }
+  saveAcc += dt;
+  if (saveAcc > 5000) { saveAcc = 0; saveGame(); }
+  renderTimers();
+}
+
+/* =====================================================================
+   WIDOK: pomocnicze
+   ===================================================================== */
+function $(id) { return document.getElementById(id); }
+function h(tag, props = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === 'text') el.textContent = v;
+    else if (k === 'class') el.className = v;
+    else el.setAttribute(k, v);
+  }
+  kids.flat().forEach(c => { if (c != null) el.append(c); });
+  return el;
+}
+const SVGNS = 'http://www.w3.org/2000/svg';
+function s(tag, attrs, parent) {
+  const el = document.createElementNS(SVGNS, tag);
+  for (const [k, v] of Object.entries(attrs || {})) { if (k === 'text') el.textContent = v; else el.setAttribute(k, v); }
+  if (parent) parent.append(el);
+  return el;
+}
+function setText(el, t) { if (el.textContent !== t) el.textContent = t; }
+// Dopasowanie czcionki do pola: zmniejszaj do minimum, aż tekst się zmieści
+function fitText(el, maxPx, minPx) {
+  const key = el.textContent + '|' + maxPx + '|' + el.clientWidth + 'x' + el.clientHeight;
+  if (el.dataset.fit === key && el.clientHeight) return;
+  let size = maxPx;
+  el.style.fontSize = size + 'px';
+  while (size > minPx && (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1)) { size -= 2; el.style.fontSize = size + 'px'; }
+  if (el.clientHeight) el.dataset.fit = key;
+}
+function mmss(ms) { const t = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; }
+
+/* Geometria układu współrzędnych w SVG */
+function geom(size, margin) {
+  const R = CONFIG.range, step = (size - 2 * margin) / (2 * R);
+  return { R, step, px: x => margin + (x + R) * step, py: y => margin + (R - y) * step };
+}
+function drawAxes(svg, G, size, labelSize) {
+  const R = G.R, lo = G.px(-R), hi = G.px(R);
+  s('rect', { x: 0, y: 0, width: size, height: size, fill: '#091034' }, svg);
+  for (let v = -R; v <= R; v++) {
+    s('line', { x1: G.px(v), y1: lo, x2: G.px(v), y2: hi, class: 'grid-l' }, svg);
+    s('line', { x1: lo, y1: G.py(v), x2: hi, y2: G.py(v), class: 'grid-l' }, svg);
+  }
+  const o = G.step * 0.55;
+  s('line', { x1: lo - o * 0.4, y1: G.py(0), x2: hi + o * 0.8, y2: G.py(0), class: 'axis' }, svg);
+  s('line', { x1: G.px(0), y1: hi + o * 0.4, x2: G.px(0), y2: lo - o * 0.8, class: 'axis' }, svg);
+  const a = G.step * 0.32;
+  s('polygon', { points: `${hi + o},${G.py(0)} ${hi + o - a},${G.py(0) - a * 0.6} ${hi + o - a},${G.py(0) + a * 0.6}`, fill: '#e9eeff' }, svg);
+  s('polygon', { points: `${G.px(0)},${lo - o} ${G.px(0) - a * 0.6},${lo - o + a} ${G.px(0) + a * 0.6},${lo - o + a}`, fill: '#e9eeff' }, svg);
+  s('text', { x: hi + o - 2, y: G.py(0) - a - 2, class: 'axlab', 'text-anchor': 'end', text: 'x', 'font-size': labelSize + 4 }, svg);
+  s('text', { x: G.px(0) + a + 4, y: lo - o + a + 4, class: 'axlab', text: 'y', 'font-size': labelSize + 4 }, svg);
+  for (let v = -R; v <= R; v++) {
+    if (v !== 0) {
+      s('text', { x: G.px(v), y: G.py(0) + labelSize + 5, 'text-anchor': 'middle', class: 'lab', 'font-size': labelSize, text: fmt(v) }, svg);
+      s('text', { x: G.px(0) - 7, y: G.py(v) + labelSize * 0.36, 'text-anchor': 'end', class: 'lab', 'font-size': labelSize, text: fmt(v) }, svg);
+    }
+  }
+  s('text', { x: G.px(0) - 7, y: G.py(0) + labelSize + 5, 'text-anchor': 'end', class: 'lab', 'font-size': labelSize, text: '0' }, svg);
+  for (let x = -R; x <= R; x++) for (let y = -R; y <= R; y++) s('circle', { cx: G.px(x), cy: G.py(y), r: 2.6, class: 'dot' }, svg);
+}
+
+/* =====================================================================
+   WIDOK: budowa stałych elementów (raz, przy starcie)
+   ===================================================================== */
+const BOARD_SIZE = 570, BG = geom(BOARD_SIZE, 46);
+const boardDyn = [];
+function buildStatic() {
+  // Logo w stylu pikselowym
+  const art = ['.......y........', '......yy........', '.....yyy...c....', '....yyyy..cc....', '.......y.ccc....', '.......y..c.....',
+    'mmmmmmmmmmmmmmm.', '.mmwmmwmmwmmwm..', '..mmmmmmmmmmm...', 'bbbbbbbbbbbbbbbb', '.b.b.b.b.b.b.b.b'];
+  const col = { y: '#ffd84a', c: '#3df2ff', m: '#ff6ade', w: '#ffffff', b: '#3a64ff' };
+  art.forEach((row, y) => [...row].forEach((ch, x) => { if (col[ch]) s('rect', { x, y, width: 1, height: 1, fill: col[ch] }, $('logo-ship')); }));
+  // Plansze
+  [0, 1].forEach(i => {
+    const svg = $('board' + i);
+    drawAxes(svg, BG, BOARD_SIZE, 17);
+    boardDyn[i] = s('g', {}, svg);
+  });
+  // Odpowiedzi
+  const ans = $('answers');
+  ['A', 'B', 'C', 'D'].forEach((L, pos) => {
+    ans.append(h('button', { class: 'ans', 'data-act': 'answer', 'data-arg': String(pos), id: 'ans' + pos },
+      h('span', { class: 'L', text: L, 'aria-hidden': 'true' }), h('span', { class: 'T', id: 'ansT' + pos }), h('span', { class: 'M', id: 'ansM' + pos })));
+  });
+  // Przyciski współrzędnych
+  for (const ax of ['x', 'y']) {
+    const box = $('ax-' + ax);
+    for (let v = -CONFIG.range; v <= CONFIG.range; v++)
+      box.append(h('button', { class: 'axb' + (v === 0 ? ' zero' : ''), 'data-act': 'aim' + ax, 'data-arg': String(v), 'aria-pressed': 'false', 'aria-label': `${ax} = ${fmt(v)}`, text: fmt(v) }));
+  }
+  // Wybór liczby graczy i długości gry
+  CONFIG.playersOptions.forEach(p => $('chips-players').append(h('button', { class: 'chip', 'data-act': 'players', 'data-arg': String(p), text: String(p) })));
+  CONFIG.lengths.forEach(l => $('chips-length').append(h('button', { class: 'chip', 'data-act': 'length', 'data-arg': l.id, text: `${l.label} · ${l.minutes} min` })));
+}
+
+/* =====================================================================
+   WIDOK: render() – zawsze ze stanu
+   ===================================================================== */
+function currentScreen() {
+  const g = APP.game;
+  if (APP.ui.screen === 'start' || !g) return 'start';
+  return g.phase === 'end' ? 'end' : 'game';
+}
+function render() {
+  const sc = currentScreen();
+  document.body.classList.toggle('anim-off', !APP.settings.anim);
+  document.body.classList.toggle('anim-force', APP.settings.anim);
+  $('scr-start').hidden = sc !== 'start';
+  $('scr-game').hidden = sc !== 'game';
+  $('scr-end').hidden = sc !== 'end';
+  $('teacher-btn').hidden = sc === 'start';
+  if (sc === 'start') renderStart();
+  else if (sc === 'game') renderGame(APP.game);
+  else renderEnd(APP.game);
+  renderOverlays(sc);
+  renderTimers();
+}
+function pressed(el, on) { el.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+function renderToggles() {
+  for (const id of ['st-sound', 't-sound']) { pressed($(id), APP.settings.sound); setText($(id), APP.settings.sound ? '🔊 Dźwięk: wł.' : '🔇 Dźwięk: wył.'); }
+  for (const id of ['st-anim', 't-anim']) { pressed($(id), APP.settings.anim); setText($(id), APP.settings.anim ? 'Animacje: wł.' : 'Animacje: wył.'); }
+  const bs = $('b-sound'); bs.replaceChildren(h('b', { text: APP.settings.sound ? '🔊' : '🔇' }), APP.settings.sound ? 'Dźwięk' : 'Cisza');
+  pressed(bs, APP.settings.sound);
+  const fsOn = !!document.fullscreenElement;
+  setText($('st-fs'), fsOn ? '✕ Zamknij pełny ekran' : '⛶ Pełny ekran'); pressed($('st-fs'), fsOn);
+  setText($('t-fs'), fsOn ? '✕ Zamknij pełny ekran' : '⛶ Pełny ekran');
+  $('b-fs').replaceChildren(h('b', { text: fsOn ? '✕' : '⛶' }), fsOn ? 'Okno' : 'Ekran');
+  for (const id of ['vol0', 'vol1']) if (document.activeElement !== $(id)) $(id).value = String(Math.round(APP.settings.volume * 100));
+}
+
+/* --- Ekran startowy --- */
+function renderStart() {
+  [0, 1].forEach(i => { const el = $('name' + i); if (document.activeElement !== el) el.value = APP.settings.names[i]; });
+  [...$('chips-players').children].forEach(b => pressed(b, +b.dataset.arg === APP.settings.players));
+  [...$('chips-length').children].forEach(b => pressed(b, b.dataset.arg === APP.settings.lengthId));
+  const len = CONFIG.lengths.find(l => l.id === APP.settings.lengthId);
+  const n = Math.max(1, Math.min(len.questions, CONTENT.length - CONFIG.tiebreakReserve));
+  setText($('est'), `⏱ Szacowany czas gry: ok. ${estimateMinutes(len, CONFIG)} min · ${n} pytań · limit ${len.minutes} min`);
+  const v = $('valid'), errs = APP.ui.contentErrors, np = nameProblem();
+  v.replaceChildren();
+  if (errs.length) {
+    v.className = 'valid';
+    v.append(h('b', { text: `Treści wymagają poprawy (${errs.length}) – gra nie wystartuje, dopóki ich nie poprawisz w tablicy CONTENT:` }));
+    errs.slice(0, 12).forEach(e => v.append(h('div', { text: '• ' + e })));
+  } else if (np) { v.className = 'valid'; v.append(h('b', { text: np })); }
+  else { v.className = 'valid ok'; v.textContent = `✔ Treści sprawdzone: ${CONTENT.length} pytań bez błędów.`; }
+  $('btn-start').disabled = !!errs.length || !!np;
+  const sv = APP.ui.saved, rb = $('btn-resume');
+  rb.hidden = !sv;
+  if (sv) {
+    const g = sv.game;
+    setText(rb, g.phase === 'end' ? '🏆 Pokaż wyniki ostatniej gry' : `↻ Wznów grę – runda ${g.round}, ${g.teams[0].icon} ${g.teams[0].score} : ${g.teams[1].score} ${g.teams[1].icon}`);
+  }
+  renderToggles();
+}
+
+/* --- Ekran gry --- */
+function renderGame(g) {
+  renderTop(g);
+  renderBoards(g);
+  renderCenter(g);
+  renderToggles();
+}
+function renderTop(g) {
+  const playing = PLAY_PHASES.includes(g.phase);
+  if (!APP.ui.shownScores) APP.ui.shownScores = g.teams.map(t => t.score);
+  g.teams.forEach((t, i) => {
+    setText($('tn' + i), `${t.name}`);
+    setText($('ts' + i), String(t.score));
+    setText($('th' + i), `🎯 Trafienia: ${t.hits} · Strzały: ${t.shots}`);
+    const active = playing && g.current === i;
+    $('tc' + i).classList.toggle('active', active);
+    $('tt' + i).hidden = !active;
+    const prev = APP.ui.shownScores[i];
+    if (prev !== t.score) { floatScore(i, t.score - prev); APP.ui.shownScores[i] = t.score; }
+  });
+  setText($('b-pause').lastChild, 'Pauza');
+}
+function floatScore(i, d) {
+  if (!d) return;
+  const card = $('tc' + i), stage = $('stage');
+  const el = h('div', { class: 'float ' + (d > 0 ? 'plus' : 'minus'), text: signed(d), 'aria-hidden': 'true' });
+  el.style.left = (card.offsetLeft + card.offsetWidth - 170) + 'px';
+  el.style.top = (card.offsetTop + 70) + 'px';
+  stage.append(el);
+  setTimeout(() => el.remove(), APP.settings.anim ? 1700 : 1200);
+}
+function renderBoards(g) {
+  [0, 1].forEach(c => {
+    const shooter = g.teams[c], owner = g.teams[1 - c], board = g.boards[1 - c];
+    const active = g.current === c && (g.phase === 'aim' || g.phase === 'shot');
+    $('bcol' + c).classList.toggle('active', active);
+    $('btag' + c).hidden = !active;
+    const bh = $('bh' + c);
+    const key = `${shooter.name}|${owner.name}`;
+    if (bh.dataset.k !== key) {
+      bh.dataset.k = key;
+      bh.replaceChildren(`${shooter.name.toUpperCase()} STRZELA`, h('span', { class: 'bs', text: `na wody drużyny ${owner.icon} ${owner.name}` }));
+    }
+    $('board' + c).setAttribute('aria-label', `Plansza: strzały drużyny ${shooter.name} na wody drużyny ${owner.name}`);
+    drawBoardDyn(boardDyn[c], board, active && g.phase === 'aim' ? g.aim : null, g.lastShot && g.lastShot.team === c ? g.lastShot : null);
+    renderFleet($('fleet' + c), board, owner);
+  });
+}
+function drawBoardDyn(layer, board, aim, last) {
+  layer.replaceChildren();
+  const R = CONFIG.range, G = BG, auto = new Set(board.auto);
+  for (let x = -R; x <= R; x++) for (let y = -R; y <= R; y++) {
+    const v = cellAt(board, x, y, R), cx = G.px(x), cy = G.py(y);
+    if (v === CELL.MISS) {
+      if (auto.has(`${x},${y}`)) s('circle', { cx, cy, r: 5, class: 'auto' }, layer);
+      else { s('circle', { cx, cy, r: 12, class: 'miss' }, layer); s('circle', { cx, cy, r: 3.5, class: 'missc' }, layer); }
+    } else if (v === CELL.HIT) {
+      const d = 12;
+      for (const cls of ['hit-bg', 'hit']) {
+        s('line', { x1: cx - d, y1: cy - d, x2: cx + d, y2: cy + d, class: cls }, layer);
+        s('line', { x1: cx - d, y1: cy + d, x2: cx + d, y2: cy - d, class: cls }, layer);
+      }
+    } else if (v === CELL.SUNK) {
+      s('rect', { x: cx - 15, y: cy - 15, width: 30, height: 30, class: 'sunk-c' }, layer);
+      s('line', { x1: cx - 9, y1: cy - 9, x2: cx + 9, y2: cy + 9, class: 'sunk-x' }, layer);
+      s('line', { x1: cx - 9, y1: cy + 9, x2: cx + 9, y2: cy - 9, class: 'sunk-x' }, layer);
+    }
+  }
+  board.ships.filter(sh => sh.sunk).forEach(sh => {
+    const xs = sh.cells.map(c => c[0]), ys = sh.cells.map(c => c[1]);
+    const x0 = G.px(Math.min(...xs)) - 21, x1 = G.px(Math.max(...xs)) + 21, y0 = G.py(Math.max(...ys)) - 21, y1 = G.py(Math.min(...ys)) + 21;
+    s('rect', { x: x0, y: y0, width: x1 - x0, height: y1 - y0, rx: 8, class: 'sunk-o' }, layer);
+  });
+  if (last) s('circle', { cx: G.px(last.x), cy: G.py(last.y), r: 20, class: 'pulse' }, layer);
+  if (aim) {
+    const lo = G.px(-R), hi = G.px(R);
+    if (aim.x !== null && aim.y !== null) {
+      const cx = G.px(aim.x), cy = G.py(aim.y);
+      s('line', { x1: cx, y1: G.py(0), x2: cx, y2: cy, class: 'aimline' }, layer);
+      s('line', { x1: G.px(0), y1: cy, x2: cx, y2: cy, class: 'aimline' }, layer);
+      s('circle', { cx, cy, r: 19, class: 'aimret' }, layer);
+      s('line', { x1: cx - 28, y1: cy, x2: cx - 12, y2: cy, class: 'aimret' }, layer);
+      s('line', { x1: cx + 12, y1: cy, x2: cx + 28, y2: cy, class: 'aimret' }, layer);
+      s('line', { x1: cx, y1: cy - 28, x2: cx, y2: cy - 12, class: 'aimret' }, layer);
+      s('line', { x1: cx, y1: cy + 12, x2: cx, y2: cy + 28, class: 'aimret' }, layer);
+    } else if (aim.x !== null) s('line', { x1: G.px(aim.x), y1: lo, x2: G.px(aim.x), y2: hi, class: 'aimline' }, layer);
+    else if (aim.y !== null) s('line', { x1: lo, y1: G.py(aim.y), x2: hi, y2: G.py(aim.y), class: 'aimline' }, layer);
+  }
+}
+function renderFleet(el, board, owner) {
+  const sunkN = board.ships.filter(x => x.sunk).length;
+  const key = board.ships.map(x => x.sunk ? 1 : 0).join('') + owner.name;
+  if (el.dataset.k === key) return;
+  el.dataset.k = key;
+  const rows = h('div', { class: 'fleet-rows' });
+  [4, 3, 2, 1].forEach(len => {
+    const row = h('div', { class: 'frow' });
+    board.ships.filter(x => x.len === len).forEach(sh => {
+      const sp = h('span', { class: 'ship' + (sh.sunk ? ' sunk' : ''), role: 'img', 'aria-label': `${SHIP_NAMES[len]}${sh.sunk ? ' – zatopiony' : ' – pływa'}` });
+      for (let k = 0; k < len; k++) sp.append(h('i'));
+      row.append(sp);
+    });
+    rows.append(row);
+  });
+  el.replaceChildren(
+    h('div', { class: 'fleet-h' }, h('span', { text: `FLOTA PRZECIWNIKA: ${owner.icon} ${owner.name}` }), h('span', { text: `zatopione ${sunkN}/${board.ships.length}` })),
+    rows,
+    h('div', { class: 'fleet-leg', text: '○ pudło   ✕ trafiony   ▣ zatopiony   · woda przy wraku' }));
+}
+function renderCenter(g) {
+  const qMode = ['think', 'question', 'judge', 'feedback', 'tiebreak'].includes(g.phase);
+  $('qbox').hidden = !qMode;
+  $('aimbox').hidden = qMode;
+  if (qMode) renderQuestion(g); else renderAim(g);
+  renderShotBanner(g);
+}
+function drawMiniGraph(svg, pt) {
+  const key = pt ? pt.join(',') : '';
+  if (svg.dataset.k === key) return;
+  svg.dataset.k = key;
+  svg.replaceChildren();
+  if (!pt) return;
+  const G = geom(320, 26);
+  drawAxes(svg, G, 320, 13);
+  s('circle', { cx: G.px(pt[0]), cy: G.py(pt[1]), r: 9, class: 'ptP' }, svg);
+  s('text', { x: G.px(pt[0]) + 11, y: G.py(pt[1]) - 10, class: 'ptL', text: 'P' }, svg);
+}
+function renderQuestion(g) {
+  const tb = g.phase === 'tiebreak' ? g.tb : null;
+  const item = byId.get(tb ? tb.id : g.q.id), order = tb ? tb.order : g.q.order;
+  const team = g.teams[g.current];
+  // Nagłówek
+  const who = $('q-who'), pl = $('q-player');
+  who.className = 'who ' + (tb ? '' : 'tc' + g.current);
+  if (tb) {
+    setText(who, '⚔ DOGRYWKA – kto pierwszy?');
+    const at = tb.answering !== null ? g.teams[tb.answering] : null;
+    pl.hidden = !(tb.step === 'answer' && at);
+    if (at) setText(pl, `Odpowiada: ${at.icon} ${at.name} · Gracz ${at.player}`);
+  } else {
+    setText(who, `${team.icon} ${team.name.toUpperCase()}`);
+    pl.hidden = false;
+    setText(pl, `Odpowiada: GRACZ ${team.player}`);
+  }
+  // Metadane: poziom, powtórka, numer
+  const lv = $('q-lv');
+  lv.className = 'lv ' + item.level;
+  setText(lv, `${LEVELS[item.level].stars} POZIOM: ${LEVELS[item.level].label} · ${tb ? 'dogrywka' : '+' + CONFIG.points[item.level] + ' pkt'}`);
+  $('q-rev').hidden = !(g.q && !tb && g.q.review);
+  setText($('q-num'), tb ? `Pytanie dogrywki nr ${tb.count}` : `Pytanie nr ${g.qNumber}${g.timeUp ? ' · ostatnia runda' : ''}`);
+  // Pytanie i rysunek
+  const qt = $('q-text');
+  $('q-graph').toggleAttribute('hidden', !item.pt);
+  drawMiniGraph($('q-graph'), item.pt);
+  setText(qt, fmt(item.q));
+  fitText(qt, 42, 24);
+  // Odpowiedzi
+  for (let pos = 0; pos < 4; pos++) {
+    const idx = order[pos], btn = $('ans' + pos), T = $('ansT' + pos), M = $('ansM' + pos);
+    let cls = '', enabled = false, mark = '';
+    if (!tb) {
+      if (g.phase === 'question') enabled = true;
+      if (g.phase === 'judge' && g.q.chosen === idx) { cls = 'chosen'; mark = 'WYBRANA'; }
+      if (g.phase === 'feedback') {
+        if (idx === item.correct) { cls = 'correct'; mark = '✔ POPRAWNA'; }
+        else if (idx === g.q.chosen) { cls = 'wrong'; mark = '✘ WYBRANA'; }
+        else cls = 'dim';
+      }
+    } else {
+      if (tb.tried.includes(idx)) { cls = 'wrong'; mark = '✘'; }
+      if (tb.step === 'answer') enabled = !tb.tried.includes(idx);
+      if (tb.step === 'reveal') {
+        if (idx === item.correct) { cls = 'correct'; mark = '✔ POPRAWNA'; }
+        else if (!tb.tried.includes(idx)) cls = 'dim';
+      }
+    }
+    btn.className = 'ans ' + cls;
+    btn.disabled = !enabled;
+    setText(T, fmt(item.a[idx]));
+    setText(M, mark); M.hidden = !mark;
+    btn.setAttribute('aria-label', `${'ABCD'[pos]}: ${fmt(item.a[idx])}${mark ? ' – ' + mark : ''}`);
+    fitText(T, 32, 18);
+  }
+  // Stopka
+  const show = id => ['f-think', 'f-question', 'f-judge', 'f-feedback', 'f-tbwho'].forEach(x => { $(x).hidden = x !== id; });
+  if (tb) {
+    if (tb.step === 'who') {
+      show('f-tbwho');
+      [0, 1].forEach(i => setText($('tbw' + i), `${g.teams[i].icon} ${g.teams[i].name}`));
+    } else if (tb.step === 'answer') {
+      show('f-question');
+      const at = g.teams[tb.answering];
+      setText($('qt-who'), `${at.icon} ${at.name} wybiera odpowiedź${tb.tried.length ? ' (druga szansa)' : ''}`);
+      setText($('qt-left'), '');
+    } else {
+      show('f-feedback');
+      const w = tb.winner !== null ? g.teams[tb.winner] : null;
+      const v = $('fb-verdict');
+      v.className = 'verdict ' + (w ? 'ok' : 'neu');
+      v.replaceChildren(h('span', { class: 'ic', text: w ? '✔' : '↻' }), w ? `${w.icon} ${w.name} wygrywa dogrywkę!` : 'Nikt nie trafił – czas na kolejne pytanie dogrywki.');
+      setText($('fb-corr'), `Poprawna odpowiedź: ${'ABCD'[order.indexOf(item.correct)]} · ${fmt(item.a[item.correct])}`);
+      setText($('b-next'), w ? 'Do podsumowania ▸' : 'Kolejne pytanie ▸');
+      setText($('fb-why'), fmt(item.why)); fitText($('fb-why'), 26, 16);
+      $('b-next').disabled = false;
+    }
+    return;
+  }
+  if (g.phase === 'think') show('f-think');
+  else if (g.phase === 'question') { show('f-question'); setText($('qt-who'), `${team.icon} ${team.name}: Gracz ${team.player} wybiera odpowiedź`); }
+  else if (g.phase === 'judge') show('f-judge');
+  else {
+    show('f-feedback');
+    const r = g.q.result, n = g.qNumber;
+    const msgs = r === 'ok' ? MSG.ok : r === 'timeout' ? MSG.timeout : r === 'shown' ? MSG.shown : MSG.wrong;
+    const v = $('fb-verdict');
+    v.className = 'verdict ' + (r === 'ok' ? 'ok' : r === 'shown' ? 'neu' : 'bad');
+    const d = g.q.delta;
+    v.replaceChildren(h('span', { class: 'ic', text: r === 'ok' ? '✔' : r === 'shown' ? '👁' : '✘' }), msgs[n % msgs.length],
+      h('span', { class: 'delta ' + (d > 0 ? 'plus' : d < 0 ? 'minus' : 'zero'), text: `${signed(d)} pkt` }));
+    setText($('fb-corr'), `Poprawna odpowiedź: ${'ABCD'[g.q.order.indexOf(item.correct)]} · ${fmt(item.a[item.correct])}`);
+    const other = g.teams[1 - g.current];
+    setText($('b-next'), r === 'ok' ? 'Dalej ▸ strzał!' : `Dalej ▸ ${other.icon} ${other.name}`);
+    setText($('fb-why'), fmt(item.why) + (r === 'ok' ? '' : ' ' + MSG.tip));
+    fitText($('fb-why'), 26, 16);
+    $('b-next').disabled = false;
+  }
+}
+const MSG = {
+  ok: ['Świetnie! Macie prawo do strzału.', 'Dokładnie tak! Czas celować.', 'Brawo! Szykujcie działa.', 'Celna odpowiedź – teraz celny strzał!'],
+  wrong: ['Prawie! Sprawdźcie, gdzie był haczyk.', 'Dobra próba – zobaczcie poprawną odpowiedź.', 'Błąd to też wskazówka – już wiecie, na co uważać.', 'Nie tym razem – następne pytanie będzie wasze!'],
+  timeout: ['Czas minął – nic straconego, zobaczcie odpowiedź.'],
+  shown: ['Nauczyciel pokazał odpowiedź – omówcie ją razem.'],
+  tip: 'Pamiętajcie: najpierw x (w prawo +, w lewo −), potem y (w górę +, w dół −).',
+};
+function renderAim(g) {
+  const team = g.teams[g.current];
+  const who = $('a-who');
+  who.className = 'who tc' + g.current;
+  setText(who, `${team.icon} ${team.name.toUpperCase()} – OGNIA!`);
+  setText($('a-player'), `Strzela: GRACZ ${team.player}`);
+  const { x, y } = g.aim;
+  const rx = $('ro-x'), ry = $('ro-y');
+  setText(rx, x === null ? '?' : fmt(x)); rx.className = x === null ? 'q' : '';
+  setText(ry, y === null ? '?' : fmt(y)); ry.className = y === null ? 'q' : '';
+  const aimOn = g.phase === 'aim';
+  for (const ax of ['x', 'y']) [...$('ax-' + ax).children].forEach(b => { pressed(b, +b.dataset.arg === g.aim[ax]); b.disabled = !aimOn; });
+  const repeat = x !== null && y !== null && isShot(g.boards[1 - g.current], x, y);
+  $('b-fire').disabled = !aimOn || x === null || y === null || repeat;
+  const hint = $('aimhint');
+  let t = '', cls = 'aimhint';
+  if (repeat) { t = 'W ten punkt już strzelaliście – wybierzcie inny.'; cls += ' warn'; }
+  else if (APP.ui.hint) { t = APP.ui.hint; cls += ' warn'; }
+  else if (g.chain > 0 && aimOn) { t = '🎯 Trafienie! Strzelacie jeszcze raz – bez pytania.'; cls += ' good'; }
+  else if (x === null || y === null) t = `Najpierw wybierzcie x, potem y. Celownik pojawi się na planszy ${g.current === 0 ? '◀ po lewej' : 'po prawej ▶'}.`;
+  else t = `Sprawdźcie celownik: czy to na pewno punkt ${coord(x, y)}? Jeśli tak – OGNIA!`;
+  hint.className = cls; setText(hint, t);
+  const ls = g.lastShot;
+  setText($('lastshot'), ls ? `Ostatni strzał: ${g.teams[ls.team].icon} ${coord(ls.x, ls.y)} – ${ls.result === 'miss' ? 'pudło' : ls.result === 'hit' ? 'trafiony' : 'zatopiony ' + SHIP_NAMES[ls.len]}` : '');
+}
+function renderShotBanner(g) {
+  const b = $('shotban'), ls = g.lastShot;
+  b.hidden = !(g.phase === 'shot' && ls);
+  if (b.hidden) return;
+  b.className = ls.result;
+  setText($('sb-big'), ls.result === 'miss' ? '○ PUDŁO' : ls.result === 'hit' ? '✕ TRAFIONY!' : '⚓ ZATOPIONY!');
+  setText($('sb-det'), `${coord(ls.x, ls.y)}${ls.result === 'sunk' ? ' · ' + SHIP_NAMES[ls.len] : ''}${ls.delta ? ' · ' + signed(ls.delta) + ' pkt' : ''}${ls.result === 'miss' ? ' · kolej przeciwnika' : ' · strzelacie dalej'}`);
+}
+
+/* --- Ekran końcowy --- */
+function itemCard(it, st, num) {
+  const badge = !st ? h('span', { class: 'ib na', text: 'NIE PADŁO' })
+    : st.wrong ? h('span', { class: 'ib err', text: `✘ BŁĘDNE: ${st.wrong}/${st.asked}` }) : h('span', { class: 'ib okb', text: '✔ BEZ BŁĘDÓW' });
+  return h('div', { class: 'item' },
+    h('div', { class: 'iq' }, badge, h('span', { class: 'ib na', text: LEVELS[it.level].name.toUpperCase() }), `${num}. ${itemLine(it)}`),
+    h('div', { class: 'ia', text: `✔ ${fmt(it.a[it.correct])}` }),
+    h('div', { class: 'iw', text: fmt(it.why) }));
+}
+function renderEnd(g) {
+  renderToggles();
+  if (APP.ui.endShown) return;
+  APP.ui.endShown = true;
+  setText($('end-reason'), endReasonText(g));
+  const e = g.end, pod = $('podium');
+  const order = e.winner === null ? [0, 1] : [e.winner, 1 - e.winner];
+  const place = (cls, t, num) => {
+    const team = t !== null ? g.teams[t] : null;
+    return h('div', { class: 'pod ' + cls },
+      h('div', { class: 'pn' + (team ? ' tc' + t : ''), text: team ? `${team.icon} ${team.name}` : '—' }),
+      h('div', { class: 'ps', text: team ? `${team.score} pkt · ${team.hits} traf.` : 'brak drużyny' }),
+      h('div', { class: 'blk', text: num }));
+  };
+  if (e.winner === null) pod.replaceChildren(place('p1', order[0], '1'), place('p1', order[1], '1'), place('p3', null, '3'));
+  else pod.replaceChildren(place('p2', order[1], '2'), place('p1', order[0], '1'), place('p3', null, '3'));
+  const list = $('end-items');
+  list.replaceChildren();
+  const asked = uniqueAsked(g);
+  asked.forEach((id, i) => list.append(itemCard(byId.get(id), g.stats[id] || { asked: 0, wrong: 0 }, i + 1)));
+  const rest = [...g.pool, ...g.tbPool].filter(id => !asked.includes(id) && byId.has(id)).sort((a, b) => collator.compare(byId.get(a).q, byId.get(b).q));
+  if (rest.length) {
+    list.append(h('div', { class: 'subh', text: 'Nie zdążyliśmy – do samodzielnej powtórki:' }));
+    rest.forEach((id, i) => list.append(itemCard(byId.get(id), null, asked.length + i + 1)));
+  }
+  list.scrollTop = 0;
+  startConfetti();
+}
+
+/* --- Nakładki --- */
+function renderOverlays(sc) {
+  const g = APP.game;
+  $('pause-ov').hidden = !(APP.ui.paused && sc === 'game');
+  $('teacher-ov').hidden = !APP.ui.panelOpen;
+  if (APP.ui.panelOpen) {
+    const ph = !g ? 'brak gry' : { think: 'czas dla klasy', question: 'drużyna odpowiada', judge: 'sprawdzanie', feedback: 'omówienie odpowiedzi', aim: 'celowanie', shot: 'strzał', tiebreak: 'dogrywka', end: 'koniec gry' }[g.phase];
+    setText($('t-state'), `Teraz: ${ph}${g && g.phase !== 'end' ? ` · tura: ${g.teams[g.current].icon} ${g.teams[g.current].name}` : ''}. Szare przyciski nie mają w tej chwili zastosowania. Zegar stoi, dopóki panel jest otwarty.`);
+    $('t-skip').disabled = !canTeacher('skip');
+    $('t-undo').disabled = !canTeacher('undo');
+    $('t-pass').disabled = !canTeacher('pass');
+    $('t-show').disabled = !canTeacher('show');
+    $('t-end').disabled = !canTeacher('end');
+    $('t-pause').disabled = !g || g.phase === 'end';
+    [0, 1].forEach(i => {
+      setText($('t-n' + i), g ? `${g.teams[i].icon} ${g.teams[i].name}: ${g.teams[i].score}` : '—');
+      $('t-a' + i + 'm').disabled = !canTeacher('adj') || g.teams[i].score <= 0;
+      $('t-a' + i + 'p').disabled = !canTeacher('adj');
+    });
+    setText($('t-showtxt'), APP.ui.showTxt);
+    renderToggles();
+  }
+  const m = APP.ui.modal;
+  $('modal-ov').hidden = !m;
+  if (m && $('m-title').textContent !== m.title + '​') {
+    $('m-title').textContent = m.title + '​';
+    const body = $('m-body'); body.replaceChildren(); m.bodyBuilder(body);
+    $('m-btns').replaceChildren(...m.buttons.map((b, i) => h('button', { class: 'btn ' + (b.cls || ''), 'data-act': 'modal-' + i, text: b.label })));
+  }
+  if (!m) $('m-title').textContent = '';
+  renderToast();
+}
+function renderToast() { const t = $('toast'); t.hidden = !APP.ui.toast; if (APP.ui.toast) setText(t, APP.ui.toast); }
+// Elementy zmieniające się co klatkę: zegar, pasek czasu, odliczanie
+function renderTimers() {
+  const g = APP.game;
+  if (!g || currentScreen() !== 'game') return;
+  const left = g.limitMs - g.elapsedMs;
+  const c = $('clock');
+  setText(c, g.timeUp ? '0:00' : mmss(left));
+  c.classList.toggle('low', left < 60000);
+  setText($('clock-s'), `${g.timeUp ? 'OSTATNIA RUNDA' : 'Runda ' + g.round} · pytanie ${g.qNumber}/${g.settings.questions}`);
+  if (g.phase === 'think') setText($('think-n'), String(Math.max(1, secs(g.phaseLeftMs))));
+  if (g.phase === 'question') {
+    const tot = CONFIG.answerSeconds * 1000, bar = $('qt-bar');
+    if (tot > 0) {
+      const f = Math.max(0, g.phaseLeftMs / tot);
+      bar.style.transform = `scaleX(${f})`;
+      bar.classList.toggle('low', g.phaseLeftMs <= 10000);
+      setText($('qt-left'), `⏱ ${secs(g.phaseLeftMs)} s`);
+    } else { bar.style.transform = 'scaleX(1)'; setText($('qt-left'), ''); }
+  } else if (g.phase === 'tiebreak') $('qt-bar').style.transform = 'scaleX(1)';
+}
+
+/* =====================================================================
+   KONFETTI (canvas, requestAnimationFrame z deltą)
+   ===================================================================== */
+let confetti = [], confettiLeft = 0;
+function startConfetti() {
+  if (!APP.settings.anim) { confetti = []; clearConfetti(); return; }
+  const cols = ['#3df2ff', '#ffd84a', '#ff6ade', '#4dff9e', '#ffa04a'];
+  confetti = Array.from({ length: 180 }, () => ({
+    x: 300 + Math.random() * 700, y: -40 - Math.random() * 500, vx: (Math.random() - 0.5) * 260, vy: 160 + Math.random() * 260,
+    size: 8 + Math.floor(Math.random() * 3) * 4, c: cols[Math.floor(Math.random() * cols.length)], rot: Math.random() * 6,
+  }));
+  confettiLeft = 6000;
+}
+function clearConfetti() { const cv = $('confetti'); cv.getContext('2d').clearRect(0, 0, cv.width, cv.height); }
+function updateConfetti(dt) {
+  if (!confetti.length) return;
+  confettiLeft -= dt;
+  const cv = $('confetti'), ctx = cv.getContext('2d'), k = dt / 1000;
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  if (confettiLeft <= 0 || currentScreen() !== 'end' || !APP.settings.anim) { confetti = []; return; }
+  ctx.globalAlpha = Math.min(1, confettiLeft / 1000);
+  for (const p of confetti) {
+    p.x += p.vx * k; p.y += p.vy * k; p.vy += 120 * k; p.rot += 4 * k;
+    ctx.fillStyle = p.c;
+    const w = Math.abs(Math.cos(p.rot)) * p.size + 2;
+    ctx.fillRect(Math.round(p.x), Math.round(p.y), Math.round(w), p.size);
+  }
+  ctx.globalAlpha = 1;
+}
+
+/* =====================================================================
+   SKALOWANIE, PEŁNY EKRAN, ZDARZENIA
+   ===================================================================== */
+function fitStage() {
+  const sc = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+  const x = (window.innerWidth - 1920 * sc) / 2, y = (window.innerHeight - 1080 * sc) / 2;
+  $('stage').style.transform = `translate(${x}px, ${y}px) scale(${sc})`;
+}
+function toggleFullscreen() {
+  try {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => toast('Przeglądarka nie pozwoliła na pełny ekran – spróbuj F11.'));
+    else toast('Ta przeglądarka nie obsługuje pełnego ekranu.');
+  } catch (e) { toast('Przeglądarka nie pozwoliła na pełny ekran.'); }
+}
+
+// Dotyk i mysz: wyłącznie Pointer Events, akcja przy puszczeniu na tym samym przycisku
+let downEl = null, lastTapAt = 0;
+function actionTarget(el) { return el && el.closest ? el.closest('[data-act]') : null; }
+function onPointerDown(e) {
+  Sound.ensure();
+  if (e.isPrimary === false) return;
+  downEl = actionTarget(e.target);
+  if (e.target.closest && e.target.closest('#teacher-btn')) startHold();
+}
+function onPointerUp(e) {
+  stopHold();
+  if (e.isPrimary === false) return;
+  const d = downEl; downEl = null;
+  if (!d) return;
+  const under = actionTarget(document.elementFromPoint(e.clientX, e.clientY));
+  if (under !== d || d.disabled) return;
+  const now = performance.now();
+  if (now - lastTapAt < CONFIG.tapDebounceMs) return;   // szybkie podwójne dotknięcie nie działa dwa razy
+  lastTapAt = now;
+  dispatch(d.dataset.act, d.dataset.arg);
+}
+// Panel nauczyciela: przytrzymanie przez 2 s
+let holdStart = 0, holdRaf = 0;
+function startHold() {
+  holdStart = performance.now();
+  const ring = $('t-ring');
+  const step = now => {
+    const f = Math.min(1, (now - holdStart) / CONFIG.teacherHoldMs);
+    ring.style.strokeDashoffset = String(226 * (1 - f));
+    if (f >= 1) {
+      stopHold();
+      if (!APP.ui.panelOpen && !APP.ui.modal) { APP.ui.panelOpen = true; APP.ui.showTxt = ''; Sound.play('go'); render(); }
+      return;
+    }
+    holdRaf = requestAnimationFrame(step);
+  };
+  cancelAnimationFrame(holdRaf);
+  holdRaf = requestAnimationFrame(step);
+}
+function stopHold() { cancelAnimationFrame(holdRaf); holdRaf = 0; $('t-ring').style.strokeDashoffset = '226'; }
+
+function bindEvents() {
+  document.addEventListener('pointerdown', onPointerDown, { passive: true });
+  document.addEventListener('pointerup', onPointerUp);
+  document.addEventListener('pointercancel', () => { downEl = null; stopHold(); });
+  document.addEventListener('contextmenu', e => e.preventDefault());
+  document.addEventListener('dblclick', e => e.preventDefault());
+  document.addEventListener('selectstart', e => { if (!e.target.closest || !e.target.closest('input,textarea')) e.preventDefault(); });
+  document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+  document.addEventListener('gesturestart', e => e.preventDefault());
+  document.addEventListener('wheel', e => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  // Klawiatura (dostępność): Enter/spacja na przycisku z fokusem
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const el = actionTarget(e.target);
+    if (!el || el.disabled) return;
+    e.preventDefault();
+    const now = performance.now();
+    if (now - lastTapAt < CONFIG.tapDebounceMs) return;
+    lastTapAt = now;
+    dispatch(el.dataset.act, el.dataset.arg);
+  });
+  [0, 1].forEach(i => $('name' + i).addEventListener('input', e => {
+    APP.settings.names[i] = e.target.value.slice(0, CONFIG.maxNameLength); saveSettings(); renderStart();
+  }));
+  [0, 1].forEach(i => $('name' + i).addEventListener('change', e => {
+    APP.settings.names[i] = cleanName(e.target.value, i); saveSettings(); renderStart();
+  }));
+  ['vol0', 'vol1'].forEach(id => $(id).addEventListener('input', e => {
+    APP.settings.volume = (+e.target.value) / 100; Sound.setVolume(APP.settings.volume); saveSettings();
+  }));
+  ['vol0', 'vol1'].forEach(id => $(id).addEventListener('change', () => Sound.play('click')));
+  document.addEventListener('fullscreenchange', () => { fitStage(); render(); });
+  window.addEventListener('resize', fitStage);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(); });
+}
+
+/* =====================================================================
+   START
+   ===================================================================== */
+function init() {
+  fitStage();
+  try {
+    APP.ui.contentErrors = validateContent(CONTENT, CONFIG).errors;
+    byId = new Map(CONTENT.filter(c => c && c.id).map(c => [c.id, c]));
+  } catch (e) { APP.ui.contentErrors = ['Nie udało się odczytać tablicy CONTENT: ' + e.message]; }
+  loadSettings();
+  APP.ui.saved = APP.ui.contentErrors.length ? null : loadSaved();
+  buildStatic();
+  bindEvents();
+  render();
+  requestAnimationFrame(frame);
+}
+init();
+</script>
+</body>
+</html>
