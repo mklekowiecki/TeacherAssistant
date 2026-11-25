@@ -615,3 +615,4 @@ th.comment, td.comment { text-align: left; white-space: normal; min-width: 240px
 .task-tabs button.active { color: var(--accent); background: var(--surface); border-color: var(--border); border-bottom-color: var(--surface); }
 .task-tabs button.filled::after { content: " ●"; color: var(--done); }
 #task-view-group.separated { border-top: 1px dashed var(--border); padding-top: 10px; margin-top: 4px; }
+#lesson-save.save-error { color: var(--danger); font-weight: 600; }

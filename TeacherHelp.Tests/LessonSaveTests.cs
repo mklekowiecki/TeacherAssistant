@@ -148,6 +148,36 @@ public class LessonSaveTests : IDisposable
     }
 
     [Fact]
+    public void Save_status_reports_success_and_failure()
+    {
+        var store = new LessonStore(_root);
+        var s = new SessionService();
+        using var saver = new LessonAutoSaver(s, store, NullLogger<LessonAutoSaver>.Instance);
+        var statuses = new List<SaveStatus>();
+        saver.Saved += statuses.Add;
+        s.Start(1, Lesson());
+
+        saver.SaveNow();
+        var ok = Assert.Single(statuses);
+        Assert.Equal((Lesson().SaveName, (string?)null), (ok.Name, ok.Error));
+        saver.SaveNow(); // bez zmian – nie zapisuje drugi raz
+        Assert.Single(statuses);
+
+        // Zablokowany lekcja.json (np. otwarty w innym programie) – błąd trafia do statusu zamiast wywrócić serwer.
+        var path = Path.Combine(_root, Lesson().SaveName, LessonStore.StateFile);
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            s.RenameTask(1, "zmiana");
+            saver.SaveNow();
+        }
+        Assert.NotNull(statuses[^1].Error);
+        Assert.Equal(statuses[^1], saver.LastStatus);
+
+        saver.SaveNow(); // plik już wolny – kolejna próba się udaje
+        Assert.Null(statuses[^1].Error);
+    }
+
+    [Fact]
     public async Task Lesson_without_description_is_not_saved()
     {
         var store = new LessonStore(_root);

@@ -1,5 +1,8 @@
 namespace TeacherHelp.Session;
 
+/// <summary>Wynik ostatniego autozapisu: nazwa zapisu, czas i błąd (null = zapisano).</summary>
+public sealed record SaveStatus(string Name, DateTime At, string? Error = null);
+
 /// <summary>
 /// Autozapis lekcji na serwer po każdej zmianie (także gdy uczeń zaznaczy zadanie).
 /// Zmiany z jednej chwili (np. kilku uczniów naraz) zbieramy w jeden zapis po <see cref="Delay"/>.
@@ -18,6 +21,12 @@ public sealed class LessonAutoSaver : IHostedService, IDisposable
     private (string Name, long Version)? _saved;
     private int _pending; // 1 = zapis już zaplanowany
 
+    /// <summary>Ostatni autozapis (do pokazania w panelu nauczyciela).</summary>
+    public SaveStatus? LastStatus { get; private set; }
+
+    /// <summary>Po każdej próbie zapisu (udanej albo nie) – panel nauczyciela pokazuje „Zapisano o …” albo błąd.</summary>
+    public event Action<SaveStatus>? Saved;
+
     private readonly FileStorage? _files;
 
     /// <param name="files">Zawartość udostępnionych plików – dokopiowywana do zapisu (null = zapis bez plików).</param>
@@ -27,7 +36,7 @@ public sealed class LessonAutoSaver : IHostedService, IDisposable
         _store = store;
         _logger = logger;
         _files = files;
-        _timer = new Timer(_ => SaveNow());
+        _timer = new Timer(_ => OnTimer());
     }
 
     public Task StartAsync(CancellationToken cancellationToken)
@@ -82,19 +91,28 @@ public sealed class LessonAutoSaver : IHostedService, IDisposable
         }
     }
 
+    // Wątek timera: wyjątek tutaj zamknąłby cały serwer, więc Write łapie wszystko.
+    private void OnTimer() => SaveNow();
+
     private void Write(LessonSnapshot snapshot)
     {
         var key = (snapshot.State.Info.SaveName, snapshot.Version);
         if (_saved == key) return;
+        SaveStatus status;
         try
         {
             _store.Save(snapshot, _files is null ? null : _files.OpenRead);
             _saved = key;
+            status = new SaveStatus(key.SaveName, DateTime.Now);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch (Exception e)
         {
             _logger.LogWarning(e, "Nie udało się zapisać lekcji {Name} w {Root}", key.SaveName, _store.Root);
+            status = new SaveStatus(key.SaveName, DateTime.Now, $"{e.Message} (katalog: {_store.Root})");
         }
+        LastStatus = status;
+        try { Saved?.Invoke(status); }
+        catch (Exception e) { _logger.LogWarning(e, "Nie udało się powiadomić o zapisie"); }
     }
 
     public void Dispose() => _timer.Dispose();

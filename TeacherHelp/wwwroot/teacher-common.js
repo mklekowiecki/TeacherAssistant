@@ -53,7 +53,8 @@ export function setStatusError(message) {
 }
 
 // Hub z „dashboardem”: po połączeniu i po każdym wznowieniu pobiera pełny widok, potem dostaje zmiany.
-export function dashboardHub(url, render) {
+// extra.handlers: dodatkowe wiadomości serwera ({ nazwa: funkcja }); extra.onConnected(connection) – po połączeniu i wznowieniu.
+export function dashboardHub(url, render, extra = {}) {
   let connection = null;
   return {
     async start() {
@@ -63,16 +64,19 @@ export function dashboardHub(url, render) {
         .withAutomaticReconnect({ nextRetryDelayInMilliseconds: () => 2000 })
         .build();
       connection.on("dashboard", render);
+      for (const [name, handler] of Object.entries(extra.handlers ?? {})) connection.on(name, handler);
       connection.onreconnecting(() => { offline.add(url); renderStatus(); });
       connection.onreconnected(async () => {
         offline.delete(url);
         renderStatus();
         render(await connection.invoke("GetDashboard"));
+        await extra.onConnected?.(connection);
       });
       await connection.start();
       connected = true;
       renderStatus();
       render(await connection.invoke("GetDashboard"));
+      await extra.onConnected?.(connection);
     },
     async stop() {
       offline.delete(url);

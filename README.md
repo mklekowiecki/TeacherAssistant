@@ -115,6 +115,8 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   i `wyniki.csv` (do Excela) oraz `pliki/` (zawartość udostępnionych plików pod losowym Id; oryginalne nazwy,
   zadania i grupy są w `lekcja.json`). Wczytana lekcja zapisuje się dalej do tego samego katalogu.
   Gdy przy starcie taki zapis już jest, panel pyta: „Nadpisz” / „Wczytaj istniejący” / „Anuluj”.
+  Nagłówek lekcji pokazuje ostatni zapis („✓ Zapisano 12:25:26 jako …”); gdy zapis się nie uda (np. brak praw
+  do katalogu), pokazuje czerwony błąd z nazwą katalogu – serwer działa dalej i ponawia zapis przy kolejnej zmianie.
 - **Okno startowe** pokazuje zapisane lekcje (najpierw ostatnio zmieniane): „Wczytaj”, „Szablon”
   (te same zadania i pliki dla innej klasy – bez uczniów i wyników, z dzisiejszą datą; pyta o klasę i temat), „ZIP”
   i „Usuń” (ręcznie, nie da się usunąć zapisu trwającej lekcji).

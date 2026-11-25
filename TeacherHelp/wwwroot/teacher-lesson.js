@@ -82,7 +82,7 @@ function render(d) {
   currentSave = lesson?.saveName ?? null;
   $("lesson-zip").classList.toggle("hidden", !lesson);
   $("lesson-title").textContent = lesson ? `${lesson.className} · ${lesson.topic} · ${formatDate(lesson.date)}` : "Lekcja";
-  $("lesson-save").textContent = lesson ? `Zapisywana automatycznie jako „${lesson.saveName}”` : "Bez autozapisu";
+  renderSaveStatus();
 
   renderFiles(d);
 
@@ -277,7 +277,29 @@ async function disconnectStudent(s) {
   try { await api("POST", `api/teacher/students/${encodeURIComponent(s.id)}/disconnect`); } catch (e) { alert(e.message); }
 }
 
-const hub = dashboardHub("hubs/teacher", render);
+// Stan autozapisu w nagłówku lekcji: „Zapisano 12:25:26 jako „…”” albo czerwony błąd zapisu.
+let saveStatus = null;
+
+function renderSaveStatus() {
+  const span = $("lesson-save");
+  const status = saveStatus?.name === currentSave ? saveStatus : null;
+  span.classList.toggle("save-error", !!status?.error);
+  if (!currentSave) span.textContent = "Bez autozapisu";
+  else if (!status) span.textContent = `Autozapis jako „${currentSave}”`;
+  else if (status.error) span.textContent = `⚠ Nie udało się zapisać lekcji: ${status.error}`;
+  else span.textContent = `✓ Zapisano ${new Date(status.at).toLocaleTimeString("pl-PL")} jako „${currentSave}”`;
+  span.title = status?.error ?? "Lekcja zapisuje się na serwerze po każdej zmianie";
+}
+
+function onSaveStatus(status) {
+  saveStatus = status;
+  renderSaveStatus();
+}
+
+const hub = dashboardHub("hubs/teacher", render, {
+  handlers: { saveStatus: onSaveStatus },
+  onConnected: async connection => onSaveStatus(await connection.invoke("GetSaveStatus")),
+});
 
 export async function start() {
   lastVersion = -1;
