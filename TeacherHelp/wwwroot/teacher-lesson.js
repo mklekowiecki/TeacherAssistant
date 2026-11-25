@@ -2,6 +2,7 @@
 import { $, el, api, errorText, unauthorized, dashboardHub, setTileInfo } from "./teacher-common.js";
 
 let lastVersion = -1;
+let idle = null; // czy widać okno startowe (lista zapisów odświeżana przy wejściu na nie)
 
 function show(section) {
   for (const id of ["idle", "session"]) $(id).classList.toggle("hidden", id !== section);
@@ -15,6 +16,12 @@ function formatSize(bytes) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+// "2026-11-25" -> "25.11.2026"
+function formatDate(iso) {
+  const [y, m, d] = (iso ?? "").split("-");
+  return d ? `${d}.${m}.${y}` : "";
 }
 
 function groupsLabel(categories) {
@@ -55,9 +62,16 @@ function render(d) {
   if (!d.active) {
     setTileInfo("lekcja", "Brak sesji");
     show("idle");
+    if (idle !== true) loadSaves();
+    idle = true;
     return;
   }
   show("session");
+  idle = false;
+
+  const lesson = d.lesson;
+  $("lesson-title").textContent = lesson ? `${lesson.className} · ${lesson.topic} · ${formatDate(lesson.date)}` : "Lekcja";
+  $("lesson-save").textContent = lesson ? `Zapisywana automatycznie jako „${lesson.saveName}”` : "Bez autozapisu";
 
   renderFiles(d);
 
@@ -157,18 +171,156 @@ const hub = dashboardHub("hubs/teacher", render);
 
 export async function start() {
   lastVersion = -1;
+  idle = null;
   await hub.start();
 }
 
 export const stop = () => hub.stop();
 
+// POST bez rzucania przy błędzie – wywołujący sprawdza status (409 z { exists } = zapis o tej nazwie już jest).
+async function post(url, body) {
+  const form = body instanceof FormData;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: form || body === undefined ? {} : { "Content-Type": "application/json" },
+    body: form ? body : body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (res.status === 401) {
+    await unauthorized();
+    throw new Error("Wymagane logowanie");
+  }
+  return res;
+}
+
+const saveUrl = (name, action = "") => `api/teacher/saves/${encodeURIComponent(name)}${action}`;
+
+// Okno „Ta lekcja już jest zapisana”: "overwrite", "load" albo "cancel".
+function askExists(name) {
+  const dialog = $("exists-dialog");
+  $("exists-name").textContent = `„${name}”`;
+  dialog.returnValue = "cancel";
+  dialog.showModal();
+  return new Promise(resolve => dialog.addEventListener("close", () => resolve(dialog.returnValue || "cancel"), { once: true }));
+}
+
+// Rozpoczyna lekcję (nową, z CSV albo z szablonu). send(overwrite) wysyła żądanie.
+// Gdy zapis o tej nazwie już jest – pytamy: nadpisać, wczytać istniejący czy zrezygnować. False = rezygnacja.
+async function startLesson(send) {
+  let res = await send(false);
+  if (res.status === 409) {
+    const text = await res.text();
+    let data = text;
+    try { data = JSON.parse(text); } catch { /* zwykły tekst */ }
+    if (!data?.exists) throw new Error(typeof data === "string" ? data : text);
+    const choice = await askExists(data.exists);
+    if (choice === "overwrite") res = await send(true);
+    else if (choice === "load") res = await post(saveUrl(data.exists, "/load"));
+    else return false;
+  }
+  if (!res.ok) throw new Error(await errorText(res));
+  return true;
+}
+
 $("start-form").addEventListener("submit", async ev => {
   ev.preventDefault();
   $("start-error").textContent = "";
   try {
-    await api("POST", "api/teacher/session/start", { taskCount: Number($("task-count").value) });
+    const started = await startLesson(overwrite => post("api/teacher/session/start", {
+      taskCount: Number($("task-count").value),
+      className: $("start-class").value,
+      topic: $("start-topic").value,
+      overwrite,
+    }));
+    if (started) $("start-topic").value = "";
   } catch (e) {
     $("start-error").textContent = e.message;
+  }
+});
+
+// ---- Zapisane lekcje ----
+
+async function loadSaves() {
+  $("saves-error").textContent = "";
+  try {
+    const { path, saves } = await (await api("GET", "api/teacher/saves")).json();
+    $("saves-path").textContent = path;
+    renderSaves(saves);
+  } catch (e) {
+    $("saves-error").textContent = e.message;
+  }
+}
+
+function renderSaves(saves) {
+  $("saves-empty").classList.toggle("hidden", saves.length > 0);
+  $("saves-wrap").classList.toggle("hidden", saves.length === 0);
+  $("saves-list").replaceChildren(...saves.map(s => {
+    const button = (text, className, onClick) => {
+      const b = el("button", { type: "button", className, textContent: text });
+      b.addEventListener("click", onClick);
+      return b;
+    };
+    const actions = el("td", { className: "actions" });
+    if (!s.broken) {
+      actions.append(
+        button("Wczytaj", "", () => loadSave(s)),
+        button("Szablon", "secondary", () => openTemplate(s)));
+    }
+    actions.append(button("Usuń", "danger", () => deleteSave(s)));
+    const modified = new Date(s.modified).toLocaleString("pl-PL", { dateStyle: "short", timeStyle: "short" });
+    if (s.broken) {
+      return el("tr", {},
+        el("td", { className: "broken", colSpan: 5, textContent: `${s.name} – uszkodzony zapis` }),
+        el("td", { textContent: modified }),
+        actions);
+    }
+    return el("tr", {},
+      el("td", { textContent: s.className }),
+      el("td", { textContent: formatDate(s.date) }),
+      el("td", { textContent: s.topic }),
+      el("td", { textContent: s.tasks }),
+      el("td", { textContent: s.students }),
+      el("td", { textContent: modified }),
+      actions);
+  }));
+}
+
+async function loadSave(s) {
+  $("saves-error").textContent = "";
+  try { await api("POST", saveUrl(s.name, "/load")); } catch (e) { $("saves-error").textContent = e.message; }
+}
+
+async function deleteSave(s) {
+  if (!confirm(`Usunąć zapis „${s.name}”?\nTego nie da się cofnąć.`)) return;
+  $("saves-error").textContent = "";
+  try { await api("DELETE", saveUrl(s.name)); } catch (e) { $("saves-error").textContent = e.message; }
+  await loadSaves();
+}
+
+let templateSource = null;
+
+function openTemplate(s) {
+  templateSource = s;
+  $("template-source").textContent = `Zadania z „${s.name}” – bez uczniów i wyników, z dzisiejszą datą.`;
+  $("template-class").value = "";
+  $("template-topic").value = s.topic;
+  $("template-error").textContent = "";
+  $("template-dialog").showModal();
+  $("template-class").focus();
+}
+
+$("template-form").addEventListener("submit", async ev => {
+  if (ev.submitter?.value !== "ok") return; // Anuluj – dialog zamyka się sam
+  ev.preventDefault();
+  $("template-error").textContent = "";
+  try {
+    const started = await startLesson(overwrite => post(saveUrl(templateSource.name, "/template"), {
+      className: $("template-class").value,
+      topic: $("template-topic").value,
+      overwrite,
+    }));
+    if (started) $("template-dialog").close();
+  } catch (e) {
+    $("template-error").textContent = e.message;
   }
 });
 
@@ -176,13 +328,16 @@ $("import-form").addEventListener("submit", async ev => {
   ev.preventDefault();
   $("import-error").textContent = "";
   const input = $("import-input");
-  const form = new FormData();
-  form.append("file", input.files[0]);
   try {
-    const res = await fetch("api/teacher/session/import", { method: "POST", body: form });
-    if (res.status === 401) { await unauthorized(); return; }
-    if (!res.ok) throw new Error(await errorText(res));
-    input.value = "";
+    const started = await startLesson(overwrite => {
+      const form = new FormData();
+      form.append("file", input.files[0]);
+      form.append("className", $("import-class").value);
+      form.append("topic", $("import-topic").value);
+      form.append("overwrite", String(overwrite));
+      return post("api/teacher/session/import", form);
+    });
+    if (started) input.value = "";
   } catch (e) {
     $("import-error").textContent = e.message;
   }
@@ -247,6 +402,6 @@ $("roster-form").addEventListener("submit", async ev => {
 $("lesson-export").addEventListener("click", () => { location.href = "api/teacher/export.csv"; });
 
 $("end").addEventListener("click", async () => {
-  if (!confirm("Zakończyć sesję? Wszystkie wyniki zostaną usunięte.\nJeśli chcesz je zachować, najpierw użyj „Eksport CSV”.")) return;
+  if (!confirm("Zakończyć lekcję?\nStan jest zapisany na serwerze – wczytasz go z listy „Zapisane lekcje”.\nUdostępnione pliki zostaną usunięte.")) return;
   try { await api("POST", "api/teacher/session/end"); } catch (e) { alert(e.message); }
 });

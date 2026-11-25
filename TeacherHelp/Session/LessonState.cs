@@ -1,0 +1,99 @@
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace TeacherHelp.Session;
+
+/// <summary>
+/// Opis lekcji podawany przy starcie: klasa (np. „7b”), temat i dzień rozpoczęcia.
+/// Z nich powstaje nazwa zapisu <c>klasa_RRRR-MM-DD_temat</c> – autozapis zawsze trafia do niej.
+/// </summary>
+public sealed record LessonInfo(string ClassName, string Topic, DateOnly Date)
+{
+    public const int MaxClassLength = 10;
+    public const int MaxTopicLength = 100;
+
+    /// <summary>Nazwa katalogu zapisu na serwerze (i pliku ZIP).</summary>
+    public string SaveName => $"{ClassName}_{Date:yyyy-MM-dd}_{SafeTopic(Topic)}";
+
+    /// <summary>Sprawdza i porządkuje dane z formularza; <see cref="FormatException"/> z opisem dla nauczyciela.</summary>
+    public static LessonInfo Create(string? className, string? topic, DateOnly date)
+    {
+        var c = (className ?? "").Trim();
+        if (c.Length == 0) throw new FormatException("Podaj klasę (np. 7b).");
+        if (c.Length > MaxClassLength || !c.All(char.IsLetterOrDigit))
+            throw new FormatException($"Klasa to same litery i cyfry, bez spacji (np. 7b), maksymalnie {MaxClassLength} znaków.");
+
+        var t = string.Join(' ', new string((topic ?? "").Where(ch => !char.IsControl(ch)).ToArray())
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        if (t.Length == 0) throw new FormatException("Podaj temat lekcji.");
+        if (t.Length > MaxTopicLength) throw new FormatException($"Temat może mieć maksymalnie {MaxTopicLength} znaków.");
+        return new LessonInfo(c, t, date);
+    }
+
+    /// <summary>Temat bez znaków zakazanych w nazwach plików (Windows i Linux); polskie litery i spacje zostają.</summary>
+    private static string SafeTopic(string topic)
+    {
+        var sb = new StringBuilder(topic.Length);
+        foreach (var ch in topic) sb.Append("<>:\"/\\|?*".Contains(ch) || char.IsControl(ch) ? '-' : ch);
+        // Windows nie lubi kropek i spacji na końcu nazwy.
+        var safe = sb.ToString().Trim().TrimEnd('.', ' ');
+        return safe.Length == 0 ? "lekcja" : safe;
+    }
+}
+
+/// <summary>Pełny stan lekcji zapisywany jako <c>lekcja.json</c> – z niego lekcję można odtworzyć.</summary>
+public sealed record LessonState(
+    int Format,
+    string ClassName,
+    string Topic,
+    DateOnly Date,
+    bool RosterOnly,
+    IReadOnlyList<LessonStateTask> Tasks,
+    IReadOnlyList<LessonStateStudent> Students)
+{
+    public const int CurrentFormat = 1;
+
+    [JsonIgnore]
+    public LessonInfo Info => new(ClassName, Topic, Date);
+
+    /// <summary>Ta sama lekcja dla innej klasy: zadania zostają, uczniowie i postęp znikają.</summary>
+    public LessonState AsTemplate(LessonInfo lesson) => this with
+    {
+        ClassName = lesson.ClassName,
+        Topic = lesson.Topic,
+        Date = lesson.Date,
+        RosterOnly = false,
+        Students = [],
+    };
+
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        WriteIndented = true,
+        // Polskie litery czytelne w pliku (lekcja.json nie trafia do HTML-a, więc bez ucieczek).
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    public string ToJson() => JsonSerializer.Serialize(this, Json);
+
+    /// <summary><see cref="FormatException"/>, gdy plik nie jest zapisem lekcji.</summary>
+    public static LessonState FromJson(string json)
+    {
+        LessonState? state;
+        try { state = JsonSerializer.Deserialize<LessonState>(json, Json); }
+        catch (JsonException) { throw new FormatException("Plik lekcja.json jest uszkodzony."); }
+        if (state is null || state.Tasks is null || state.Students is null)
+            throw new FormatException("Plik lekcja.json jest niepełny.");
+        if (state.Format > CurrentFormat)
+            throw new FormatException("Zapis pochodzi z nowszej wersji programu – zaktualizuj Teacher Help.");
+        return state;
+    }
+}
+
+public sealed record LessonStateTask(int Number, string? Title);
+
+public sealed record LessonStateStudent(string FirstName, string LastName, string? Category, IReadOnlyList<int> Done);
+
+/// <summary>Stan do zapisu razem z wersją sesji (żeby nie zapisywać dwa razy tego samego) i wynikami w CSV.</summary>
+public sealed record LessonSnapshot(long Version, LessonState State, string Csv);

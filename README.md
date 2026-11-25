@@ -94,14 +94,24 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 ## Specyfikacja (ustalona metodą sokratejską)
 
 **Sesja**
-- Nauczyciel loguje się hasłem i rozpoczyna sesję, podając liczbę zadań – powstają zadania 1…N.
+- Nauczyciel loguje się hasłem i rozpoczyna lekcję, podając **klasę** (np. `7b`), **temat** i liczbę zadań – powstają zadania 1…N.
 - W trakcie sesji można dopisywać kolejne zadania (z opcjonalnym tytułem) i nadawać/zmieniać tytuły
   (kliknięcie w nagłówek kolumny).
 - Zadanie = numer + opcjonalny tytuł.
-- Stan sesji jest trzymany tylko w pamięci serwera. „Zakończ sesję” lub restart serwera kasuje wszystko.
-  Przed zakończeniem można pobrać wyniki jako CSV (separator `;`, UTF-8 – otwiera się w polskim Excelu;
+- **Autozapis**: po każdej zmianie (także gdy uczeń zaznaczy zadanie) lekcja zapisuje się na serwerze w katalogu
+  `klasa_RRRR-MM-DD_temat` (data = dzień rozpoczęcia): `lekcja.json` (pełny stan: zadania, uczniowie, grupy, postęp)
+  i `wyniki.csv` (do Excela). Wczytana lekcja zapisuje się dalej do tego samego katalogu.
+  Gdy przy starcie taki zapis już jest, panel pyta: „Nadpisz” / „Wczytaj istniejący” / „Anuluj”.
+- **Okno startowe** pokazuje zapisane lekcje (najpierw ostatnio zmieniane): „Wczytaj”, „Szablon”
+  (te same zadania dla innej klasy – bez uczniów i wyników, z dzisiejszą datą; pyta o klasę i temat) i „Usuń”
+  (ręcznie, nie da się usunąć zapisu trwającej lekcji).
+- Katalog zapisów: `TeacherHelp:SavesPath` w `appsettings.json`, domyślnie `%LOCALAPPDATA%/TeacherHelp/zapisy`
+  (na Linuksie `~/.local/share/TeacherHelp/zapisy` użytkownika usługi); ścieżka jest widoczna w oknie startowym.
+- „Zakończ lekcję” zapisuje ostatni stan i czyści pamięć serwera (udostępnione pliki na razie nie są zapisywane).
+  Przed zakończeniem można też pobrać wyniki jako CSV (separator `;`, UTF-8 – otwiera się w polskim Excelu;
   kolumny `Imię;Nazwisko;<zadania…>`, ostatni wiersz „Procent”).
-- **Wznowienie sesji z CSV**: na ekranie „Nowa sesja” nauczyciel wczytuje plik z „Eksport CSV” – wracają zadania
+- **Wznowienie ze starego pliku CSV** (zgodność wstecz): w oknie startowym nauczyciel podaje klasę i temat
+  i wczytuje plik z „Eksport CSV” – wracają zadania
   (z tytułami), uczniowie i ich postęp. Wszyscy uczniowie są wtedy *niepołączeni*, dopóki nie wrócą (patrz Uczeń).
   Akceptowany jest też plik po zapisaniu w Excelu (separator `;`, `,` lub tabulator, UTF-8 lub Windows-1250)
   oraz starszy format z jedną kolumną „Uczeń”. Pliki dla uczniów nie są w CSV – trzeba je udostępnić ponownie.
@@ -259,7 +269,7 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   (nauczyciel widzi to w tabeli i może użyć „Odłącz”).
 - HTTP bez TLS: hasło nauczyciela idzie po sieci lokalnej otwartym tekstem (HTTPS tylko przy instalacji
   na Linuksie z `--domain`).
-- Brak trwałego zapisu i historii sesji (poza ręcznym eksportem i wznowieniem z CSV).
+- Zapis lekcji nie obejmuje jeszcze udostępnionych plików (planowany etap 2: pliki w zapisie i eksport ZIP).
 - Pobieranie plików wymaga tokenu ucznia z tej sesji (link zawiera token, więc działa, dopóki uczeń jest połączony
   albo ktoś nie wybierze go z listy); plik grupy A/B/C pobierze tylko uczeń tej grupy.
 - Ankieta: „jedna odpowiedź na przeglądarkę” opiera się na identyfikatorze w `localStorage` – wyczyszczenie danych
@@ -269,6 +279,8 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 
 - ASP.NET Core (minimal API) + SignalR, jedna aplikacja serwuje też strony statyczne z `wwwroot/`.
 - `Session/SessionService.cs` – cała logika sesji (thread-safe, bez zależności od ASP.NET, pokryta testami).
+- `Session/LessonState.cs` (opis lekcji i format `lekcja.json`), `Session/LessonStore.cs` (katalogi zapisów),
+  `Session/LessonAutoSaver.cs` (autozapis po zmianach i przy zakończeniu lekcji).
 - `Session/FileStorage.cs` – zawartość udostępnionych plików na dysku (metadane trzyma `SessionService`).
 - `Hubs/StudentHub.cs` – uczeń: `GetView`, `Join(imię, nazwisko)`, `Claim(id)` (powrót do sesji), `Toggle`.
 - `Hubs/TeacherHub.cs` – nauczyciel (wymaga logowania): `GetDashboard`; zmiany idą przez `/api/teacher/*`.
@@ -294,9 +306,13 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 |--------|---------|------|
 | POST   | `/api/teacher/login` `{password}` | logowanie |
 | POST   | `/api/teacher/logout` | wylogowanie |
-| POST   | `/api/teacher/session/start` `{taskCount}` | nowa sesja |
-| POST   | `/api/teacher/session/import` (multipart: `file`) | wznowienie sesji z CSV |
-| POST   | `/api/teacher/session/end` | koniec sesji |
+| POST   | `/api/teacher/session/start` `{taskCount, className, topic, overwrite}` | nowa lekcja (409 `{exists}`, gdy zapis już jest) |
+| POST   | `/api/teacher/session/import` (multipart: `file`, `className`, `topic`, `overwrite`) | wznowienie lekcji z CSV |
+| POST   | `/api/teacher/session/end` | koniec lekcji (po końcowym zapisie) |
+| GET    | `/api/teacher/saves` | zapisane lekcje `{path, saves}` |
+| POST   | `/api/teacher/saves/{nazwa}/load` | wczytanie zapisu |
+| POST   | `/api/teacher/saves/{nazwa}/template` `{className, topic, overwrite}` | nowa lekcja z zadań zapisu |
+| DELETE | `/api/teacher/saves/{nazwa}` | usunięcie zapisu |
 | POST   | `/api/teacher/tasks` `{title?}` | dodaj zadanie |
 | PUT    | `/api/teacher/tasks/{n}` `{title?}` | zmień tytuł |
 | POST   | `/api/teacher/students/{id}/disconnect` | odłącz ucznia (postęp zostaje) |

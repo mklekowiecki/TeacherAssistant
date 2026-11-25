@@ -47,7 +47,8 @@ public sealed record Dashboard(
     IReadOnlyList<StudentRow> Students,
     IReadOnlyList<TaskStat> Stats,
     IReadOnlyList<SharedFile> Files,
-    bool RosterOnly = false);
+    bool RosterOnly = false,
+    LessonInfo? Lesson = null);
 
 /// <summary>RosterOnly: wczytano listę klasy, więc nie można dopisać się ręcznie – tylko wybrać siebie z listy.</summary>
 public enum JoinStatus { Ok, NoSession, InvalidName, NameTaken, NotAvailable, RosterOnly }
@@ -58,7 +59,7 @@ public sealed record RosterResult(int Added, int Matched);
 public sealed record JoinResult(JoinStatus Status, string? Token = null);
 
 /// <summary>
-/// Stan jednej lekcji, trzymany wyłącznie w pamięci. Wszystkie operacje są thread-safe;
+/// Stan jednej lekcji w pamięci (trwały zapis robi <see cref="LessonAutoSaver"/>). Wszystkie operacje są thread-safe;
 /// po każdej zmianie wywoływane jest zdarzenie <see cref="Changed"/> (poza blokadą).
 /// </summary>
 public sealed class SessionService
@@ -95,11 +96,24 @@ public sealed class SessionService
     private bool _active;
     /// <summary>Wczytano listę klasy: uczniowie tylko wybierają siebie z listy (inaczej ktoś mógłby obejść podział na grupy).</summary>
     private bool _rosterOnly;
+    /// <summary>Klasa, temat i data – null w lekcji bez opisu (wtedy nie ma autozapisu).</summary>
+    private LessonInfo? _lesson;
     private long _version;
 
     public event Action? Changed;
 
-    public bool Start(int taskCount)
+    public bool IsActive
+    {
+        get { lock (_lock) return _active; }
+    }
+
+    /// <summary>Nazwa zapisu trwającej lekcji (null, gdy nie ma sesji albo lekcja nie ma opisu).</summary>
+    public string? CurrentSaveName
+    {
+        get { lock (_lock) return _active ? _lesson?.SaveName : null; }
+    }
+
+    public bool Start(int taskCount, LessonInfo? lesson = null)
     {
         if (taskCount < 1 || taskCount > MaxTasks) throw new ArgumentOutOfRangeException(nameof(taskCount));
         lock (_lock)
@@ -107,6 +121,7 @@ public sealed class SessionService
             if (_active) return false;
             _active = true;
             _rosterOnly = false;
+            _lesson = lesson;
             _tasks.Clear();
             _students.Clear();
             _files.Clear();
@@ -117,13 +132,16 @@ public sealed class SessionService
         return true;
     }
 
-    public bool End()
+    /// <param name="beforeClear">Dostaje ostatni stan lekcji (pod blokadą, więc żadna zmiana ucznia nie przepadnie) – do końcowego zapisu.</param>
+    public bool End(Action<LessonSnapshot>? beforeClear = null)
     {
         lock (_lock)
         {
             if (!_active) return false;
+            if (beforeClear is not null && Snapshot() is { } last) beforeClear(last);
             _active = false;
             _rosterOnly = false;
+            _lesson = null;
             _tasks.Clear();
             _students.Clear();
             _files.Clear();
@@ -469,7 +487,7 @@ public sealed class SessionService
                 var percent = _students.Count == 0 ? 0 : (int)Math.Round(100.0 * done / _students.Count);
                 return new TaskStat(t.Number, done, percent);
             }).ToList();
-            return new Dashboard(_version, _active, _tasks.ToList(), students, stats, _files.ToList(), _rosterOnly);
+            return new Dashboard(_version, _active, _tasks.ToList(), students, stats, _files.ToList(), _rosterOnly, _active ? _lesson : null);
         }
     }
 
@@ -510,7 +528,7 @@ public sealed class SessionService
     /// Zwraca false, gdy sesja już trwa; <see cref="FormatException"/> z opisem dla nauczyciela, gdy plik jest błędny.
     /// Pliki dla uczniów nie są w CSV, więc trzeba je udostępnić ponownie.
     /// </summary>
-    public bool Import(string csv)
+    public bool Import(string csv, LessonInfo? lesson = null)
     {
         var (tasks, students, rosterOnly) = ParseImport(csv);
         lock (_lock)
@@ -518,6 +536,65 @@ public sealed class SessionService
             if (_active) return false;
             _active = true;
             _rosterOnly = rosterOnly;
+            _lesson = lesson;
+            _tasks.Clear();
+            _tasks.AddRange(tasks);
+            _students.Clear();
+            _students.AddRange(students);
+            _files.Clear();
+            _version++;
+        }
+        Changed?.Invoke();
+        return true;
+    }
+
+    /// <summary>Stan trwającej lekcji do zapisu; null, gdy nie ma sesji albo lekcja nie ma opisu (klasy i tematu).</summary>
+    public LessonSnapshot? Snapshot()
+    {
+        lock (_lock)
+        {
+            if (!_active || _lesson is not { } lesson) return null;
+            var state = new LessonState(
+                LessonState.CurrentFormat, lesson.ClassName, lesson.Topic, lesson.Date, _rosterOnly,
+                _tasks.Select(t => new LessonStateTask(t.Number, t.Title)).ToList(),
+                _students.Select(s => new LessonStateStudent(s.FirstName, s.LastName, s.Category, s.Done.ToList())).ToList());
+            return new LessonSnapshot(_version, state, ExportCsv()); // Lock jest rekurencyjny
+        }
+    }
+
+    /// <summary>
+    /// Odtwarza lekcję z zapisu (<c>lekcja.json</c>). Uczniowie są rozłączeni – wybiorą siebie z listy.
+    /// False, gdy sesja już trwa; <see cref="FormatException"/> z opisem, gdy zapis jest błędny.
+    /// </summary>
+    public bool Restore(LessonState state)
+    {
+        var lesson = LessonInfo.Create(state.ClassName, state.Topic, state.Date);
+        if (state.Tasks.Count < 1) throw new FormatException("W zapisie nie ma żadnych zadań.");
+        if (state.Tasks.Count > MaxTasks) throw new FormatException($"Za dużo zadań (maksymalnie {MaxTasks}).");
+        // Numery nadajemy po kolei – liczy się kolejność zadań w pliku.
+        var tasks = state.Tasks.Select((t, i) => new TaskItem(i + 1, NormalizeTitle(t?.Title))).ToList();
+
+        var students = new List<Student>();
+        foreach (var s in state.Students)
+        {
+            var first = NormalizeName(s?.FirstName)
+                ?? throw new FormatException($"Uczeń bez imienia lub z za długim imieniem (maksymalnie {MaxNameLength} znaków).");
+            var student = new Student(NewId(), null, first, NormalizeName(s!.LastName) ?? "");
+            if (students.Any(o => string.Equals(o.Name, student.Name, StringComparison.OrdinalIgnoreCase)))
+                throw new FormatException($"Uczeń „{student.Name}” występuje w zapisie więcej niż raz.");
+            student.Category = NormalizeCategory(s.Category);
+            if (student.Category is null && !string.IsNullOrWhiteSpace(s.Category))
+                throw new FormatException($"„{student.Name}”: nieznana kategoria „{s.Category}”.");
+            foreach (var n in s.Done ?? []) if (n >= 1 && n <= tasks.Count) student.Done.Add(n);
+            students.Add(student);
+        }
+
+        lock (_lock)
+        {
+            if (_active) return false;
+            _active = true;
+            _rosterOnly = state.RosterOnly;
+            _lesson = lesson;
             _tasks.Clear();
             _tasks.AddRange(tasks);
             _students.Clear();

@@ -29,6 +29,15 @@ const long maxUploadBytes = 200L * 1024 * 1024;
 const long maxImportBytes = 5L * 1024 * 1024;
 
 builder.Services.AddSingleton<SessionService>();
+// Zapisy lekcji: domyślnie w danych aplikacji użytkownika, na którym działa serwer (katalog programu bywa tylko do odczytu – IIS, /opt).
+var savesPath = builder.Configuration["TeacherHelp:SavesPath"] is { Length: > 0 } configured
+    ? configured
+    : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) is { Length: > 0 } appData
+        ? Path.Combine(appData, "TeacherHelp", "zapisy")
+        : Path.Combine(AppContext.BaseDirectory, "zapisy");
+builder.Services.AddSingleton(new LessonStore(savesPath));
+builder.Services.AddSingleton<LessonAutoSaver>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<LessonAutoSaver>());
 builder.Services.AddSingleton(new FileStorage(Path.Combine(Path.GetTempPath(), "TeacherHelp", "files")));
 builder.Services.Configure<FormOptions>(o => o.MultipartBodyLengthLimit = maxUploadBytes);
 builder.Services.AddHostedService<SessionNotifier>();
@@ -66,6 +75,7 @@ builder.Services.AddRateLimiter(o =>
 });
 
 var app = builder.Build();
+app.Logger.LogInformation("Zapisy lekcji: {Path}", app.Services.GetRequiredService<LessonStore>().Root);
 
 // Publiczny adres (np. https://lekcja.szkola.pl), gdy serwer stoi w internecie – panel pokazuje go uczniom
 // zamiast adresów kart sieciowych serwera.
@@ -144,15 +154,18 @@ secured.MapGet("/addresses", (HttpRequest request) =>
     return Results.Ok(LanAddresses().Select(ip => $"http://{ip}{port}"));
 });
 
-secured.MapPost("/session/start", (StartRequest req, SessionService session) =>
+// Nowa lekcja. Gdy zapis o tej nazwie (klasa_data_temat) już jest, a nauczyciel nie zgodził się nadpisać,
+// odpowiadamy 409 z { exists: nazwa } – panel pyta wtedy „Nadpisać czy wczytać istniejący?”.
+secured.MapPost("/session/start", (StartRequest req, SessionService session, LessonStore store) =>
 {
     if (req.TaskCount < 1 || req.TaskCount > SessionService.MaxTasks)
         return Results.BadRequest($"Liczba zadań musi być od 1 do {SessionService.MaxTasks}.");
-    return session.Start(req.TaskCount) ? Results.NoContent() : Results.Conflict("Sesja już trwa.");
+    return WithNewLesson(req.ClassName, req.Topic, req.Overwrite, session, store, lesson => session.Start(req.TaskCount, lesson));
 });
 
-// Wznowienie sesji z pliku z „Eksport CSV”. Formularz czytamy ręcznie, jak przy plikach (bez antiforgery).
-secured.MapPost("/session/import", async (HttpRequest request, SessionService session, CancellationToken ct) =>
+// Wznowienie sesji ze starego pliku z „Eksport CSV” (teraz też z klasą i tematem – od nich zależy autozapis).
+// Formularz czytamy ręcznie, jak przy plikach (bez antiforgery).
+secured.MapPost("/session/import", async (HttpRequest request, SessionService session, LessonStore store, CancellationToken ct) =>
 {
     if (!request.HasFormContentType) return Results.BadRequest("Oczekiwano formularza z plikiem.");
     var form = await request.ReadFormAsync(ct);
@@ -160,21 +173,44 @@ secured.MapPost("/session/import", async (HttpRequest request, SessionService se
     if (form.Files[0].Length > maxImportBytes) return Results.BadRequest("Plik jest za duży jak na wyniki lekcji.");
     using var buffer = new MemoryStream();
     await form.Files[0].CopyToAsync(buffer, ct);
-    try
-    {
-        return session.Import(DecodeCsv(buffer.ToArray())) ? Results.NoContent() : Results.Conflict("Sesja już trwa – najpierw ją zakończ.");
-    }
-    catch (FormatException e)
-    {
-        return Results.BadRequest(e.Message);
-    }
+    var csv = DecodeCsv(buffer.ToArray());
+    return WithNewLesson(form["className"], form["topic"], form["overwrite"] == "true", session, store, lesson => session.Import(csv, lesson));
 });
 
-secured.MapPost("/session/end", (SessionService session, FileStorage storage) =>
+secured.MapPost("/session/end", (LessonAutoSaver saver, FileStorage storage) =>
 {
-    if (!session.End()) return Results.Conflict("Brak aktywnej sesji.");
+    if (!saver.EndSession()) return Results.Conflict("Brak aktywnej sesji.");
     storage.Clear();
     return Results.NoContent();
+});
+
+// Zapisane lekcje (okno startowe): lista, wczytanie, wczytanie jako szablon dla innej klasy, usunięcie.
+secured.MapGet("/saves", (LessonStore store) => Results.Ok(new { path = store.Root, saves = store.List() }));
+
+secured.MapPost("/saves/{name}/load", (string name, SessionService session, LessonStore store) =>
+{
+    try
+    {
+        return session.Restore(store.Load(name)) ? Results.NoContent() : Results.Conflict("Sesja już trwa – najpierw ją zakończ.");
+    }
+    catch (FileNotFoundException) { return Results.NotFound("Nie ma takiego zapisu."); }
+    catch (FormatException e) { return Results.BadRequest(e.Message); }
+});
+
+secured.MapPost("/saves/{name}/template", (string name, TemplateRequest req, SessionService session, LessonStore store) =>
+{
+    LessonState source;
+    try { source = store.Load(name); }
+    catch (FileNotFoundException) { return Results.NotFound("Nie ma takiego zapisu."); }
+    catch (FormatException e) { return Results.BadRequest(e.Message); }
+    return WithNewLesson(req.ClassName, req.Topic, req.Overwrite, session, store, lesson => session.Restore(source.AsTemplate(lesson)));
+});
+
+secured.MapDelete("/saves/{name}", (string name, SessionService session, LessonStore store) =>
+{
+    if (string.Equals(session.CurrentSaveName, name, StringComparison.OrdinalIgnoreCase))
+        return Results.Conflict("To jest zapis trwającej lekcji – najpierw ją zakończ.");
+    return store.Delete(name) ? Results.NoContent() : Results.NotFound("Nie ma takiego zapisu.");
 });
 
 secured.MapPost("/tasks", (TaskRequest req, SessionService session) =>
@@ -322,6 +358,22 @@ app.MapGet("/api/files/{id}", (string id, string? token, HttpContext ctx, Sessio
 
 app.Run();
 
+// Wspólne dla nowej lekcji, importu CSV i szablonu: opis lekcji z dzisiejszą datą i pytanie o nadpisanie istniejącego zapisu.
+static IResult WithNewLesson(string? className, string? topic, bool overwrite, SessionService session, LessonStore store, Func<LessonInfo, bool> start)
+{
+    try
+    {
+        var lesson = LessonInfo.Create(className, topic, DateOnly.FromDateTime(DateTime.Now));
+        if (session.IsActive) return Results.Conflict("Sesja już trwa – najpierw ją zakończ.");
+        if (!overwrite && store.Exists(lesson.SaveName)) return Results.Conflict(new { exists = lesson.SaveName });
+        return start(lesson) ? Results.NoContent() : Results.Conflict("Sesja już trwa – najpierw ją zakończ.");
+    }
+    catch (FormatException e)
+    {
+        return Results.BadRequest(e.Message);
+    }
+}
+
 static bool PasswordMatches(string given, string expected) =>
     CryptographicOperations.FixedTimeEquals(SHA256.HashData(Encoding.UTF8.GetBytes(given)), SHA256.HashData(Encoding.UTF8.GetBytes(expected)));
 
@@ -349,7 +401,8 @@ static string DecodeCsv(byte[] bytes)
 }
 
 record LoginRequest(string? Password);
-record StartRequest(int TaskCount);
+record StartRequest(int TaskCount, string? ClassName, string? Topic, bool Overwrite);
+record TemplateRequest(string? ClassName, string? Topic, bool Overwrite);
 record TaskRequest(string? Title);
 record CategoryRequest(string? Category);
 record SurveyStartRequest(string?[]? Questions, bool Named);
