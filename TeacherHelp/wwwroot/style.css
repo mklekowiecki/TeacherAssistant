@@ -272,6 +272,8 @@ table.saves td.broken { color: var(--danger); text-align: left; }
 .zip-form { margin-top: 14px; }
 .lesson-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
 .lesson-head h2 { margin: 0; font-size: 1.3rem; }
+#lesson-save { cursor: help; font-size: .95rem; opacity: .7; }
+#lesson-save.save-error { cursor: auto; opacity: 1; }
 
 /* Pliki */
 .files { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }

@@ -77,7 +77,6 @@ function drawRooms() {
 function renderRoomBar(r) {
   $("room-name").textContent = r.name;
   $("room-code").textContent = r.code;
-  $("room-link").textContent = roomLink(r.code);
 }
 
 async function loadRooms() {
@@ -596,11 +595,16 @@ function renderSaveStatus() {
   const span = $("lesson-save");
   const status = saveStatus?.name === currentSave ? saveStatus : null;
   span.classList.toggle("save-error", !!status?.error);
-  if (!currentSave) span.textContent = "Bez autozapisu";
-  else if (!status) span.textContent = `Autozapis jako „${currentSave}”`;
-  else if (status.error) span.textContent = `⚠ Nie udało się zapisać lekcji: ${status.error}`;
-  else span.textContent = `✓ Zapisano ${new Date(status.at).toLocaleTimeString("pl-PL")} jako „${currentSave}”`;
-  span.title = status?.error ?? "Lekcja zapisuje się na serwerze po każdej zmianie";
+  // Dyskretnie: sama ikona, szczegóły w dymku; tylko błąd zapisu jest widoczny jako tekst.
+  let tip;
+  if (!currentSave) { span.textContent = "💾"; tip = "Bez autozapisu"; }
+  else if (!status) { span.textContent = "💾"; tip = `Autozapis jako „${currentSave}”`; }
+  else if (status.error) { span.textContent = `⚠ Nie udało się zapisać lekcji: ${status.error}`; tip = status.error; }
+  else {
+    span.textContent = "✓";
+    tip = `Zapisano ${new Date(status.at).toLocaleTimeString("pl-PL")} jako „${currentSave}”`;
+  }
+  span.title = tip;
 }
 
 function onSaveStatus(status, code) {

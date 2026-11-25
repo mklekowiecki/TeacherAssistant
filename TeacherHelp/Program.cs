@@ -200,7 +200,7 @@ lessonApi.MapPost("/session/start", async (StartRequest req, Room room) =>
     if (req.TaskCount < 1 || req.TaskCount > SessionService.MaxTasks)
         return Results.BadRequest($"Liczba zadań musi być od 1 do {SessionService.MaxTasks}.");
     return await WithNewLesson(req.ClassName, req.Topic, req.Overwrite, room,
-        lesson => Task.FromResult(room.Session.Start(req.TaskCount, lesson)));
+        lesson => Task.FromResult(room.Session.Start(req.TaskCount, lesson, requireApproval: true)));
 });
 
 // Wznowienie lekcji ze starego pliku CSV (dawny „Eksport CSV” albo wyniki.csv z zapisu) – z klasą i tematem,
@@ -304,7 +304,7 @@ lessonApi.MapDelete("/saves/{name}", (string name, Room room) =>
 });
 
 lessonApi.MapPost("/tasks", (TaskRequest req, Room room) =>
-    room.Session.AddTask(req.Title) is { } task ? Results.Ok(task) : Results.Conflict("Brak aktywnej sesji lub limit zadań."));
+    room.Session.AddTask(req.Title, requiresApproval: true) is { } task ? Results.Ok(task) : Results.Conflict("Brak aktywnej sesji lub limit zadań."));
 
 // Panel zadania: tytuł i treść (HTML z edytora; oczyszczana przy wyświetlaniu u nauczyciela i ucznia).
 lessonApi.MapPut("/tasks/{number:int}", (int number, TaskRequest req, Room room) =>

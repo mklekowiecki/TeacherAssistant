@@ -134,7 +134,7 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   a pod nią (za kreską) wariant swojej grupy – bez nazwy grupy; uczeń bez grupy widzi tylko treść wspólną.
   Kropka ● na zakładce = jest treść; kafelek statystyk pokazuje „📖 treść (+A, C)”. Puste warianty są pomijane.
 - Zadanie = numer + opcjonalny tytuł + opcjonalna treść (HTML) + warianty treści dla grup + przełącznik
-  **„Wymaga zatwierdzenia nauczyciela”** (domyślnie wyłączony; jego wyłączenie zatwierdza czekające zgłoszenia).
+  **„Wymaga zatwierdzenia nauczyciela”** (domyślnie włączony dla nowych zadań; jego wyłączenie zatwierdza czekające zgłoszenia).
 - **Statusy zadań** u ucznia: *Nowe* → uczeń zgłasza → *Czeka na zatwierdzenie* → nauczyciel: *Zatwierdzone*
   albo *Do poprawy* (z komentarzem). Zadanie bez zatwierdzania po zgłoszeniu od razu jest *Zatwierdzone*.
   Uczeń może cofnąć zgłoszenie, dopóki nauczyciel go nie rozpatrzył (i zadanie zatwierdzone samo).

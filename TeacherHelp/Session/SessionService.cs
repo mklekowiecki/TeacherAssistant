@@ -185,7 +185,7 @@ public sealed class SessionService
         get { lock (_lock) return _active ? _lesson : null; }
     }
 
-    public bool Start(int taskCount, LessonInfo? lesson = null)
+    public bool Start(int taskCount, LessonInfo? lesson = null, bool requireApproval = false)
     {
         if (taskCount < 1 || taskCount > MaxTasks) throw new ArgumentOutOfRangeException(nameof(taskCount));
         lock (_lock)
@@ -199,7 +199,7 @@ public sealed class SessionService
             _files.Clear();
             _images.Clear();
             _resultImages.Clear();
-            for (var i = 1; i <= taskCount; i++) _tasks.Add(new TaskItem(i, null));
+            for (var i = 1; i <= taskCount; i++) _tasks.Add(new TaskItem(i, null, RequiresApproval: requireApproval));
             _version++;
         }
         Changed?.Invoke();
@@ -227,13 +227,13 @@ public sealed class SessionService
         return true;
     }
 
-    public TaskItem? AddTask(string? title)
+    public TaskItem? AddTask(string? title, bool requiresApproval = false)
     {
         TaskItem task;
         lock (_lock)
         {
             if (!_active || _tasks.Count >= MaxTasks) return null;
-            task = new TaskItem(_tasks.Count + 1, NormalizeTitle(title));
+            task = new TaskItem(_tasks.Count + 1, NormalizeTitle(title), RequiresApproval: requiresApproval);
             _tasks.Add(task);
             _version++;
         }
