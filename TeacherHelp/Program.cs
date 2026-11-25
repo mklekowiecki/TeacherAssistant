@@ -83,9 +83,9 @@ var roomRegistry = app.Services.GetRequiredService<RoomRegistry>();
 app.Logger.LogInformation("Zapisy lekcji: {Path} (pokoje: {Count}, lista w {Config})",
     Path.Combine(roomRegistry.SavesRoot, RoomRegistry.RoomsDir), roomRegistry.All().Count, roomRegistry.ConfigPath);
 
-// Publiczny adres (np. https://lekcja.szkola.pl), gdy serwer stoi w internecie – panel pokazuje go uczniom
-// zamiast adresów kart sieciowych serwera.
-var publicUrl = app.Configuration["TeacherHelp:PublicUrl"]?.Trim().TrimEnd('/') ?? "";
+// Adres DNS-owy dla uczniów (np. lekcja.szkola.pl, https://lekcja.szkola.pl albo lekcja:5000) – panel pokazuje go
+// zamiast adresów IP kart sieciowych serwera. Bez schematu zakładamy http://.
+var publicUrl = NormalizePublicUrl(app.Configuration["TeacherHelp:PublicUrl"]);
 
 var teacherPassword = app.Configuration["TeacherHelp:TeacherPassword"] ?? "";
 if (teacherPassword.Length == 0)
@@ -594,6 +594,12 @@ static async Task<bool> RestoreWithFiles(string saveName, LessonState state, Roo
 
 static bool PasswordMatches(string given, string expected) =>
     CryptographicOperations.FixedTimeEquals(SHA256.HashData(Encoding.UTF8.GetBytes(given)), SHA256.HashData(Encoding.UTF8.GetBytes(expected)));
+
+static string NormalizePublicUrl(string? value)
+{
+    var url = value?.Trim().TrimEnd('/') ?? "";
+    return url.Length == 0 || url.Contains("://") ? url : "http://" + url;
+}
 
 // Adresy IPv4 aktywnych kart sieciowych, bez pętli zwrotnej i adresów APIPA (169.254.*).
 static IEnumerable<string> LanAddresses() =>

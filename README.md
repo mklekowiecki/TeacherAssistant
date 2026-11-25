@@ -36,6 +36,11 @@ Inny port: `"Urls": "http://0.0.0.0:5000"` w `appsettings.json` albo `dotnet run
 Uwaga: `dotnet run` bierze adres z profilu w `launchSettings.json` (`applicationUrl`), jeśli go masz –
 żeby uruchomić na porcie 80, użyj `dotnet run --no-launch-profile`.
 
+Adres DNS-owy zamiast IP: `TeacherHelp:PublicUrl` w `appsettings.json` (np. `"lekcja.szkola.pl"`, `"lekcja:5000"` albo pełny
+`"https://lekcja.szkola.pl"`; bez schematu przyjmowane jest `http://`) – panel nauczyciela pokazuje go uczniom przy każdej
+aplikacji zamiast adresów IP kart sieciowych. Pod IIS: `Install-IIS.ps1 -PublicHost lekcja.szkola.pl`. Nazwa musi być
+wskazana w DNS (lub w pliku hosts) na komputer nauczyciela.
+
 Hasło nauczyciela ustawia się w `TeacherHelp/appsettings.json` → `TeacherHelp:TeacherPassword`
 (domyślnie `zmien-to-haslo` – **zmień je**). Można je też podać bez edycji pliku:
 `dotnet run -- --TeacherHelp:TeacherPassword=moje-haslo`.

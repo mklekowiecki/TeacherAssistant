@@ -25,6 +25,10 @@
     .\Install-IIS.ps1 -Port 5000 -TeacherPassword "tajne"
 
 .EXAMPLE
+    .\Install-IIS.ps1 -PublicHost lekcja.szkola.pl
+    Panel pokazuje uczniom adres DNS-owy zamiast adresów IP (zapisuje TeacherHelp:PublicUrl).
+
+.EXAMPLE
     .\Install-IIS.ps1 -PublishPath D:\paczka
     Instalacja z gotowego wyniku „dotnet publish” (na komputerze bez .NET SDK).
 
@@ -39,6 +43,7 @@ param(
     [int]$Port = 80,
     [string]$InstallPath = "$env:SystemDrive\inetpub\LekcjaInformatyki",
     [string]$TeacherPassword,
+    [string]$PublicHost,
     [string]$PublishPath,
     [switch]$SkipPrerequisites,
     [switch]$Uninstall,
@@ -194,7 +199,10 @@ if ($LASTEXITCODE -ge 8) { throw "robocopy zakończył się błędem ($LASTEXITC
 # Hasło – nowe albo dotychczasowe (stary klucz SurveyPort z poprzednich wersji przy okazji znika).
 $existing = if (Test-Path $settingsFile) { Get-Content $settingsFile -Raw | ConvertFrom-Json } else { $null }
 $password = if ($TeacherPassword) { $TeacherPassword } else { $existing.TeacherHelp.TeacherPassword }
-@{ TeacherHelp = @{ TeacherPassword = $password } } | ConvertTo-Json | Set-Content -Path $settingsFile -Encoding UTF8
+$publicUrl = if ($PublicHost) { $PublicHost } else { $existing.TeacherHelp.PublicUrl }
+$teacherSettings = @{ TeacherPassword = $password }
+if ($publicUrl) { $teacherSettings.PublicUrl = $publicUrl }
+@{ TeacherHelp = $teacherSettings } | ConvertTo-Json | Set-Content -Path $settingsFile -Encoding UTF8
 if ($TeacherPassword) { Write-Host "    Zapisano hasło nauczyciela." }
 & icacls $InstallPath /grant "IIS AppPool\${SiteName}:(OI)(CI)RX" /T /Q | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "Nie udało się nadać uprawnień puli aplikacji do $InstallPath." }
