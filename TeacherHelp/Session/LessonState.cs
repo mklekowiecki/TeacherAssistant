@@ -47,6 +47,7 @@ public sealed record LessonInfo(string ClassName, string Topic, DateOnly Date)
 /// Pełny stan lekcji zapisywany jako <c>lekcja.json</c> – z niego lekcję można odtworzyć.
 /// Files: udostępnione pliki; ich zawartość leży obok, w <c>pliki/{Id}</c> (null w zapisach sprzed etapu z plikami).
 /// Images: obrazki z opisów zadań, w <c>obrazy/{Id}</c>; opis odwołuje się do nich przez <c>api/images/{Id}</c>.
+/// ResultImages: obrazki z rezultatów uczniów, w <c>rezultaty/{Id}</c> (Format 2).
 /// </summary>
 public sealed record LessonState(
     int Format,
@@ -57,9 +58,11 @@ public sealed record LessonState(
     IReadOnlyList<LessonStateTask> Tasks,
     IReadOnlyList<LessonStateStudent> Students,
     IReadOnlyList<LessonStateFile>? Files = null,
-    IReadOnlyList<LessonStateImage>? Images = null)
+    IReadOnlyList<LessonStateImage>? Images = null,
+    IReadOnlyList<LessonStateImage>? ResultImages = null)
 {
-    public const int CurrentFormat = 1;
+    /// <summary>2: statusy zadań i rezultaty uczniów (Progress). Zapisy w formacie 1 mają tylko listę Done.</summary>
+    public const int CurrentFormat = 2;
 
     [JsonIgnore]
     public LessonInfo Info => new(ClassName, Topic, Date);
@@ -72,6 +75,7 @@ public sealed record LessonState(
         Date = lesson.Date,
         RosterOnly = false,
         Students = [],
+        ResultImages = [],
     };
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -98,7 +102,8 @@ public sealed record LessonState(
 }
 
 /// <summary>Description: treść zadania w HTML (null = bez opisu). GroupDescriptions: warianty dla grup A/B/C.</summary>
-public sealed record LessonStateTask(int Number, string? Title, string? Description = null, IReadOnlyDictionary<string, string>? GroupDescriptions = null);
+public sealed record LessonStateTask(int Number, string? Title, string? Description = null, IReadOnlyDictionary<string, string>? GroupDescriptions = null,
+    bool RequiresApproval = false);
 
 /// <summary>Obrazek z opisu zadania: Id = nazwa w katalogu <c>obrazy/</c>, ContentType = image/png, image/jpeg…</summary>
 public sealed record LessonStateImage(string Id, string ContentType);
@@ -106,7 +111,22 @@ public sealed record LessonStateImage(string Id, string ContentType);
 /// <summary>Udostępniony plik: Id = nazwa w katalogu <c>pliki/</c>, Name = oryginalna nazwa widoczna dla ucznia.</summary>
 public sealed record LessonStateFile(string Id, string Name, long Size, int? TaskNumber, IReadOnlyList<string>? Categories);
 
-public sealed record LessonStateStudent(string FirstName, string LastName, string? Category, IReadOnlyList<int> Done);
+/// <summary>Done: zatwierdzone zadania (jedyny postęp w zapisach formatu 1). Progress: pełny stan zadań (format 2).</summary>
+public sealed record LessonStateStudent(string FirstName, string LastName, string? Category, IReadOnlyList<int> Done,
+    IReadOnlyList<LessonStateProgress>? Progress = null);
+
+/// <summary>Stan zadania ucznia: ostatnie zgłoszenie (tekst, Id obrazków z <c>rezultaty/</c>), komentarz nauczyciela i flagi.</summary>
+public sealed record LessonStateProgress(
+    int Number,
+    WorkStatus Status,
+    WorkStatus Reopened = WorkStatus.New,
+    string? Text = null,
+    IReadOnlyList<string>? Images = null,
+    string? Comment = null,
+    DateTime? SubmittedAt = null,
+    bool Unlocked = false,
+    bool AutoApproved = false,
+    bool Rejected = false);
 
 /// <summary>Stan do zapisu razem z wersją sesji (żeby nie zapisywać dwa razy tego samego) i wynikami w CSV.</summary>
 public sealed record LessonSnapshot(long Version, LessonState State, string Csv);

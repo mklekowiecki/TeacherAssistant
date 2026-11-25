@@ -3,50 +3,52 @@ using TeacherHelp.Session;
 
 namespace TeacherHelp.Hubs;
 
-/// <summary>Rozsyła zmiany stanu sesji do nauczycieli (pełny dashboard) i uczniów (sygnał "changed").</summary>
+/// <summary>
+/// Rozsyła zmiany lekcji w pokojach: nauczycielom obserwującym pokój pełny dashboard, uczniom pokoju sygnał "changed".
+/// Zmiana listy pokoi (nowy, usunięty, inna nazwa, początek / koniec lekcji) – "rooms" do wszystkich.
+/// </summary>
 public sealed class SessionNotifier(
-    SessionService session,
+    RoomRegistry rooms,
     IHubContext<TeacherHub> teachers,
     IHubContext<StudentHub> students,
-    LessonAutoSaver saver,
     ILogger<SessionNotifier> logger) : IHostedService
 {
     public Task StartAsync(CancellationToken cancellationToken)
     {
-        session.Changed += OnChanged;
-        saver.Saved += OnSaved;
+        rooms.Changed += OnChanged;
+        rooms.Saved += OnSaved;
+        rooms.RoomsChanged += OnRoomsChanged;
         return Task.CompletedTask;
     }
 
     public Task StopAsync(CancellationToken cancellationToken)
     {
-        session.Changed -= OnChanged;
-        saver.Saved -= OnSaved;
+        rooms.Changed -= OnChanged;
+        rooms.Saved -= OnSaved;
+        rooms.RoomsChanged -= OnRoomsChanged;
         return Task.CompletedTask;
     }
 
-    private void OnChanged() => _ = NotifyAsync();
+    private void OnChanged(Room room) => _ = SendSafeAsync(async () =>
+    {
+        // Wiadomości mogą dojść w innej kolejności; klient nauczyciela odrzuca starsze po Version.
+        await teachers.Clients.Group(TeacherHub.Group(room.Code)).SendAsync("dashboard", room.Session.GetDashboard(), room.Code);
+        await students.Clients.Group(StudentHub.Group(room.Code)).SendAsync("changed");
+    });
 
     // Tylko nauczyciele: „Zapisano o …” albo błąd zapisu (uczniowie nie muszą odświeżać widoku).
-    private void OnSaved(SaveStatus status) => _ = SendSafeAsync(() => teachers.Clients.All.SendAsync("saveStatus", status));
+    private void OnSaved(Room room, SaveStatus status) =>
+        _ = SendSafeAsync(() => teachers.Clients.Group(TeacherHub.Group(room.Code)).SendAsync("saveStatus", status, room.Code));
+
+    private void OnRoomsChanged() => _ = SendSafeAsync(async () =>
+    {
+        await teachers.Clients.All.SendAsync("rooms", rooms.Summaries());
+        await students.Clients.All.SendAsync("rooms");
+    });
 
     private async Task SendSafeAsync(Func<Task> send)
     {
         try { await send(); }
-        catch (Exception ex) { logger.LogWarning(ex, "Nie udało się wysłać stanu zapisu"); }
-    }
-
-    private async Task NotifyAsync()
-    {
-        try
-        {
-            // Wiadomości mogą dojść w innej kolejności; klient nauczyciela odrzuca starsze po Version.
-            await teachers.Clients.All.SendAsync("dashboard", session.GetDashboard());
-            await students.Clients.All.SendAsync("changed");
-        }
-        catch (Exception ex)
-        {
-            logger.LogWarning(ex, "Nie udało się rozesłać zmiany sesji");
-        }
+        catch (Exception ex) { logger.LogWarning(ex, "Nie udało się rozesłać zmiany lekcji"); }
     }
 }

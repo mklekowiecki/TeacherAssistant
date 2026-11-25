@@ -1,7 +1,8 @@
 // Panel nauczyciela: wspólne logowanie, wybór aplikacji (kafelki) i przełączanie między nimi.
 // Aplikacja jest wybierana adresem (#lekcja, #ankieta, #obwod, #budzet, #wyscig), więc działa „Wstecz” i odświeżenie strony.
+// Lekcja ma pokoje: #lekcja to lista pokoi, #lekcja/<kod> – lekcja w pokoju.
 // Po zalogowaniu wszystkie huby są połączone naraz – kafelki pokazują na żywo stan lekcji i ankiety.
-import { $, setUnauthorizedHandler, setStatusError, resetStatus } from "./teacher-common.js";
+import { $, setUnauthorizedHandler, setStatusError, resetStatus, setStudentBases, setAddressHandler } from "./teacher-common.js";
 import * as lesson from "./teacher-lesson.js";
 import * as survey from "./teacher-survey.js";
 import * as budget from "./teacher-budget.js";
@@ -18,8 +19,13 @@ const SECTIONS = ["login", "launcher", ...Object.values(APPS).map(a => a.section
 let loggedIn = false;
 let addresses = [];
 
+function currentApp() {
+  return loggedIn ? APPS[location.hash.slice(1).split("/")[0]] : null;
+}
+
 function route() {
-  const app = loggedIn ? APPS[location.hash.slice(1)] : null;
+  const app = currentApp();
+  const sub = location.hash.slice(1).split("/").slice(1).join("/");
   const section = !loggedIn ? "login" : app ? app.section : "launcher";
   for (const id of SECTIONS) $(id).classList.toggle("hidden", id !== section);
   $("app-bar").classList.toggle("hidden", !app);
@@ -28,14 +34,14 @@ function route() {
   if (!app) return;
   $("app-title").textContent = app.title;
   renderAddress(app);
-  app.module?.onShow?.();
+  app.module?.onShow?.(decodeURIComponent(sub) || null);
 }
 
 // Adresy dla uczniów: z serwera (adresy kart sieciowych), bo nauczyciel zwykle jest na localhost.
 function renderAddress(app) {
   const bases = addresses.length ? addresses : [location.origin];
   $("app-address").replaceChildren(...bases.map(base => {
-    const url = base + (app.path === "/" ? "/" : app.path);
+    const url = base + (app.module?.addressPath?.() ?? app.path);
     return Object.assign(document.createElement("code"), { textContent: url });
   }));
 }
@@ -45,7 +51,10 @@ async function loadAddresses() {
     const res = await fetch("api/teacher/addresses");
     if (res.ok) addresses = await res.json();
   } catch { /* zostaje adres z paska */ }
-  route();
+  setStudentBases(addresses);
+  const app = currentApp();
+  if (app) renderAddress(app);
+  lesson.onAddresses();
 }
 
 async function enter() {
@@ -82,6 +91,7 @@ try {
 } catch { /* domyślnie wszystkie */ }
 
 setUnauthorizedHandler(leave);
+setAddressHandler(() => { const app = currentApp(); if (app) renderAddress(app); });
 addEventListener("hashchange", route);
 
 $("login-form").addEventListener("submit", async ev => {

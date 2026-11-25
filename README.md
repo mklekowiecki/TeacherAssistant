@@ -93,6 +93,25 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 
 ## Specyfikacja (ustalona metodą sokratejską)
 
+**Pokoje** (szczegóły: `docs/pokoje-lekcji.md`)
+- Kilku nauczycieli może prowadzić lekcje jednocześnie – każdy w swoim **pokoju**. Hasło nauczyciela zostaje jedno.
+- Po wejściu w „Lekcja” nauczyciel widzi listę pokoi (nazwa, kod, stan, link dla uczniów) i może dodać pokój,
+  zmienić mu nazwę albo go usunąć. Każdy pokój ma własną lekcję, uczniów, pliki i **własne zapisy**.
+- Kod pokoju (6 znaków bez mylących `0/o`, `1/l/i`) jest nadawany przy tworzeniu i nigdy się nie zmienia –
+  od niego zależą link dla uczniów i katalog zapisów; nazwę można zmieniać i nie musi być unikalna.
+- Wejście do pokoju z trwającą lekcją pyta „Na pewno wejść?” – chyba że ta przeglądarka była ostatnio w tym pokoju.
+  Adres panelu: `#lekcja` (lista pokoi), `#lekcja/<kod>` (pokój).
+- Usunięcie pokoju to tylko status `deleted` w pliku; pokoju z trwającą lekcją nie da się usunąć. Przywraca administrator:
+  `"status": "active"` w `pokoje.json` i restart serwera.
+- Lista pokoi leży w `<katalog zapisów>/pokoje.json`, zapisy pokoju w `<katalog zapisów>/pokoje/<kod>/`.
+  Uszkodzony `pokoje.json` zatrzymuje start serwera (zamiast nadpisania pustą listą).
+- **Zapisy sprzed pokoi** zostają w katalogu zapisów i nie są widoczne w żadnym pokoju. Żeby je odzyskać,
+  przenieś katalog zapisu (np. `7b_2026-11-20_Ułamki`) do `<katalog zapisów>/pokoje/<kod>/`.
+- Uczeń na `/lekcja` widzi tylko pokoje, w których trwa lekcja: przy jednej wchodzi od razu, przy kilku wybiera
+  (nazwa i kod), przy żadnej czeka. Link `/lekcja?pokoj=<kod>` prowadzi prosto do pokoju (bez wyboru; gdy lekcja
+  nie trwa – czeka na nią). Wybrany pokój i token ucznia są pamiętane w przeglądarce osobno dla każdego pokoju.
+- Pozostałe aplikacje (ankieta, budżet i inne) nie mają pokoi – działają jak dotąd, jedna na serwer.
+
 **Sesja**
 - Nauczyciel loguje się hasłem i rozpoczyna lekcję, podając **klasę** (np. `7b`), **temat** i liczbę zadań – powstają zadania 1…N.
 - W trakcie sesji można dopisywać kolejne zadania (z opcjonalnym tytułem). Kliknięcie kafelka zadania
@@ -109,9 +128,19 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 - **Treść dla grup**: zakładki „Dla wszystkich / Grupa A / B / C” w panelu zadania. Uczeń widzi treść wspólną,
   a pod nią (za kreską) wariant swojej grupy – bez nazwy grupy; uczeń bez grupy widzi tylko treść wspólną.
   Kropka ● na zakładce = jest treść; kafelek statystyk pokazuje „📖 treść (+A, C)”. Puste warianty są pomijane.
-- Zadanie = numer + opcjonalny tytuł + opcjonalna treść (HTML) + warianty treści dla grup.
+- Zadanie = numer + opcjonalny tytuł + opcjonalna treść (HTML) + warianty treści dla grup + przełącznik
+  **„Wymaga zatwierdzenia nauczyciela”** (domyślnie wyłączony; jego wyłączenie zatwierdza czekające zgłoszenia).
+- **Statusy zadań** u ucznia: *Nowe* → uczeń zgłasza → *Czeka na zatwierdzenie* → nauczyciel: *Zatwierdzone*
+  albo *Do poprawy* (z komentarzem). Zadanie bez zatwierdzania po zgłoszeniu od razu jest *Zatwierdzone*.
+  Uczeń może cofnąć zgłoszenie, dopóki nauczyciel go nie rozpatrzył (i zadanie zatwierdzone samo).
+- **Kolejne zadanie jest zablokowane** (🔒, sam tytuł – serwer nie wysyła treści ani plików), dopóki poprzednie nie jest
+  zatwierdzone. Nauczyciel może je odsłonić uczniowi albo zatwierdzić zadanie bez zgłoszenia.
+- **Kolejka „Czeka na zatwierdzenie”** nad statystykami: zgłoszenia od najstarszego, z odpowiedzią ucznia,
+  przyciski „Zatwierdź” i „Do poprawy”. Kliknięcie komórki tabeli (uczeń × zadanie) otwiera okno z ostatnim
+  zgłoszeniem i akcjami: zatwierdź (także bez zgłoszenia), do poprawy, odsłoń zablokowane zadanie.
 - **Autozapis**: po każdej zmianie (także gdy uczeń zaznaczy zadanie) lekcja zapisuje się na serwerze w katalogu
-  `klasa_RRRR-MM-DD_temat` (data = dzień rozpoczęcia): `lekcja.json` (pełny stan: zadania, uczniowie, grupy, postęp)
+  `klasa_RRRR-MM-DD_temat` (data = dzień rozpoczęcia): `lekcja.json` (pełny stan: zadania, uczniowie, grupy, statusy,
+  odpowiedzi i komentarze; obrazki z odpowiedzi w `rezultaty/`; starsze zapisy bez statusów – „zrobione” = zatwierdzone)
   i `wyniki.csv` (do Excela) oraz `pliki/` (zawartość udostępnionych plików pod losowym Id; oryginalne nazwy,
   zadania i grupy są w `lekcja.json`). Wczytana lekcja zapisuje się dalej do tego samego katalogu.
   Gdy przy starcie taki zapis już jest, panel pyta: „Nadpisz” / „Wczytaj istniejący” / „Anuluj”.
@@ -124,7 +153,8 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   (`lekcja.json`, `wyniki.csv`, `pliki/`). „Wczytaj z ZIP-a” rozpakowuje go jako zapis na serwerze (nazwa z `lekcja.json`,
   przy istniejącej pyta jak przy starcie) i od razu wznawia lekcję. Limit 1 GB; z ZIP-a brane są tylko pliki lekcji.
 - Katalog zapisów: `TeacherHelp:SavesPath` w `appsettings.json`, domyślnie `%LOCALAPPDATA%/TeacherHelp/zapisy`
-  (na Linuksie `~/.local/share/TeacherHelp/zapisy` użytkownika usługi); ścieżka jest widoczna w oknie startowym.
+  (na Linuksie `~/.local/share/TeacherHelp/zapisy` użytkownika usługi); zapisy pokoju są w `pokoje/<kod>/`,
+  a ścieżka jest widoczna w oknie startowym pokoju.
 - „Zakończ lekcję” zapisuje ostatni stan (z plikami) i czyści pamięć serwera.
 - Wyniki do Excela to `wyniki.csv` w zapisie lekcji i w ZIP-ie (osobny przycisk „Eksport CSV” został usunięty):
   separator `;`, UTF-8 – otwiera się w polskim Excelu; kolumny `Imię;Nazwisko;<zadania…>`, ostatni wiersz „Procent”.
@@ -171,11 +201,14 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 - Serwer śledzi otwarte połączenia ucznia (SignalR). Uczeń bez żadnej otwartej karty jest *niepołączony*
   i pojawia się na liście do wybrania – np. po zamknięciu przeglądarki i wyczyszczeniu jej danych może wrócić,
   klikając swoje nazwisko. Wybranie z listy daje nowy token; stary (w zamkniętej przeglądarce) przestaje działać.
-- Kafelki z numerami zadań: kliknięcie oznacza zadanie jako zrobione, ponowne – cofa.
-  Kolejność dowolna. Zadanie z treścią ma pod kafelkiem przycisk „📖 Treść zadania” – okno z tytułem,
-  sformatowaną treścią (obrazki, tabele, linki otwierane w nowej karcie) i plikami zadania; zmiana treści
-  przez nauczyciela odświeża otwarte okno.
-- Oznaczenie zadania jako zrobione odpala animację i dymek „Brawo! Zadanie N zrobione”.
+- Kafelki z numerami zadań i statusem (⏳ czeka, ↺ do poprawy, ✓, 🔒 zablokowane). Kliknięcie otwiera okno
+  zadania: tytuł, sformatowana treść (obrazki, tabele, linki otwierane w nowej karcie), pliki zadania, komentarz
+  nauczyciela i **odpowiedź** – tekst (do 5000 znaków) i do 3 obrazków (zrzut ekranu Ctrl+V, przeciągnięcie
+  albo „Dodaj obrazek”; zmniejszane do 1600 px, do 5 MB). Odpowiedź nie jest obowiązkowa. Przyciski:
+  „Zakończ zadanie ✓” / „Wyślij do sprawdzenia” i „Cofnij zgłoszenie”. Liczy się tylko ostatnie zgłoszenie;
+  po „do poprawy” pole jest puste, a komentarz nauczyciela zostaje widoczny. Szkic odpowiedzi nie ginie
+  po zamknięciu okna. Obrazki z odpowiedzi widzi tylko ten uczeń i nauczyciel.
+- Zatwierdzenie zadania (samo albo przez nauczyciela) odpala animację i dymek „Brawo! Zadanie N zrobione/zatwierdzone”.
   Jest 6 animacji (fajerwerki, konfetti, balony, gwiazdy, deszcz emotek, rakieta); każde zadanie losuje
   swoją (najpierw spośród jeszcze nieużytych) i zachowuje ją do końca sesji. Zrobienie ostatniego zadania
   odpala finał. Cofnięcie nie odpala niczego; przy włączonym w systemie „ograniczeniu animacji”
@@ -302,10 +335,14 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 - `Session/LessonState.cs` (opis lekcji i format `lekcja.json`), `Session/LessonStore.cs` (katalogi zapisów),
   `Session/LessonAutoSaver.cs` (autozapis po zmianach i przy zakończeniu lekcji).
 - `Session/FileStorage.cs` – zawartość udostępnionych plików na dysku (metadane trzyma `SessionService`).
-- `Hubs/StudentHub.cs` – uczeń: `GetView`, `Join(imię, nazwisko)`, `Claim(id)` (powrót do sesji), `Toggle`.
-- `Hubs/TeacherHub.cs` – nauczyciel (wymaga logowania): `GetDashboard`; zmiany idą przez `/api/teacher/*`.
-- `Hubs/SessionNotifier.cs` – po każdej zmianie wysyła nauczycielom pełny dashboard,
-  a uczniom sygnał `changed`, po którym pobierają swój widok.
+- `Session/RoomRegistry.cs` – pokoje lekcji (`pokoje.json`); każdy `Room` ma własne `SessionService`, `LessonStore`,
+  `FileStorage` i `LessonAutoSaver`. `Session/RoomRouteConstraint.cs` – trasa `{room:room}` pasuje tylko do istniejącego pokoju.
+- `Hubs/StudentHub.cs` – uczeń: `GetRooms` (pokoje z lekcją), `GetView(pokój, token)`, `Join(pokój, imię, nazwisko)`,
+  `Claim(pokój, id)` (powrót do sesji), `Submit(pokój, …)`, `Withdraw(pokój, …)`.
+- `Hubs/TeacherHub.cs` – nauczyciel (wymaga logowania): `GetRooms`, `GetDashboard(pokój)` (połączenie obserwuje jeden pokój),
+  `GetSaveStatus(pokój)`; zmiany idą przez `/api/teacher/*`.
+- `Hubs/SessionNotifier.cs` – po każdej zmianie w pokoju wysyła nauczycielom tego pokoju pełny dashboard,
+  a jego uczniom sygnał `changed`, po którym pobierają swój widok; zmiana listy pokoi (także start i koniec lekcji) – `rooms` do wszystkich.
 - Ankieta „Co kumam”: `Session/SurveyService.cs` (logika, pokryta testami) i `Hubs/SurveyHubs.cs` –
   `SurveyStudentHub` (`/hubs/survey`: `GetView(browserId)`, `Submit`), `SurveyTeacherHub` (`/hubs/survey-teacher`)
   i `SurveyNotifier` (otwarcie/zamknięcie strony ucznia odświeża tylko widok nauczyciela).
@@ -328,25 +365,32 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 |--------|---------|------|
 | POST   | `/api/teacher/login` `{password}` | logowanie |
 | POST   | `/api/teacher/logout` | wylogowanie |
-| POST   | `/api/teacher/session/start` `{taskCount, className, topic, overwrite}` | nowa lekcja (409 `{exists}`, gdy zapis już jest) |
-| POST   | `/api/teacher/session/import` (multipart: `file`, `className`, `topic`, `overwrite`) | wznowienie lekcji z CSV |
-| POST   | `/api/teacher/session/end` | koniec lekcji (po końcowym zapisie) |
-| GET    | `/api/teacher/saves` | zapisane lekcje `{path, saves}` |
-| POST   | `/api/teacher/saves/{nazwa}/load` | wczytanie zapisu |
-| POST   | `/api/teacher/saves/{nazwa}/template` `{className, topic, overwrite}` | nowa lekcja z zadań zapisu |
-| DELETE | `/api/teacher/saves/{nazwa}` | usunięcie zapisu |
-| GET    | `/api/teacher/saves/{nazwa}/zip` | zapis jako ZIP (trwająca lekcja – po zapisaniu) |
-| POST   | `/api/teacher/saves/import?overwrite=` (treść: plik ZIP) | wczytanie lekcji z ZIP-a (409 `{exists}`) |
-| POST   | `/api/teacher/tasks` `{title?}` | dodaj zadanie |
-| PUT    | `/api/teacher/tasks/{n}` `{title?, description?, groupDescriptions?: {A?, B?, C?}}` | tytuł, treść wspólna i warianty dla grup (HTML) |
-| POST   | `/api/teacher/images` (treść: obrazek, `Content-Type` image/png…) | obrazek do treści → `{id, url}` |
-| POST   | `/api/teacher/students/{id}/disconnect` | odłącz ucznia (postęp zostaje) |
-| DELETE | `/api/teacher/students/{id}` | usuń ucznia |
-| PUT    | `/api/teacher/students/{id}/category` `{category}` | grupa ucznia (A/B/C, `null` = bez grupy) |
-| POST   | `/api/teacher/roster` (multipart: `file`) | lista klasy z grupami (CSV `Dane ucznia;Kategoria`) |
+| GET    | `/api/teacher/rooms` | lista pokoi |
+| POST   | `/api/teacher/rooms` `{name}` | nowy pokój (serwer losuje kod) |
+| PUT    | `/api/teacher/rooms/{kod}` `{name}` | zmiana nazwy pokoju |
+| DELETE | `/api/teacher/rooms/{kod}` | usunięcie pokoju (status w `pokoje.json`; 409, gdy trwa lekcja) |
+| POST   | `/api/teacher/rooms/{kod}/session/start` `{taskCount, className, topic, overwrite}` | nowa lekcja (409 `{exists}`, gdy zapis już jest) |
+| POST   | `/api/teacher/rooms/{kod}/session/import` (multipart: `file`, `className`, `topic`, `overwrite`) | wznowienie lekcji z CSV |
+| POST   | `/api/teacher/rooms/{kod}/session/end` | koniec lekcji (po końcowym zapisie) |
+| GET    | `/api/teacher/rooms/{kod}/saves` | zapisane lekcje `{path, saves}` |
+| POST   | `/api/teacher/rooms/{kod}/saves/{nazwa}/load` | wczytanie zapisu |
+| POST   | `/api/teacher/rooms/{kod}/saves/{nazwa}/template` `{className, topic, overwrite}` | nowa lekcja z zadań zapisu |
+| DELETE | `/api/teacher/rooms/{kod}/saves/{nazwa}` | usunięcie zapisu |
+| GET    | `/api/teacher/rooms/{kod}/saves/{nazwa}/zip` | zapis jako ZIP (trwająca lekcja – po zapisaniu) |
+| POST   | `/api/teacher/rooms/{kod}/saves/import?overwrite=` (treść: plik ZIP) | wczytanie lekcji z ZIP-a (409 `{exists}`) |
+| POST   | `/api/teacher/rooms/{kod}/tasks` `{title?}` | dodaj zadanie |
+| PUT    | `/api/teacher/rooms/{kod}/tasks/{n}` `{title?, description?, groupDescriptions?: {A?, B?, C?}, requiresApproval?}` | tytuł, treść wspólna, warianty dla grup (HTML), zatwierdzanie |
+| POST   | `/api/teacher/rooms/{kod}/students/{id}/tasks/{n}/approve` | zatwierdź zadanie (także bez zgłoszenia) |
+| POST   | `/api/teacher/rooms/{kod}/students/{id}/tasks/{n}/reject` `{comment}` | do poprawy z komentarzem |
+| POST   | `/api/teacher/rooms/{kod}/students/{id}/tasks/{n}/unlock` | odsłoń uczniowi zablokowane zadanie |
+| POST   | `/api/teacher/rooms/{kod}/images` (treść: obrazek, `Content-Type` image/png…) | obrazek do treści → `{id, url}` |
+| POST   | `/api/teacher/rooms/{kod}/students/{id}/disconnect` | odłącz ucznia (postęp zostaje) |
+| DELETE | `/api/teacher/rooms/{kod}/students/{id}` | usuń ucznia |
+| PUT    | `/api/teacher/rooms/{kod}/students/{id}/category` `{category}` | grupa ucznia (A/B/C, `null` = bez grupy) |
+| POST   | `/api/teacher/rooms/{kod}/roster` (multipart: `file`) | lista klasy z grupami (CSV `Dane ucznia;Kategoria`) |
 | GET    | `/api/teacher/addresses` | adresy tego komputera w sieci (dla uczniów); `TeacherHelp:PublicUrl`, jeśli ustawiony |
-| POST   | `/api/teacher/files` (multipart: `files`, `task?`, `categories*`) | udostępnij pliki (bez `task` = materiały ogólne, bez `categories` = wszyscy) |
-| DELETE | `/api/teacher/files/{id}` | usuń plik |
+| POST   | `/api/teacher/rooms/{kod}/files` (multipart: `files`, `task?`, `categories*`) | udostępnij pliki (bez `task` = materiały ogólne, bez `categories` = wszyscy) |
+| DELETE | `/api/teacher/rooms/{kod}/files/{id}` | usuń plik |
 | POST   | `/api/teacher/survey/start` `{questions[], named}` | nowa ankieta (zastępuje poprzednią) |
 | POST   | `/api/teacher/survey/close` | zamknij ankietę |
 | GET    | `/api/teacher/survey/export.csv` | eksport ankiety |
@@ -358,7 +402,13 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 | POST   | `/api/teacher/budget/import` (multipart: `file`) | wznowienie gry z CSV |
 | DELETE | `/api/teacher/budget/players/{id}` | usuń gracza |
 
-Uczniowie pobierają pliki przez `GET /api/files/{id}?token=…` (tylko w trakcie sesji i tylko pliki swojej grupy);
+Endpointy lekcji są pod `/api/teacher/rooms/{kod}/…` (nieznany albo usunięty pokój – 404).
+Uczeń zgłasza zadanie przez hub (`Submit(pokój, token, n, text, imageIds)`, `Withdraw(pokój, token, n)`); obrazki do odpowiedzi
+wysyła wcześniej `POST /api/student/result-images?token=…` (treść: obrazek, do 5 MB) i ogląda przez
+`GET /api/result-images/{id}?token=…` (tylko własne; nauczyciel – każde, bez tokenu).
+Uczniowie pobierają pliki przez `GET /api/files/{id}?token=…` (tylko w trakcie sesji, tylko pliki swojej grupy i odblokowanych zadań);
 zalogowany nauczyciel pobiera każdy plik bez tokenu. Obrazki z treści zadań: `GET /api/images/{id}` (w trakcie lekcji,
 dla każdego, kto zna losowy adres; z `X-Content-Type-Options: nosniff`). Pliki statyczne mają `Cache-Control: no-cache`,
 więc po aktualizacji serwera przeglądarki od razu biorą nowe strony.
+Adresy plików i obrazków są bez pokoju (Id jest losowe, więc obrazki w treści zadań z zapisów działają w każdym pokoju) –
+serwer szuka Id we wszystkich pokojach; token ucznia działa tylko w jego pokoju.

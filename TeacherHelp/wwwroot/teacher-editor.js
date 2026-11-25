@@ -1,38 +1,20 @@
 // Edytor treści zadania (panel nauczyciela): pasek narzędzi, wklejanie z Worda i stron (z formatowaniem),
 // zrzuty ekranu przez Ctrl+V, przeciąganie i przycisk „Obrazek”. Obrazki trafiają od razu na serwer
-// (szersze niż MAX_WIDTH są zmniejszane w przeglądarce), a w treści zostaje adres api/images/{id}.
+// (szersze niż 1600 px są zmniejszane w przeglądarce), a w treści zostaje adres api/images/{id}.
 import { unauthorized, errorText } from "./teacher-common.js";
 
-const MAX_WIDTH = 1600;
-const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+const IMAGE_TYPES = RichText.IMAGE_TYPES;
 
-// Zmniejsza obrazek do MAX_WIDTH (zrzuty ekranu zostają w PNG – ostre litery, zdjęcia w JPEG).
-async function prepareImage(blob) {
-  const bitmap = await createImageBitmap(blob);
-  try {
-    if (bitmap.width <= MAX_WIDTH && IMAGE_TYPES.includes(blob.type)) return blob;
-    const scale = Math.min(1, MAX_WIDTH / bitmap.width);
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(bitmap.width * scale);
-    canvas.height = Math.round(bitmap.height * scale);
-    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    const type = blob.type === "image/jpeg" ? "image/jpeg" : "image/png";
-    return await new Promise((resolve, reject) =>
-      canvas.toBlob(b => (b ? resolve(b) : reject(new Error("Nie udało się przetworzyć obrazka."))), type, 0.9));
-  } finally {
-    bitmap.close();
-  }
-}
-
-async function uploadImage(blob) {
-  const image = await prepareImage(blob);
-  const res = await fetch("api/teacher/images", { method: "POST", headers: { "Content-Type": image.type }, body: image });
+async function uploadImage(blob, uploadUrl) {
+  const image = await RichText.shrinkImage(blob);
+  const res = await fetch(uploadUrl(), { method: "POST", headers: { "Content-Type": image.type }, body: image });
   if (res.status === 401) { await unauthorized(); throw new Error("Wymagane logowanie"); }
   if (!res.ok) throw new Error(await errorText(res));
   return (await res.json()).url;
 }
 
-export function createEditor({ editor, toolbar, imageInput, linkBox, linkInput, linkOk, linkCancel, onError }) {
+// uploadUrl() – adres wysyłania obrazków (lekcja w pokoju: api/teacher/rooms/<kod>/images).
+export function createEditor({ editor, toolbar, imageInput, linkBox, linkInput, linkOk, linkCancel, onError, uploadUrl }) {
   let savedRange = null;
   let busy = 0;
   document.execCommand("styleWithCSS", false, false); // <b>, <i> zamiast <span style=…>
@@ -65,7 +47,7 @@ export function createEditor({ editor, toolbar, imageInput, linkBox, linkInput, 
     editor.classList.add("busy");
     try {
       for (const blob of blobs) {
-        const url = await uploadImage(blob);
+        const url = await uploadImage(blob, uploadUrl);
         insertHtml(`<img src="${url}" alt="">`);
       }
     } catch (e) {
@@ -84,7 +66,7 @@ export function createEditor({ editor, toolbar, imageInput, linkBox, linkInput, 
     try {
       for (const img of images) {
         try {
-          img.src = await uploadImage(await (await fetch(img.src)).blob());
+          img.src = await uploadImage(await (await fetch(img.src)).blob(), uploadUrl);
         } catch (e) {
           img.remove();
           onError(e.message);

@@ -17,8 +17,9 @@ public sealed record SavedLesson(
 
 /// <summary>
 /// Zapisy lekcji na serwerze: każdy w osobnym katalogu <c>klasa_RRRR-MM-DD_temat/</c> z plikami
-/// <c>lekcja.json</c> (pełny stan), <c>wyniki.csv</c> (do Excela) i podkatalogiem <c>pliki/</c>
-/// (zawartość udostępnionych plików pod ich Id; oryginalne nazwy są w lekcja.json).
+/// <c>lekcja.json</c> (pełny stan), <c>wyniki.csv</c> (do Excela) i podkatalogami <c>pliki/</c>
+/// (zawartość udostępnionych plików pod ich Id; oryginalne nazwy są w lekcja.json), <c>obrazy/</c> (obrazki z treści zadań)
+/// i <c>rezultaty/</c> (obrazki z odpowiedzi uczniów).
 /// Eksport ZIP ma dokładnie ten sam układ.
 /// </summary>
 public sealed class LessonStore
@@ -27,6 +28,7 @@ public sealed class LessonStore
     public const string ResultsFile = "wyniki.csv";
     public const string FilesDir = "pliki";
     public const string ImagesDir = "obrazy";
+    public const string ResultImagesDir = "rezultaty";
     /// <summary>Limit rozpakowanej zawartości ZIP-a (ochrona przed „bombą ZIP”).</summary>
     public const long MaxUnpackedBytes = 4L * 1024 * 1024 * 1024;
 
@@ -51,6 +53,7 @@ public sealed class LessonStore
         Directory.CreateDirectory(dir);
         SyncFiles(Path.Combine(dir, FilesDir), (snapshot.State.Files ?? []).Select(f => f.Id), openFile);
         SyncFiles(Path.Combine(dir, ImagesDir), (snapshot.State.Images ?? []).Select(i => i.Id), openFile);
+        SyncFiles(Path.Combine(dir, ResultImagesDir), (snapshot.State.ResultImages ?? []).Select(i => i.Id), openFile);
         WriteAtomic(Path.Combine(dir, StateFile), new UTF8Encoding(false).GetBytes(snapshot.State.ToJson()));
         WriteAtomic(Path.Combine(dir, ResultsFile), Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(snapshot.Csv)).ToArray());
     }
@@ -96,7 +99,10 @@ public sealed class LessonStore
         var images = new List<LessonStateImage>();
         foreach (var i in state.Images ?? [])
             if (i is not null && await CopyAsync(Path.Combine(dir, ImagesDir), i.Id) is not null) images.Add(i);
-        return state with { Files = files, Images = images };
+        var results = new List<LessonStateImage>();
+        foreach (var i in state.ResultImages ?? [])
+            if (i is not null && await CopyAsync(Path.Combine(dir, ResultImagesDir), i.Id) is not null) results.Add(i);
+        return state with { Files = files, Images = images, ResultImages = results };
 
         async Task<long?> CopyAsync(string from, string id)
         {
@@ -145,7 +151,7 @@ public sealed class LessonStore
         zip.CreateEntryFromFile(Path.Combine(dir, StateFile), StateFile, CompressionLevel.Optimal);
         if (File.Exists(Path.Combine(dir, ResultsFile)))
             zip.CreateEntryFromFile(Path.Combine(dir, ResultsFile), ResultsFile, CompressionLevel.Optimal);
-        foreach (var sub in new[] { FilesDir, ImagesDir })
+        foreach (var sub in new[] { FilesDir, ImagesDir, ResultImagesDir })
         {
             var filesDir = Path.Combine(dir, sub);
             if (!Directory.Exists(filesDir)) continue;
@@ -184,6 +190,7 @@ public sealed class LessonStore
         var target = DirFor(name) ?? throw new FormatException("Nieprawidłowa nazwa zapisu.");
         var ids = (state.Files ?? []).Select(f => f?.Id).Where(SessionService.IsFileId).ToHashSet();
         var imageIds = (state.Images ?? []).Select(i => i?.Id).Where(SessionService.IsFileId).ToHashSet();
+        var resultIds = (state.ResultImages ?? []).Select(i => i?.Id).Where(SessionService.IsFileId).ToHashSet();
 
         var entries = new List<(ZipArchiveEntry Entry, string Path)>();
         long total = 0;
@@ -197,7 +204,9 @@ public sealed class LessonStore
                 : rel.StartsWith(FilesDir + "/", StringComparison.OrdinalIgnoreCase) && ids.Contains(rel[(FilesDir.Length + 1)..])
                     ? $"{FilesDir}/{rel[(FilesDir.Length + 1)..]}"
                 : rel.StartsWith(ImagesDir + "/", StringComparison.OrdinalIgnoreCase) && imageIds.Contains(rel[(ImagesDir.Length + 1)..])
-                    ? $"{ImagesDir}/{rel[(ImagesDir.Length + 1)..]}" : null;
+                    ? $"{ImagesDir}/{rel[(ImagesDir.Length + 1)..]}"
+                : rel.StartsWith(ResultImagesDir + "/", StringComparison.OrdinalIgnoreCase) && resultIds.Contains(rel[(ResultImagesDir.Length + 1)..])
+                    ? $"{ResultImagesDir}/{rel[(ResultImagesDir.Length + 1)..]}" : null;
             if (accepted is null) continue;
             total += e.Length;
             if (total > MaxUnpackedBytes) throw new FormatException("Zawartość ZIP-a jest za duża.");
@@ -209,6 +218,7 @@ public sealed class LessonStore
         {
             Directory.CreateDirectory(Path.Combine(temp, FilesDir));
             Directory.CreateDirectory(Path.Combine(temp, ImagesDir));
+            Directory.CreateDirectory(Path.Combine(temp, ResultImagesDir));
             foreach (var (entry, path) in entries)
                 entry.ExtractToFile(Path.Combine(temp, path.Replace('/', Path.DirectorySeparatorChar)), overwrite: true);
             if (Directory.Exists(target)) Directory.Delete(target, recursive: true);

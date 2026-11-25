@@ -291,3 +291,4 @@ __pycache__/
 
 # Gotowa paczka do skopiowania na serwer (wynik publikacji)
 paczka/
+dist/

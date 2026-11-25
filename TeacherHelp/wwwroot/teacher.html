@@ -107,6 +107,35 @@
 
     <!-- Aplikacja: Lekcja -->
     <section id="app-lesson" class="hidden">
+      <!-- Lista pokoi: każdy pokój ma własną lekcję i własne zapisy -->
+      <section id="rooms" class="hidden">
+        <div class="card">
+          <h2>Pokoje</h2>
+          <div id="rooms-error" class="error"></div>
+          <p id="rooms-empty" class="muted hidden">Nie ma jeszcze żadnego pokoju – dodaj swój poniżej.</p>
+          <div id="rooms-wrap" class="table-wrap hidden">
+            <table class="rooms">
+              <thead><tr><th>Nazwa</th><th>Kod</th><th>Stan</th><th>Link dla uczniów</th><th></th></tr></thead>
+              <tbody id="rooms-list"></tbody>
+            </table>
+          </div>
+          <form id="room-form" class="lesson-form room-form">
+            <label class="grow">Nowy pokój <input id="room-new-name" maxlength="60" placeholder="np. Sala 12 – p. Nowak" required autocomplete="off"></label>
+            <button type="submit">Dodaj pokój</button>
+          </form>
+          <p class="muted">W każdym pokoju trwa osobna lekcja z własnymi zapisami. Uczeń wchodzący na <code>/lekcja</code> wybiera pokój
+            z listy pokoi z trwającą lekcją (przy jednej takiej lekcji – bez wyboru); link z kodem prowadzi prosto do pokoju.
+            Usunięty pokój znika z listy, ale jego zapisy zostają na dysku.</p>
+        </div>
+      </section>
+
+      <div id="room-bar" class="room-bar hidden">
+        <a href="#lekcja" class="app-back">← Pokoje</a>
+        <b id="room-name"></b>
+        <span class="muted">kod <code id="room-code"></code></span>
+        <span class="muted">link: <code id="room-link"></code></span>
+      </div>
+
       <section id="idle" class="hidden">
         <div class="card lesson-start">
           <h2>Nowa lekcja</h2>
@@ -199,6 +228,10 @@
             Kto już jest na lekcji, dostanie grupę (kolejność imienia i nazwiska nie ma znaczenia).
             Grupę ucznia można zmienić w tabeli poniżej.</p>
         </details>
+        <div id="queue" class="queue hidden">
+          <h3>⏳ Czeka na zatwierdzenie (<span id="queue-count">0</span>)</h3>
+          <ul id="queue-list" class="queue-list"></ul>
+        </div>
         <div id="stats" class="stats"></div>
         <div class="table-wrap">
           <table>
@@ -206,7 +239,8 @@
             <tbody id="lesson-tbody"></tbody>
           </table>
         </div>
-        <p class="muted">Kliknij zadanie (kafelek albo nagłówek kolumny), aby zmienić tytuł i treść. Procent liczony od wszystkich uczniów sesji.
+        <p class="muted">Kliknij zadanie (kafelek albo nagłówek kolumny), aby zmienić tytuł, treść i zatwierdzanie. Kliknij komórkę ucznia,
+          aby zobaczyć odpowiedź, zatwierdzić, odesłać do poprawy albo odsłonić zablokowane zadanie (🔒). Procent liczony od wszystkich uczniów sesji.
           „Odłącz” zwalnia ucznia od komputera (postęp zostaje) – może wtedy wybrać siebie z listy na innym.</p>
       </section>
     </section>
@@ -215,6 +249,9 @@
       <form id="task-form" class="task-form">
         <h2 id="task-dialog-title"></h2>
         <label class="task-field">Tytuł <input id="task-title" maxlength="100" autocomplete="off" placeholder="np. Dodawanie ułamków"></label>
+        <label class="task-field approval-field"><input id="task-approval" type="checkbox"> Wymaga zatwierdzenia nauczyciela</label>
+        <p class="muted task-hint">Bez zaznaczenia zadanie jest zakończone, gdy uczeń je zgłosi. Z zaznaczeniem – czeka w kolejce,
+          a następne zadanie odblokuje się dopiero po Twoim zatwierdzeniu.</p>
         <span class="task-field">Treść dla ucznia</span>
         <div id="task-tabs" class="task-tabs" role="tablist" aria-label="Dla kogo jest treść">
           <button type="button" role="tab" data-group="" class="active">Dla wszystkich</button>
@@ -247,6 +284,42 @@
         <div class="confirm-actions">
           <button type="button" id="task-cancel" class="secondary">Anuluj</button>
           <button type="submit" id="task-save">Zapisz</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="cell-dialog" class="task-dialog">
+      <form method="dialog" class="task-form">
+        <h2 id="cell-title"></h2>
+        <p id="cell-status" class="task-status"></p>
+        <div id="cell-comment" class="teacher-comment hidden"><b>Twój komentarz:</b> <span id="cell-comment-text"></span></div>
+        <section class="result-box">
+          <h3 id="cell-result-title">Ostatnie zgłoszenie</h3>
+          <p id="cell-text" class="result-text"></p>
+          <div id="cell-images" class="result-images"></div>
+          <p id="cell-empty" class="muted"></p>
+        </section>
+        <div id="cell-error" class="error"></div>
+        <div class="confirm-actions cell-actions">
+          <button type="submit" value="close" class="secondary">Zamknij</button>
+          <button type="button" id="cell-unlock" class="secondary">🔓 Odsłoń zadanie</button>
+          <button type="button" id="cell-reject" class="danger">↺ Do poprawy</button>
+          <button type="button" id="cell-approve" class="success">✓ Zatwierdź</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="reject-dialog" class="confirm">
+      <form id="reject-form" method="dialog" class="confirm-body">
+        <h2>Do poprawy</h2>
+        <p id="reject-who" class="muted"></p>
+        <div class="lesson-form stacked">
+          <label>Co uczeń ma poprawić? <textarea id="reject-comment" maxlength="1000" rows="4" required></textarea></label>
+        </div>
+        <div id="reject-error" class="error"></div>
+        <div class="confirm-actions">
+          <button type="submit" value="cancel" class="secondary" formnovalidate>Anuluj</button>
+          <button type="submit" value="ok" class="danger">Odeślij do poprawy</button>
         </div>
       </form>
     </dialog>

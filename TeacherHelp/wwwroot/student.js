@@ -1,6 +1,8 @@
 "use strict";
 
-const TOKEN_KEY = "teacherHelp.token";
+// Token ucznia jest ważny tylko w swoim pokoju – trzymamy go osobno dla każdego pokoju.
+const TOKEN_PREFIX = "teacherHelp.token.";
+const ROOM_KEY = "teacherHelp.room";
 const FIRST_NAME_KEY = "teacherHelp.firstName";
 const LAST_NAME_KEY = "teacherHelp.lastName";
 const ANIM_KEY = "teacherHelp.animations";
@@ -12,9 +14,20 @@ function storageSet(key, value) {
 
 const $ = id => document.getElementById(id);
 
+// Pokój: z linku ?pokoj=<kod> (przypięty – bez wyboru) albo ostatnio wybrany w tej przeglądarce.
+const pinned = new URLSearchParams(location.search).get("pokoj")?.trim().toLowerCase() || null;
+let room = pinned ?? storageGet(ROOM_KEY);
+const tokenKey = () => TOKEN_PREFIX + (room ?? "");
+
+function setRoom(code) {
+  if (code !== room) previousStatus = null;
+  room = code;
+  if (!pinned) storageSet(ROOM_KEY, code);
+}
+
 function fileLinks(files) {
   // Token ucznia w adresie: serwer wydaje tylko pliki dla jego grupy.
-  const token = encodeURIComponent(storageGet(TOKEN_KEY) ?? "");
+  const token = encodeURIComponent(storageGet(tokenKey()) ?? "");
   return files.map(f => {
     const a = document.createElement("a");
     a.href = `api/files/${encodeURIComponent(f.id)}?token=${token}`;
@@ -49,7 +62,43 @@ const connection = new signalR.HubConnectionBuilder()
   .build();
 
 function show(section) {
-  for (const id of ["waiting", "login", "tasks"]) $(id).classList.toggle("hidden", id !== section);
+  for (const id of ["waiting", "rooms", "login", "tasks"]) $(id).classList.toggle("hidden", id !== section);
+  $("change-room").classList.toggle("hidden", !!pinned || !room || section === "tasks" || section === "rooms");
+}
+
+function showWaiting(title, hint, spinner = true) {
+  $("waiting-title").textContent = title;
+  $("waiting-hint").textContent = hint;
+  $("waiting-spinner").classList.toggle("hidden", !spinner);
+  $("who").textContent = "";
+  previousStatus = null;
+  if ($("task-view").open) $("task-view").close();
+  show("waiting");
+}
+
+function renderRoomChip(name) {
+  $("room-chip").textContent = name ? `🏫 ${name}` : "";
+  $("room-chip").classList.toggle("hidden", !name);
+}
+
+// Wybór pokoju: tylko pokoje, w których trwa lekcja. Jeden taki pokój – wchodzimy bez pytania.
+function renderRoomChoices(list) {
+  renderRoomChip(null);
+  $("rooms-list").replaceChildren(...list.map(r => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "secondary room-choice";
+    const name = document.createElement("span");
+    name.textContent = r.name;
+    const code = document.createElement("span");
+    code.className = "muted";
+    code.textContent = r.code;
+    btn.append(name, code);
+    btn.addEventListener("click", () => { setRoom(r.code); refresh(); });
+    return btn;
+  }));
+  $("who").textContent = "";
+  show("rooms");
 }
 
 function setStatus(text, offline) {
@@ -76,18 +125,34 @@ function renderProgress(tasks) {
   $("progress").classList.toggle("complete", tasks.length > 0 && done === tasks.length);
 }
 
+// Status zadania na kafelku i w oknie zadania.
+function statusInfo(t) {
+  if (t.locked) return { cls: "locked", label: "🔒 Zablokowane" };
+  switch (t.status) {
+    case "Submitted": return { cls: "pending", label: "⏳ Czeka na nauczyciela" };
+    case "NeedsWork": return { cls: "needs", label: "↺ Do poprawy" };
+    case "Approved": return { cls: "done", label: t.requiresApproval ? "✓ Zatwierdzone" : "✓ Zrobione" };
+    default: return { cls: "", label: "" };
+  }
+}
+
+const resultImageUrl = id => `api/result-images/${encodeURIComponent(id)}?token=${encodeURIComponent(storageGet(tokenKey()) ?? "")}`;
+
+// Statusy z poprzedniego widoku – po zatwierdzeniu (także przez nauczyciela) gra animacja.
+let previousStatus = null;
+
 function render(view, sentToken) {
   if (view.state !== "active" && $("task-view").open) $("task-view").close();
   if (view.state === "waiting") {
-    $("who").textContent = "";
-    show("waiting");
+    showWaiting("W tym pokoju nie trwa teraz lekcja", "Poczekaj, aż nauczyciel ją rozpocznie – strona przełączy się sama.");
     return;
   }
   if (view.state === "login") {
     // Token nieważny: nowa sesja albo nauczyciel usunął ucznia. Czyścimy tylko token, z którym
     // wysłano zapytanie - w międzyczasie uczeń mógł już dołączyć i dostać nowy.
-    if (sentToken && storageGet(TOKEN_KEY) === sentToken) storageSet(TOKEN_KEY, null);
+    if (sentToken && storageGet(tokenKey()) === sentToken) storageSet(tokenKey(), null);
     $("who").textContent = "";
+    previousStatus = null;
     if ($("login").classList.contains("hidden")) {
       $("first-name").value = storageGet(FIRST_NAME_KEY) ?? "";
       $("last-name").value = storageGet(LAST_NAME_KEY) ?? "";
@@ -102,17 +167,20 @@ function render(view, sentToken) {
   $("materials-list").replaceChildren(...fileLinks(view.files));
   const tiles = $("tiles");
   tiles.replaceChildren(...view.tasks.map(t => {
+    const info = statusInfo(t);
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = "tile" + (t.done ? " done" : "");
-    btn.setAttribute("aria-pressed", String(t.done));
+    btn.className = `tile ${info.cls}`.trim();
+    btn.dataset.number = t.number;
+    btn.disabled = t.locked;
+    btn.title = t.locked ? "Odblokuje się, gdy zakończysz poprzednie zadanie" : "Otwórz zadanie";
     const num = document.createElement("span");
     num.className = "num";
     num.textContent = t.number;
     const check = document.createElement("span");
     check.className = "check";
     check.setAttribute("aria-hidden", "true");
-    check.textContent = "✓";
+    check.textContent = t.locked ? "🔒" : t.status === "Submitted" ? "⏳" : t.status === "NeedsWork" ? "↺" : "✓";
     btn.append(check, num);
     if (t.title) {
       const title = document.createElement("span");
@@ -120,18 +188,16 @@ function render(view, sentToken) {
       title.textContent = t.title;
       btn.append(title);
     }
-    btn.addEventListener("click", () => toggle(t, btn));
+    if (info.label) {
+      const status = document.createElement("span");
+      status.className = "tile-status";
+      status.textContent = info.label;
+      btn.append(status);
+    }
+    btn.addEventListener("click", () => openTaskView(t.number));
     const card = document.createElement("div");
     card.className = "tile-card";
     card.append(btn);
-    if (t.description || t.groupDescription) {
-      const info = document.createElement("button");
-      info.type = "button";
-      info.className = "secondary task-info";
-      info.textContent = "📖 Treść zadania";
-      info.addEventListener("click", () => openTaskView(t.number));
-      card.append(info);
-    }
     if (t.files.length) {
       const list = document.createElement("ul");
       list.className = "files";
@@ -141,18 +207,44 @@ function render(view, sentToken) {
     return card;
   }));
   renderProgress(view.tasks);
+  celebrateApproved(view.tasks);
   lastTasks = view.tasks;
-  if ($("task-view").open) fillTaskView(); // nauczyciel zmienił treść, gdy uczeń ją czyta
+  if ($("task-view").open) fillTaskView(); // nauczyciel zmienił treść albo status, gdy uczeń czyta zadanie
   show("tasks");
 }
 
-// Okno z treścią zadania (tytuł, sformatowany opis z obrazkami i pliki zadania).
+// Animacja przy każdym nowo zatwierdzonym zadaniu (zgłoszenie bez zatwierdzania albo decyzja nauczyciela).
+function celebrateApproved(tasks) {
+  const before = previousStatus;
+  previousStatus = new Map(tasks.map(t => [t.number, t.status]));
+  if (!before) return; // pierwszy widok po wejściu – bez fajerwerków za stare zadania
+  const fresh = tasks.filter(t => t.status === "Approved" && before.has(t.number) && before.get(t.number) !== "Approved");
+  if (!fresh.length) return;
+  if (tasks.length > 1 && tasks.every(t => t.done)) {
+    Celebrate.finale("Wszystkie zadania zrobione! 🏆");
+    return;
+  }
+  const t = fresh[0];
+  const tile = $("tiles").querySelector(`.tile[data-number="${t.number}"]`);
+  const rect = tile?.getBoundingClientRect();
+  const origin = rect ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } : { x: innerWidth / 2, y: innerHeight / 2 };
+  Celebrate.play(animationFor(t.number), origin,
+    t.requiresApproval ? `Brawo! Zadanie ${t.number} zatwierdzone` : `Brawo! Zadanie ${t.number} zrobione`);
+}
+
+// Okno zadania: treść, pliki, status, komentarz nauczyciela i odpowiedź ucznia.
 let lastTasks = [];
 let viewedTask = null;
+// Szkice odpowiedzi (tekst i Id wysłanych obrazków) – nie giną, gdy uczeń zamknie okno albo przyjdzie zmiana z serwera.
+const drafts = new Map();
+let formFor = null; // numer zadania, którego szkic jest teraz w polach formularza
+let uploading = 0;
+
+const editable = t => t.status === "New" || t.status === "NeedsWork";
 
 function fillTaskView() {
   const t = lastTasks.find(x => x.number === viewedTask);
-  if (!t) { $("task-view").close(); return; }
+  if (!t || t.locked) { $("task-view").close(); return; }
   $("task-view-title").textContent = t.title ? `${t.number}. ${t.title}` : `Zadanie ${t.number}`;
   // Treść wspólna, a pod nią wariant dla grupy ucznia (bez podpisu z nazwą grupy).
   RichText.render(t.description ?? "", $("task-view-body"));
@@ -160,10 +252,79 @@ function fillTaskView() {
   $("task-view-group").classList.toggle("hidden", !t.groupDescription);
   $("task-view-group").classList.toggle("separated", !!(t.description && t.groupDescription));
   $("task-view-files").replaceChildren(...fileLinks(t.files));
+
+  const info = statusInfo(t);
+  $("task-view-status").textContent = info.label;
+  $("task-view-status").className = `task-status ${info.cls}`.trim();
+  $("task-view-status").classList.toggle("hidden", !info.label);
+  $("task-view-comment").classList.toggle("hidden", !t.comment);
+  $("task-view-comment-text").textContent = t.comment ?? "";
+
+  const canEdit = editable(t);
+  $("result-edit").classList.toggle("hidden", !canEdit);
+  $("result-view").classList.toggle("hidden", canEdit);
+  $("result-submit").classList.toggle("hidden", !canEdit);
+  $("result-withdraw").classList.toggle("hidden", !t.canWithdraw);
+  $("result-submit").textContent = t.requiresApproval ? "Wyślij do sprawdzenia" : "Zakończ zadanie ✓";
+  $("result-hint").textContent = t.requiresApproval
+    ? "Nauczyciel sprawdzi zgłoszenie – następne zadanie odblokuje się po zatwierdzeniu."
+    : "Odpowiedź nie jest obowiązkowa. Następne zadanie odblokuje się po zakończeniu tego.";
+  if (canEdit) {
+    if (formFor !== t.number) {
+      // Po cofnięciu zgłoszenia wraca poprzednia odpowiedź, po „do poprawy” – puste pole.
+      if (!drafts.has(t.number)) drafts.set(t.number, { text: t.resultText ?? "", images: [...(t.resultImages ?? [])] });
+      formFor = t.number;
+      $("result-text").value = drafts.get(t.number).text;
+      $("result-error").textContent = "";
+      renderDraftImages();
+    }
+  } else {
+    formFor = null;
+    drafts.delete(t.number);
+    $("result-view-text").textContent = t.resultText ?? "";
+    $("result-view-text").classList.toggle("hidden", !t.resultText);
+    $("result-view-images").replaceChildren(...(t.resultImages ?? []).map(id => imageThumb(id)));
+    $("result-view-empty").classList.toggle("hidden", !!t.resultText || (t.resultImages ?? []).length > 0);
+  }
+}
+
+function imageThumb(id, onRemove) {
+  const wrap = document.createElement("span");
+  wrap.className = "result-thumb";
+  const link = document.createElement("a");
+  link.href = resultImageUrl(id);
+  link.target = "_blank";
+  link.rel = "noopener";
+  const img = document.createElement("img");
+  img.src = resultImageUrl(id);
+  img.alt = "Obrazek z odpowiedzi";
+  link.append(img);
+  wrap.append(link);
+  if (onRemove) {
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "danger";
+    remove.textContent = "×";
+    remove.title = "Usuń obrazek";
+    remove.addEventListener("click", onRemove);
+    wrap.append(remove);
+  }
+  return wrap;
+}
+
+function renderDraftImages() {
+  const d = drafts.get(formFor);
+  $("result-images").replaceChildren(...(d?.images ?? []).map(id => imageThumb(id, () => {
+    d.images = d.images.filter(x => x !== id);
+    renderDraftImages();
+  })));
+  $("result-busy").classList.toggle("hidden", uploading === 0);
+  $("result-submit").disabled = uploading > 0;
 }
 
 function openTaskView(number) {
   viewedTask = number;
+  formFor = null;
   fillTaskView();
   if (!$("task-view").open) $("task-view").showModal();
 }
@@ -196,8 +357,8 @@ async function claim(student, btn) {
   $("reconnect-error").textContent = "";
   btn.disabled = true;
   try {
-    const result = await connection.invoke("Claim", student.id);
-    if (result.status === "Ok") storageSet(TOKEN_KEY, result.token);
+    const result = await connection.invoke("Claim", room, student.id);
+    if (result.status === "Ok") storageSet(tokenKey(), result.token);
     else if (result.status === "NotAvailable")
       $("reconnect-error").textContent = `${student.name} jest już połączony na innym komputerze. Jeśli to Ty – poproś nauczyciela o odłączenie.`;
   } catch (e) {
@@ -213,10 +374,34 @@ let refreshSeq = 0;
 
 async function refresh() {
   const seq = ++refreshSeq;
-  const token = storageGet(TOKEN_KEY);
   try {
-    const view = await connection.invoke("GetView", token);
-    if (seq === refreshSeq) render(view, token); // ignorujemy odpowiedzi na starsze zapytania
+    for (;;) {
+      if (!room) {
+        const list = await connection.invoke("GetRooms");
+        if (seq !== refreshSeq) return; // ignorujemy odpowiedzi na starsze zapytania
+        if (list.length === 1) { setRoom(list[0].code); continue; }
+        if (list.length === 0) {
+          renderRoomChip(null);
+          showWaiting("Teraz nie trwa żadna lekcja", "Poczekaj, aż nauczyciel ją rozpocznie – strona przełączy się sama.");
+        } else renderRoomChoices(list);
+        return;
+      }
+      const token = storageGet(tokenKey());
+      const result = await connection.invoke("GetView", room, token);
+      if (seq !== refreshSeq) return;
+      if (!result) {
+        // Nie ma takiego pokoju (zły link albo pokój usunięty). Bez linku – wracamy do wyboru.
+        if (!pinned) { setRoom(null); continue; }
+        renderRoomChip(null);
+        showWaiting("Nie ma takiego pokoju", `Sprawdź link od nauczyciela (kod „${room}”).`, false);
+        return;
+      }
+      // Lekcja w wybranym pokoju się skończyła (albo jeszcze nie zaczęła) – bez linku wracamy do wyboru pokoju.
+      if (result.view.state === "waiting" && !pinned) { setRoom(null); continue; }
+      renderRoomChip(result.name);
+      render(result.view, token);
+      return;
+    }
   } catch (e) {
     console.error(e);
   }
@@ -225,7 +410,7 @@ async function refresh() {
 // Każde zadanie dostaje losowo jedną animację i trzyma ją do końca sesji (zapis w localStorage
 // razem z tokenem ucznia). Losujemy spośród najrzadziej użytych, żeby kolejne zadania się różniły.
 function animationFor(number) {
-  const token = storageGet(TOKEN_KEY);
+  const token = storageGet(tokenKey());
   let saved = {};
   try { saved = JSON.parse(storageGet(ANIM_KEY) ?? "{}"); } catch { /* uszkodzony wpis */ }
   if (saved.token !== token) saved = { token, tasks: {} };
@@ -240,32 +425,115 @@ function animationFor(number) {
   return saved.tasks[number];
 }
 
-async function toggle(task, btn) {
-  if (!task.done) {
-    const ok = await confirmDialog({
-      badge: task.number, title: "Czy zadanie jest zrobione?",
-      text: task.title || `Zadanie ${task.number}`, yes: "Tak, zrobione ✓", no: "Jeszcze nie",
-    });
-    if (!ok) return;
-  }
-  btn.disabled = true;
-  const rect = btn.getBoundingClientRect();
-  const origin = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-  const tiles = [...$("tiles").querySelectorAll(".tile")];
-  const willBeDone = !task.done;
-  const completesAll = willBeDone && tiles.every(t => t === btn || t.classList.contains("done"));
-  try {
-    const ok = await connection.invoke("Toggle", storageGet(TOKEN_KEY), task.number);
-    if (ok && willBeDone) {
-      if (completesAll && tiles.length > 1) Celebrate.finale("Wszystkie zadania zrobione! 🏆");
-      else Celebrate.play(animationFor(task.number), origin, `Brawo! Zadanie ${task.number} zrobione`);
+const MAX_RESULT_IMAGES = 3;
+
+async function responseError(res) {
+  const text = await res.text();
+  try { const data = JSON.parse(text); if (typeof data === "string") return data; } catch { /* zwykły tekst */ }
+  return text || "Nie udało się wysłać obrazka.";
+}
+
+// Obrazki do odpowiedzi (Ctrl+V, przeciągnięcie, przycisk) od razu idą na serwer; w szkicu zostaje ich Id.
+async function addImages(files) {
+  const number = formFor;
+  const d = drafts.get(number);
+  const images = [...files].filter(f => RichText.IMAGE_TYPES.includes(f.type) || f.type.startsWith("image/"));
+  if (!d || images.length === 0) return;
+  $("result-error").textContent = "";
+  for (const file of images) {
+    if (d.images.length >= MAX_RESULT_IMAGES) {
+      $("result-error").textContent = `Możesz dołączyć najwyżej ${MAX_RESULT_IMAGES} obrazki.`;
+      break;
     }
+    uploading++;
+    renderDraftImages();
+    try {
+      const blob = await RichText.shrinkImage(file);
+      const res = await fetch(`api/student/result-images?token=${encodeURIComponent(storageGet(tokenKey()) ?? "")}`, {
+        method: "POST", headers: { "Content-Type": blob.type }, body: blob,
+      });
+      if (!res.ok) throw new Error(res.status === 413 ? "Obrazek jest za duży." : await responseError(res));
+      d.images.push((await res.json()).id);
+    } catch (e) {
+      $("result-error").textContent = e.message || "Nie udało się wysłać obrazka.";
+    } finally {
+      uploading--;
+      if (formFor === number) renderDraftImages();
+    }
+  }
+}
+
+$("result-text").addEventListener("input", () => {
+  const d = drafts.get(formFor);
+  if (d) d.text = $("result-text").value;
+});
+$("result-edit").addEventListener("paste", ev => {
+  const files = [...(ev.clipboardData?.files ?? [])];
+  if (files.length === 0) return; // zwykły tekst wkleja się sam
+  ev.preventDefault();
+  addImages(files);
+});
+$("result-edit").addEventListener("dragover", ev => { ev.preventDefault(); });
+$("result-edit").addEventListener("drop", ev => {
+  if (!ev.dataTransfer?.files?.length) return;
+  ev.preventDefault();
+  addImages(ev.dataTransfer.files);
+});
+$("result-file").addEventListener("change", () => {
+  addImages($("result-file").files);
+  $("result-file").value = "";
+});
+$("result-add-image").addEventListener("click", () => $("result-file").click());
+
+$("result-submit").addEventListener("click", async () => {
+  const t = lastTasks.find(x => x.number === viewedTask);
+  const d = drafts.get(formFor);
+  if (!t || !d || uploading > 0) return;
+  const empty = d.text.trim() === "" && d.images.length === 0;
+  const ok = await confirmDialog({
+    badge: t.number,
+    title: t.requiresApproval ? "Wysłać zadanie do sprawdzenia?" : "Czy zadanie jest zrobione?",
+    text: empty ? "Bez odpowiedzi – tylko informacja, że skończyłeś." : (t.title || `Zadanie ${t.number}`),
+    yes: t.requiresApproval ? "Tak, wyślij" : "Tak, zrobione ✓",
+    no: "Jeszcze nie",
+  });
+  if (!ok) return;
+  $("result-submit").disabled = true;
+  try {
+    const error = await connection.invoke("Submit", room, storageGet(tokenKey()), t.number, d.text, d.images);
+    if (error) {
+      $("result-error").textContent = error;
+      return;
+    }
+    drafts.delete(t.number);
+    formFor = null;
+    if (!t.requiresApproval) $("task-view").close(); // animacja na kafelku
+  } catch (e) {
+    console.error(e);
+    $("result-error").textContent = "Brak połączenia z serwerem.";
+  } finally {
+    $("result-submit").disabled = false;
+    await refresh();
+  }
+});
+
+$("result-withdraw").addEventListener("click", async () => {
+  const t = lastTasks.find(x => x.number === viewedTask);
+  if (!t) return;
+  const ok = await confirmDialog({
+    badge: "↩", title: "Cofnąć zgłoszenie?", text: "Będziesz mógł poprawić odpowiedź i wysłać ją jeszcze raz.",
+    yes: "Tak, cofnij", no: "Nie",
+  });
+  if (!ok) return;
+  try {
+    if (!await connection.invoke("Withdraw", room, storageGet(tokenKey()), t.number))
+      $("result-error").textContent = "Nauczyciel już sprawdził to zadanie.";
   } catch (e) {
     console.error(e);
   } finally {
     await refresh();
   }
-}
+});
 
 $("login-form").addEventListener("submit", async ev => {
   ev.preventDefault();
@@ -274,10 +542,10 @@ $("login-form").addEventListener("submit", async ev => {
   $("login-error").textContent = "";
   if (!firstName || !lastName) return;
   try {
-    const result = await connection.invoke("Join", firstName, lastName);
+    const result = await connection.invoke("Join", room, firstName, lastName);
     switch (result.status) {
       case "Ok":
-        storageSet(TOKEN_KEY, result.token);
+        storageSet(tokenKey(), result.token);
         storageSet(FIRST_NAME_KEY, firstName);
         storageSet(LAST_NAME_KEY, lastName);
         break;
@@ -300,6 +568,9 @@ $("login-form").addEventListener("submit", async ev => {
 });
 
 connection.on("changed", refresh);
+connection.on("rooms", refresh); // pokój z lekcją pojawił się / zniknął
+
+$("change-room").addEventListener("click", () => { setRoom(null); refresh(); });
 connection.onreconnecting(() => setStatus("Brak połączenia – łączę ponownie…", true));
 connection.onreconnected(() => { setStatus("Połączono"); refresh(); });
 

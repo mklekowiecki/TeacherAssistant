@@ -1,13 +1,184 @@
-// Panel nauczyciela – aplikacja „Lekcja”: sesja zadań, uczniowie i pliki.
-import { $, el, api, errorText, unauthorized, dashboardHub, setTileInfo } from "./teacher-common.js";
+// Panel nauczyciela – aplikacja „Lekcja”: pokoje, a w pokoju sesja zadań, uczniowie, pliki i zapisy.
+// #lekcja – lista pokoi, #lekcja/<kod> – lekcja w pokoju (każdy pokój ma własną lekcję i własne zapisy).
+import { $, el, api, errorText, unauthorized, dashboardHub, setTileInfo, studentBase, refreshAddress } from "./teacher-common.js";
 import { createEditor } from "./teacher-editor.js";
 
 let lastVersion = -1;
 let idle = null; // czy widać okno startowe (lista zapisów odświeżana przy wejściu na nie)
 let currentSave = null; // nazwa zapisu trwającej lekcji
+let room = null; // kod otwartego pokoju (null = lista pokoi)
+let rooms = []; // lista pokoi z serwera
+let roomsLoaded; // obietnica pierwszej listy pokoi (wejście z adresu #lekcja/<kod> czeka na nią)
+let resolveRoomsLoaded;
+const resetRoomsLoaded = () => { roomsLoaded = new Promise(resolve => { resolveRoomsLoaded = resolve; }); };
+resetRoomsLoaded();
+let enterSeq = 0;
+
+// Ostatni pokój tej przeglądarki – do niego wchodzimy bez pytania „W tym pokoju trwa lekcja…”.
+const LAST_ROOM_KEY = "teacherhelp.lastRoom";
+const lastRoom = () => { try { return localStorage.getItem(LAST_ROOM_KEY); } catch { return null; } };
+const rememberRoom = code => { try { localStorage.setItem(LAST_ROOM_KEY, code); } catch { /* bez zapamiętywania */ } };
+
+const roomApi = () => `api/teacher/rooms/${encodeURIComponent(room)}`;
+const roomLink = code => `${studentBase()}/lekcja?pokoj=${encodeURIComponent(code)}`;
 
 function show(section) {
-  for (const id of ["idle", "session"]) $(id).classList.toggle("hidden", id !== section);
+  for (const id of ["rooms", "idle", "session"]) $(id).classList.toggle("hidden", id !== section);
+  $("room-bar").classList.toggle("hidden", section === "rooms" || !room);
+}
+
+// ---- Pokoje ----
+
+function renderRooms(list) {
+  rooms = list ?? [];
+  resolveRoomsLoaded();
+  drawRooms();
+
+  // Pokój otwarty w panelu: nowa nazwa w nagłówku albo powrót do listy, gdy ktoś go usunął.
+  if (room) {
+    const current = rooms.find(r => r.code === room);
+    if (!current) {
+      alert("Ten pokój został usunięty.");
+      location.hash = "#lekcja";
+    } else renderRoomBar(current);
+  }
+}
+
+function drawRooms() {
+  const live = rooms.filter(r => r.lessonActive).length;
+  setTileInfo("lekcja", live ? `Trwające lekcje: ${live}` : rooms.length ? `Pokoje: ${rooms.length} · brak lekcji` : "Brak pokoi", live > 0);
+
+  $("rooms-empty").classList.toggle("hidden", rooms.length > 0);
+  $("rooms-wrap").classList.toggle("hidden", rooms.length === 0);
+  $("rooms-list").replaceChildren(...rooms.map(r => {
+    const button = (text, className, onClick, title) => {
+      const b = el("button", { type: "button", className, textContent: text, title: title ?? "" });
+      b.addEventListener("click", onClick);
+      return b;
+    };
+    const remove = button("Usuń", "danger", () => deleteRoom(r),
+      r.lessonActive ? "Najpierw zakończ lekcję w tym pokoju" : "Pokój zniknie z listy (zapisy zostają na dysku)");
+    remove.disabled = r.lessonActive;
+    const state = r.lessonActive
+      ? el("span", { className: "room-live", textContent: r.lesson ? `trwa lekcja: ${r.lesson.className} · ${r.lesson.topic}` : "trwa lekcja" })
+      : el("span", { className: "muted", textContent: "wolny" });
+    return el("tr", {},
+      el("td", { className: "room-name", textContent: r.name }),
+      el("td", {}, el("code", { textContent: r.code })),
+      el("td", {}, state),
+      el("td", {}, el("code", { className: "room-link", textContent: roomLink(r.code) })),
+      el("td", { className: "actions" },
+        button("Wejdź", "", () => { location.hash = `#lekcja/${encodeURIComponent(r.code)}`; }),
+        button("Zmień nazwę", "secondary", () => renameRoom(r)),
+        remove));
+  }));
+}
+
+function renderRoomBar(r) {
+  $("room-name").textContent = r.name;
+  $("room-code").textContent = r.code;
+  $("room-link").textContent = roomLink(r.code);
+}
+
+async function loadRooms() {
+  try { renderRooms(await (await api("GET", "api/teacher/rooms")).json()); }
+  catch (e) { $("rooms-error").textContent = e.message; }
+}
+
+$("room-form").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  $("rooms-error").textContent = "";
+  try {
+    await api("POST", "api/teacher/rooms", { name: $("room-new-name").value });
+    $("room-new-name").value = "";
+    await loadRooms();
+  } catch (e) {
+    $("rooms-error").textContent = e.message;
+  }
+});
+
+async function renameRoom(r) {
+  const name = prompt(`Nowa nazwa pokoju „${r.name}” (kod ${r.code} i zapisy się nie zmienią):`, r.name);
+  if (name === null || name.trim() === r.name) return;
+  $("rooms-error").textContent = "";
+  try {
+    await api("PUT", `api/teacher/rooms/${encodeURIComponent(r.code)}`, { name });
+    await loadRooms();
+  } catch (e) {
+    $("rooms-error").textContent = e.message;
+  }
+}
+
+async function deleteRoom(r) {
+  if (!confirm(`Usunąć pokój „${r.name}” (${r.code})?\nZniknie z listy, a link dla uczniów przestanie działać. Zapisy lekcji zostają na dysku – administrator może przywrócić pokój w pliku pokoje.json.`)) return;
+  $("rooms-error").textContent = "";
+  try {
+    await api("DELETE", `api/teacher/rooms/${encodeURIComponent(r.code)}`);
+    await loadRooms();
+  } catch (e) {
+    $("rooms-error").textContent = e.message;
+  }
+}
+
+function showRoomList() {
+  enterSeq++;
+  if (room) {
+    room = null;
+    hub.invoke("GetDashboard", null).catch(() => {});
+  }
+  currentSave = null;
+  show("rooms");
+  refreshAddress();
+}
+
+// Wejście do pokoju z adresu #lekcja/<kod>. Do pokoju z trwającą lekcją (nie ostatniego z tej przeglądarki) – z pytaniem.
+async function enterRoom(code) {
+  if (code === room) return;
+  const seq = ++enterSeq;
+  await roomsLoaded;
+  if (seq !== enterSeq) return;
+  const target = rooms.find(r => r.code === code.toLowerCase());
+  if (!target) {
+    alert(`Nie ma pokoju o kodzie „${code}”.`);
+    location.hash = "#lekcja";
+    return;
+  }
+  if (target.lessonActive && lastRoom() !== target.code) {
+    const lesson = target.lesson ? ` („${target.lesson.className} · ${target.lesson.topic}”)` : "";
+    if (!confirm(`W pokoju „${target.name}” trwa lekcja${lesson}.\nNa pewno wejść?`)) {
+      location.hash = "#lekcja";
+      return;
+    }
+  }
+  room = target.code;
+  rememberRoom(room);
+  lastVersion = -1;
+  idle = null;
+  saveStatus = null;
+  renderRoomBar(target);
+  refreshAddress();
+  try {
+    render(await hub.invoke("GetDashboard", room));
+    onSaveStatus(await hub.invoke("GetSaveStatus", room));
+  } catch (e) {
+    alert(e.message);
+  }
+}
+
+// Wywoływane przez teacher.js przy każdym wejściu na #lekcja[/<kod>].
+export function onShow(code) {
+  if (code) enterRoom(code);
+  else showRoomList();
+}
+
+// Adres dla uczniów na pasku aplikacji: w pokoju – link prosto do niego.
+export const addressPath = () => room ? `/lekcja?pokoj=${encodeURIComponent(room)}` : "/lekcja";
+
+// Adresy kart sieciowych przyszły z serwera – linki pokoi rysujemy od nowa.
+export function onAddresses() {
+  drawRooms();
+  const current = rooms.find(r => r.code === room);
+  if (current) renderRoomBar(current);
 }
 
 function taskLabel(t) {
@@ -29,8 +200,9 @@ function formatDate(iso) {
 // „ · 📖 treść (+A, C)” na kafelku statystyk – czy zadanie ma treść i dla których grup są warianty.
 function contentLabel(t) {
   const groups = Object.keys(t.groupDescriptions ?? {});
-  if (!t.description && !groups.length) return "";
-  return " · 📖 treść" + (groups.length ? ` (+${groups.join(", ")})` : "");
+  const approval = t.requiresApproval ? " · ✔ zatwierdzanie" : "";
+  if (!t.description && !groups.length) return approval;
+  return " · 📖 treść" + (groups.length ? ` (+${groups.join(", ")})` : "") + approval;
 }
 
 function groupsLabel(categories) {
@@ -61,15 +233,16 @@ function renderFiles(d) {
 
 async function removeFile(f) {
   if (!confirm(`Usunąć plik „${f.name}”?`)) return;
-  try { await api("DELETE", `api/teacher/files/${encodeURIComponent(f.id)}`); } catch (e) { alert(e.message); }
+  try { await api("DELETE", `${roomApi()}/files/${encodeURIComponent(f.id)}`); } catch (e) { alert(e.message); }
 }
 
-function render(d) {
+// code – pokój, z którego przyszedł dashboard (brak = odpowiedź na GetDashboard dla otwartego pokoju).
+function render(d, code) {
+  if (!d || !room || (code && code !== room)) return; // lista pokoi albo wiadomość z poprzedniego pokoju
   if (d.version < lastVersion) return; // spóźniona wiadomość
   lastVersion = d.version;
 
   if (!d.active) {
-    setTileInfo("lekcja", "Brak sesji");
     show("idle");
     if (idle !== true) loadSaves();
     idle = true;
@@ -77,6 +250,7 @@ function render(d) {
   }
   show("session");
   idle = false;
+  lastDashboard = d;
 
   const lesson = d.lesson;
   currentSave = lesson?.saveName ?? null;
@@ -97,7 +271,6 @@ function render(d) {
   const n = d.students.length;
   const disconnected = d.students.filter(s => !s.connected).length;
   $("lesson-summary").textContent = `Uczniów: ${n}` + (disconnected ? ` (niepołączonych: ${disconnected})` : "");
-  setTileInfo("lekcja", `Sesja trwa · zadań: ${d.tasks.length} · uczniów: ${n}`, true);
 
   const statsByNumber = new Map(d.stats.map(s => [s.number, s]));
   $("stats").replaceChildren(...d.tasks.map(t => {
@@ -109,7 +282,7 @@ function render(d) {
         el("span", { className: "label", textContent: taskLabel(t) }),
         el("span", { className: "pct", textContent: n ? `${s.percent}%` : "—" })),
       el("div", { className: "bar" }, bar),
-      el("div", { className: "count", textContent: `${s.doneCount} / ${n}` + contentLabel(t) }));
+      el("div", { className: "count", textContent: `${s.doneCount} / ${n}` + (s.pendingCount ? ` · ⏳ ${s.pendingCount}` : "") + contentLabel(t) }));
     card.addEventListener("click", () => openTask(t));
     card.addEventListener("keydown", ev => { if (ev.key === "Enter") openTask(t); });
     return card;
@@ -125,8 +298,10 @@ function render(d) {
     }),
     el("th")));
 
+  renderQueue(d);
+  if ($("cell-dialog").open) fillCell();
+
   $("lesson-tbody").replaceChildren(...d.students.map(s => {
-    const done = new Set(s.done);
     const remove = el("button", { type: "button", className: "danger", textContent: "Usuń" });
     remove.addEventListener("click", () => removeStudent(s));
     const actions = el("td", { className: "actions" });
@@ -142,9 +317,7 @@ function render(d) {
     return el("tr", {},
       name,
       ...(groups ? [categoryCell(s)] : []),
-      ...d.tasks.map(t => done.has(t.number)
-        ? el("td", { className: "yes", textContent: "✓" })
-        : el("td")),
+      ...d.tasks.map(t => cellFor(s, t)),
       actions);
   }));
 }
@@ -156,7 +329,7 @@ function categoryCell(s) {
   select.value = s.category ?? "";
   select.addEventListener("change", async () => {
     try {
-      await api("PUT", `api/teacher/students/${encodeURIComponent(s.id)}/category`, { category: select.value || null });
+      await api("PUT", `${roomApi()}/students/${encodeURIComponent(s.id)}/category`, { category: select.value || null });
     } catch (e) {
       alert(e.message);
       select.value = s.category ?? "";
@@ -176,6 +349,7 @@ const taskEditor = createEditor({
   linkOk: $("link-ok"),
   linkCancel: $("link-cancel"),
   onError: message => { $("task-error").textContent = message; },
+  uploadUrl: () => `${roomApi()}/images`,
 });
 let editedTask = null;
 // Treść wspólna ("") i warianty dla grup A/B/C – jeden edytor, zakładki przełączają, który fragment edytujemy.
@@ -233,6 +407,7 @@ function openTask(t) {
   currentTab = "";
   $("task-dialog-title").textContent = `Zadanie ${t.number}`;
   $("task-title").value = t.title ?? "";
+  $("task-approval").checked = !!t.requiresApproval;
   taskEditor.html = drafts[""];
   renderTabs();
   $("task-error").textContent = "";
@@ -254,10 +429,11 @@ $("task-form").addEventListener("submit", async ev => {
   const save = $("task-save");
   save.disabled = true;
   try {
-    await api("PUT", `api/teacher/tasks/${editedTask}`, {
+    await api("PUT", `${roomApi()}/tasks/${editedTask}`, {
       title: $("task-title").value,
       description: RichText.sanitize(drafts[""] ?? ""),
       groupDescriptions,
+      requiresApproval: $("task-approval").checked,
     });
     $("task-dialog").close();
   } catch (e) {
@@ -267,14 +443,150 @@ $("task-form").addEventListener("submit", async ev => {
   }
 });
 
+// ---- Statusy zadań: kolejka zgłoszeń, komórki tabeli i okno ucznia × zadanie ----
+
+let lastDashboard = null;
+let openedCell = null; // { studentId, number } w oknie komórki
+
+const STATUS_LABELS = {
+  New: "Nowe",
+  Submitted: "⏳ Czeka na zatwierdzenie",
+  NeedsWork: "↺ Do poprawy",
+  Approved: "✓ Zatwierdzone",
+};
+
+const resultImageUrl = id => `api/result-images/${encodeURIComponent(id)}`;
+
+function formatTime(iso) {
+  return iso ? new Date(iso).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" }) : "";
+}
+
+function resultImages(ids) {
+  return ids.map(id => el("a", { href: resultImageUrl(id), target: "_blank", rel: "noopener", className: "result-thumb" },
+    el("img", { src: resultImageUrl(id), alt: "Obrazek z odpowiedzi ucznia" })));
+}
+
+function cellFor(s, t) {
+  const p = s.progress?.[t.number - 1];
+  const td = p?.status === "Approved" ? el("td", { className: "cell yes", textContent: "✓" })
+    : p?.status === "Submitted" ? el("td", { className: "cell pending", textContent: "⏳" })
+    : p?.status === "NeedsWork" ? el("td", { className: "cell needs", textContent: "↺" })
+    : p?.locked ? el("td", { className: "cell locked", textContent: "🔒" })
+    : el("td", { className: "cell" });
+  td.title = `${s.name} · ${taskLabel(t)}: ${p?.locked && p.status !== "Approved" ? "zablokowane" : STATUS_LABELS[p?.status ?? "New"]}`;
+  td.addEventListener("click", () => openCell(s.id, t.number));
+  return td;
+}
+
+// Zgłoszenia czekające na nauczyciela – najstarsze na górze (uczniowie czekają na odblokowanie).
+function renderQueue(d) {
+  const tasksByNumber = new Map(d.tasks.map(t => [t.number, t]));
+  const items = d.students.flatMap(s => (s.progress ?? [])
+    .filter(p => p.status === "Submitted")
+    .map(p => ({ s, p, t: tasksByNumber.get(p.number) })))
+    .sort((a, b) => (a.p.submittedAt ?? "").localeCompare(b.p.submittedAt ?? ""));
+  $("queue").classList.toggle("hidden", items.length === 0);
+  $("queue-count").textContent = items.length;
+  $("queue-list").replaceChildren(...items.map(({ s, p, t }) => {
+    const approve = el("button", { type: "button", className: "success", textContent: "✓ Zatwierdź" });
+    approve.addEventListener("click", () => approveTask(s.id, p.number));
+    const reject = el("button", { type: "button", className: "danger", textContent: "↺ Do poprawy" });
+    reject.addEventListener("click", () => openReject(s, t));
+    const main = el("div", { className: "queue-main" },
+      el("div", {}, el("b", { textContent: s.name }), el("span", { className: "muted", textContent: ` · ${taskLabel(t)} · ${formatTime(p.submittedAt)}` })));
+    if (p.text) main.append(el("p", { className: "result-text", textContent: p.text }));
+    if (p.images.length) main.append(el("div", { className: "result-images" }, ...resultImages(p.images)));
+    if (!p.text && !p.images.length) main.append(el("span", { className: "muted", textContent: "bez odpowiedzi" }));
+    if (p.comment) main.append(el("span", { className: "muted", textContent: `Wcześniej: „${p.comment}”` }));
+    return el("li", { className: "queue-item" }, main, el("div", { className: "queue-actions" }, reject, approve));
+  }));
+}
+
+function openCell(studentId, number) {
+  openedCell = { studentId, number };
+  $("cell-error").textContent = "";
+  fillCell();
+  if (!$("cell-dialog").open) $("cell-dialog").showModal();
+}
+
+function fillCell() {
+  const s = lastDashboard?.students.find(x => x.id === openedCell?.studentId);
+  const t = lastDashboard?.tasks.find(x => x.number === openedCell?.number);
+  const p = s?.progress?.[openedCell.number - 1];
+  if (!s || !t || !p) { $("cell-dialog").close(); return; }
+  $("cell-title").textContent = `${s.name} · ${taskLabel(t)}`;
+  const locked = p.locked && p.status !== "Approved";
+  $("cell-status").textContent = locked ? "🔒 Zablokowane – poprzednie zadanie nie jest zatwierdzone" : STATUS_LABELS[p.status];
+  $("cell-status").className = "task-status " + ({ Approved: "done", Submitted: "pending", NeedsWork: "needs" }[p.status] ?? "");
+  $("cell-comment").classList.toggle("hidden", !p.comment);
+  $("cell-comment-text").textContent = p.comment ?? "";
+  $("cell-result-title").textContent = p.submittedAt ? `Ostatnie zgłoszenie (${formatTime(p.submittedAt)})` : "Ostatnie zgłoszenie";
+  $("cell-text").textContent = p.text ?? "";
+  $("cell-text").classList.toggle("hidden", !p.text);
+  $("cell-images").replaceChildren(...resultImages(p.images));
+  $("cell-empty").textContent = !p.submittedAt ? "Uczeń jeszcze nie zgłosił tego zadania." : !p.text && !p.images.length ? "Zgłoszone bez odpowiedzi." : "";
+  $("cell-empty").classList.toggle("hidden", !$("cell-empty").textContent);
+  $("cell-approve").classList.toggle("hidden", p.status === "Approved");
+  $("cell-approve").textContent = p.status === "Submitted" ? "✓ Zatwierdź" : "✓ Zatwierdź bez zgłoszenia";
+  $("cell-reject").classList.toggle("hidden", !(p.status === "Submitted" || p.status === "Approved"));
+  $("cell-unlock").classList.toggle("hidden", !locked);
+}
+
+async function approveTask(studentId, number) {
+  try {
+    await api("POST", `${roomApi()}/students/${encodeURIComponent(studentId)}/tasks/${number}/approve`);
+  } catch (e) {
+    if ($("cell-dialog").open) $("cell-error").textContent = e.message; else alert(e.message);
+  }
+}
+
+$("cell-approve").addEventListener("click", () => approveTask(openedCell.studentId, openedCell.number));
+$("cell-unlock").addEventListener("click", async () => {
+  try {
+    await api("POST", `${roomApi()}/students/${encodeURIComponent(openedCell.studentId)}/tasks/${openedCell.number}/unlock`);
+  } catch (e) {
+    $("cell-error").textContent = e.message;
+  }
+});
+$("cell-reject").addEventListener("click", () => {
+  const s = lastDashboard.students.find(x => x.id === openedCell.studentId);
+  const t = lastDashboard.tasks.find(x => x.number === openedCell.number);
+  if (s && t) openReject(s, t);
+});
+$("cell-dialog").addEventListener("close", () => { openedCell = null; });
+
+let rejected = null; // { studentId, number } w oknie „do poprawy”
+
+function openReject(s, t) {
+  rejected = { studentId: s.id, number: t.number };
+  $("reject-who").textContent = `${s.name} · ${taskLabel(t)}`;
+  $("reject-comment").value = "";
+  $("reject-error").textContent = "";
+  $("reject-dialog").showModal();
+  $("reject-comment").focus();
+}
+
+$("reject-form").addEventListener("submit", async ev => {
+  if (ev.submitter?.value !== "ok") return; // Anuluj – dialog zamyka się sam
+  ev.preventDefault();
+  $("reject-error").textContent = "";
+  try {
+    await api("POST", `${roomApi()}/students/${encodeURIComponent(rejected.studentId)}/tasks/${rejected.number}/reject`,
+      { comment: $("reject-comment").value });
+    $("reject-dialog").close();
+  } catch (e) {
+    $("reject-error").textContent = e.message;
+  }
+});
+
 async function removeStudent(s) {
   if (!confirm(`Usunąć ucznia „${s.name}” z sesji? Jego postęp zostanie utracony.`)) return;
-  try { await api("DELETE", `api/teacher/students/${encodeURIComponent(s.id)}`); } catch (e) { alert(e.message); }
+  try { await api("DELETE", `${roomApi()}/students/${encodeURIComponent(s.id)}`); } catch (e) { alert(e.message); }
 }
 
 async function disconnectStudent(s) {
   if (!confirm(`Odłączyć ucznia „${s.name}” od komputera? Postęp zostaje, a uczeń wybierze siebie z listy przy ponownym wejściu.`)) return;
-  try { await api("POST", `api/teacher/students/${encodeURIComponent(s.id)}/disconnect`); } catch (e) { alert(e.message); }
+  try { await api("POST", `${roomApi()}/students/${encodeURIComponent(s.id)}/disconnect`); } catch (e) { alert(e.message); }
 }
 
 // Stan autozapisu w nagłówku lekcji: „Zapisano 12:25:26 jako „…”” albo czerwony błąd zapisu.
@@ -291,14 +603,19 @@ function renderSaveStatus() {
   span.title = status?.error ?? "Lekcja zapisuje się na serwerze po każdej zmianie";
 }
 
-function onSaveStatus(status) {
+function onSaveStatus(status, code) {
+  if (code && code !== room) return;
   saveStatus = status;
   renderSaveStatus();
 }
 
 const hub = dashboardHub("hubs/teacher", render, {
-  handlers: { saveStatus: onSaveStatus },
-  onConnected: async connection => onSaveStatus(await connection.invoke("GetSaveStatus")),
+  args: () => [room],
+  handlers: { saveStatus: onSaveStatus, rooms: renderRooms },
+  onConnected: async connection => {
+    renderRooms(await connection.invoke("GetRooms"));
+    if (room) onSaveStatus(await connection.invoke("GetSaveStatus", room));
+  },
 });
 
 export async function start() {
@@ -307,7 +624,14 @@ export async function start() {
   await hub.start();
 }
 
-export const stop = () => hub.stop();
+// Wylogowanie: po ponownym zalogowaniu pokój z adresu otwieramy od nowa (z pytaniem, jeśli trzeba).
+export async function stop() {
+  enterSeq++;
+  room = null;
+  rooms = [];
+  resetRoomsLoaded();
+  await hub.stop();
+}
 
 // POST bez rzucania przy błędzie – wywołujący sprawdza status (409 z { exists } = zapis o tej nazwie już jest).
 async function post(url, body) {
@@ -324,7 +648,7 @@ async function post(url, body) {
   return res;
 }
 
-const saveUrl = (name, action = "") => `api/teacher/saves/${encodeURIComponent(name)}${action}`;
+const saveUrl = (name, action = "") => `${roomApi()}/saves/${encodeURIComponent(name)}${action}`;
 
 // Okno „Ta lekcja już jest zapisana”: "overwrite", "load" albo "cancel".
 function askExists(name) {
@@ -357,7 +681,7 @@ $("start-form").addEventListener("submit", async ev => {
   ev.preventDefault();
   $("start-error").textContent = "";
   try {
-    const started = await startLesson(overwrite => post("api/teacher/session/start", {
+    const started = await startLesson(overwrite => post(`${roomApi()}/session/start`, {
       taskCount: Number($("task-count").value),
       className: $("start-class").value,
       topic: $("start-topic").value,
@@ -374,7 +698,7 @@ $("start-form").addEventListener("submit", async ev => {
 async function loadSaves() {
   $("saves-error").textContent = "";
   try {
-    const { path, saves } = await (await api("GET", "api/teacher/saves")).json();
+    const { path, saves } = await (await api("GET", `${roomApi()}/saves`)).json();
     $("saves-path").textContent = path;
     renderSaves(saves);
   } catch (e) {
@@ -439,7 +763,7 @@ $("zip-form").addEventListener("submit", async ev => {
   button.disabled = true;
   button.textContent = "Wczytywanie…";
   try {
-    const started = await startLesson(overwrite => fetch(`api/teacher/saves/import?overwrite=${overwrite}`, {
+    const started = await startLesson(overwrite => fetch(`${roomApi()}/saves/import?overwrite=${overwrite}`, {
       method: "POST",
       headers: { "Content-Type": "application/zip" },
       body: input.files[0],
@@ -496,7 +820,7 @@ $("import-form").addEventListener("submit", async ev => {
       form.append("className", $("import-class").value);
       form.append("topic", $("import-topic").value);
       form.append("overwrite", String(overwrite));
-      return post("api/teacher/session/import", form);
+      return post(`${roomApi()}/session/import`, form);
     });
     if (started) input.value = "";
   } catch (e) {
@@ -507,7 +831,7 @@ $("import-form").addEventListener("submit", async ev => {
 $("add-form").addEventListener("submit", async ev => {
   ev.preventDefault();
   try {
-    await api("POST", "api/teacher/tasks", { title: $("add-title").value });
+    await api("POST", `${roomApi()}/tasks`, { title: $("add-title").value });
     $("add-title").value = "";
   } catch (e) {
     alert(e.message);
@@ -527,7 +851,7 @@ $("upload-form").addEventListener("submit", async ev => {
   button.disabled = true;
   button.textContent = "Wysyłanie…";
   try {
-    const res = await fetch("api/teacher/files", { method: "POST", body: form });
+    const res = await fetch(`${roomApi()}/files`, { method: "POST", body: form });
     if (res.status === 401) { await unauthorized(); return; }
     if (res.status === 413) throw new Error("Plik jest za duży (limit 200 MB).");
     if (!res.ok) throw new Error(await errorText(res));
@@ -549,7 +873,7 @@ $("roster-form").addEventListener("submit", async ev => {
   const form = new FormData();
   form.append("file", input.files[0]);
   try {
-    const res = await fetch("api/teacher/roster", { method: "POST", body: form });
+    const res = await fetch(`${roomApi()}/roster`, { method: "POST", body: form });
     if (res.status === 401) { await unauthorized(); return; }
     if (!res.ok) throw new Error(await errorText(res));
     const r = await res.json();
@@ -564,5 +888,5 @@ $("lesson-zip").addEventListener("click", () => { if (currentSave) location.href
 
 $("end").addEventListener("click", async () => {
   if (!confirm("Zakończyć lekcję?\nStan i udostępnione pliki są zapisane na serwerze – wczytasz je z listy „Zapisane lekcje”.")) return;
-  try { await api("POST", "api/teacher/session/end"); } catch (e) { alert(e.message); }
+  try { await api("POST", `${roomApi()}/session/end`); } catch (e) { alert(e.message); }
 });

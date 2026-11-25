@@ -77,5 +77,26 @@
     for (const a of container.querySelectorAll("a")) a.rel = "noopener noreferrer";
   }
 
-  window.RichText = { sanitize, render };
+  const MAX_WIDTH = 1600;
+  const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+
+  // Zmniejsza obrazek do MAX_WIDTH przed wysłaniem (zrzuty ekranu zostają w PNG – ostre litery, zdjęcia w JPEG).
+  async function shrinkImage(blob) {
+    const bitmap = await createImageBitmap(blob);
+    try {
+      if (bitmap.width <= MAX_WIDTH && IMAGE_TYPES.includes(blob.type)) return blob;
+      const scale = Math.min(1, MAX_WIDTH / bitmap.width);
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(bitmap.width * scale);
+      canvas.height = Math.round(bitmap.height * scale);
+      canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      const type = blob.type === "image/jpeg" ? "image/jpeg" : "image/png";
+      return await new Promise((resolve, reject) =>
+        canvas.toBlob(b => (b ? resolve(b) : reject(new Error("Nie udało się przetworzyć obrazka."))), type, 0.9));
+    } finally {
+      bitmap.close();
+    }
+  }
+
+  window.RichText = { sanitize, render, shrinkImage, IMAGE_TYPES };
 })();

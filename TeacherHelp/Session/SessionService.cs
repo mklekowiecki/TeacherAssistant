@@ -1,12 +1,22 @@
 using System.Text;
+using System.Text.Json.Serialization;
 
 namespace TeacherHelp.Session;
+
+/// <summary>
+/// Status zadania u ucznia. New → (uczeń zgłasza) Submitted → (nauczyciel) Approved albo NeedsWork (z komentarzem).
+/// Zadanie bez wymaganego zatwierdzenia po zgłoszeniu od razu jest Approved. Kolejne zadanie odsłania się po Approved.
+/// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter<WorkStatus>))]
+public enum WorkStatus { New, Submitted, NeedsWork, Approved }
 
 /// <summary>
 /// Description: treść zadania dla wszystkich jako HTML (z edytora nauczyciela). GroupDescriptions: warianty treści
 /// dla grup A/B/C (uczeń widzi treść wspólną i wariant swojej grupy). Klienci przepuszczają HTML przez RichText.sanitize.
 /// </summary>
-public sealed record TaskItem(int Number, string? Title, string? Description = null, IReadOnlyDictionary<string, string>? GroupDescriptions = null)
+/// RequiresApproval: zgłoszenie ucznia czeka na zatwierdzenie nauczyciela (inaczej od razu jest zatwierdzone).
+public sealed record TaskItem(int Number, string? Title, string? Description = null, IReadOnlyDictionary<string, string>? GroupDescriptions = null,
+    bool RequiresApproval = false)
 {
     /// <summary>Wszystkie fragmenty treści (wspólna i warianty) – np. do szukania obrazków.</summary>
     public IEnumerable<string?> AllDescriptions() => GroupDescriptions is null ? [Description] : [Description, .. GroupDescriptions.Values];
@@ -22,8 +32,19 @@ public sealed record SharedFile(string Id, string Name, long Size, int? TaskNumb
     public SharedFile(string id, string name, long size, int? taskNumber) : this(id, name, size, taskNumber, []) { }
 }
 
-/// <summary>GroupDescription: wariant treści dla grupy ucznia (bez nazwy grupy – uczeń nie powinien jej poznać).</summary>
-public sealed record StudentTaskView(int Number, string? Title, bool Done, IReadOnlyList<SharedFile> Files, string? Description = null, string? GroupDescription = null);
+/// <summary>
+/// GroupDescription: wariant treści dla grupy ucznia (bez nazwy grupy – uczeń nie powinien jej poznać).
+/// Locked: poprzednie zadanie nie jest jeszcze zatwierdzone – bez treści i plików (serwer ich nie wysyła).
+/// ResultText/ResultImages: ostatnie zgłoszenie (puste po „do poprawy” – uczeń zaczyna od nowa).
+/// Comment: komentarz nauczyciela przy „do poprawy” (zostaje widoczny do zatwierdzenia).
+/// </summary>
+public sealed record StudentTaskView(int Number, string? Title, bool Done, IReadOnlyList<SharedFile> Files, string? Description = null,
+    string? GroupDescription = null, WorkStatus Status = WorkStatus.New, bool Locked = false, bool RequiresApproval = false,
+    string? Comment = null, string? ResultText = null, IReadOnlyList<string>? ResultImages = null, bool CanWithdraw = false);
+
+/// <summary>Postęp ucznia w zadaniu dla nauczyciela: ostatnie zgłoszenie (tekst, Id obrazków), komentarz, odsłonięcie.</summary>
+public sealed record StudentTaskRow(int Number, WorkStatus Status, bool Locked, string? Text, IReadOnlyList<string> Images,
+    string? Comment, DateTime? SubmittedAt, bool Unlocked);
 
 /// <summary>Uczeń bez otwartej przeglądarki (zamknął ją, wznowienie sesji z CSV), do wybrania na ekranie logowania.</summary>
 public sealed record StudentChoice(string Id, string Name);
@@ -45,9 +66,12 @@ public sealed record StudentView(
 /// Connected == false: uczeń jest w sesji, ale nie ma otwartej przeglądarki (zamknął ją albo jest z importu CSV).
 /// Category: grupa A/B/C albo null (uczeń widzi tylko pliki dla wszystkich).
 /// </summary>
-public sealed record StudentRow(string Id, string FirstName, string LastName, string Name, bool Connected, IReadOnlyList<int> Done, string? Category = null);
+/// Done: zadania zatwierdzone. Progress: status każdego zadania (w kolejności zadań).
+public sealed record StudentRow(string Id, string FirstName, string LastName, string Name, bool Connected, IReadOnlyList<int> Done, string? Category = null,
+    IReadOnlyList<StudentTaskRow>? Progress = null);
 
-public sealed record TaskStat(int Number, int DoneCount, int Percent);
+/// <summary>DoneCount: zatwierdzone; PendingCount: zgłoszone, czekają na nauczyciela.</summary>
+public sealed record TaskStat(int Number, int DoneCount, int Percent, int PendingCount = 0);
 
 public sealed record Dashboard(
     long Version,
@@ -90,9 +114,38 @@ public sealed class SessionService
         public string FirstName { get; set; } = firstName;
         public string LastName { get; set; } = lastName;
         public string Name => $"{FirstName} {LastName}".Trim();
-        public SortedSet<int> Done { get; } = [];
+        public Dictionary<int, Progress> Tasks { get; } = [];
         public string? Category { get; set; }
+
+        public Progress Get(int number) => Tasks.TryGetValue(number, out var p) ? p : Tasks[number] = new Progress();
+        public WorkStatus StatusOf(int number) => Tasks.TryGetValue(number, out var p) ? p.Status : WorkStatus.New;
+        public bool Approved(int number) => StatusOf(number) == WorkStatus.Approved;
+        public IReadOnlyList<int> Done => Tasks.Where(t => t.Value.Status == WorkStatus.Approved).Select(t => t.Key).Order().ToList();
     }
+
+    /// <summary>Stan zadania u ucznia. Text/Images – tylko ostatnie zgłoszenie.</summary>
+    private sealed class Progress
+    {
+        public WorkStatus Status { get; set; }
+        /// <summary>Status sprzed zgłoszenia – do niego wraca uczeń, gdy cofnie zgłoszenie.</summary>
+        public WorkStatus Reopened { get; set; }
+        public string? Text { get; set; }
+        public List<string> Images { get; set; } = [];
+        public string? Comment { get; set; }
+        public DateTime? SubmittedAt { get; set; }
+        /// <summary>Nauczyciel odsłonił zadanie, choć poprzednie nie jest zatwierdzone.</summary>
+        public bool Unlocked { get; set; }
+        /// <summary>Zatwierdzone samo (zadanie bez zatwierdzania) – uczeń może je cofnąć.</summary>
+        public bool AutoApproved { get; set; }
+        /// <summary>Zgłoszenie odrzucone („do poprawy”) – uczeń go już nie widzi, nauczyciel tak.</summary>
+        public bool Rejected { get; set; }
+    }
+
+    public const int MaxResultLength = 5000;
+    public const int MaxCommentLength = 1000;
+    public const int MaxResultImages = 3;
+    /// <summary>Limit obrazków wysłanych przez jednego ucznia w lekcji (też tych niezgłoszonych) – ochrona dysku.</summary>
+    public const int MaxUploadedResultImages = 50;
 
     /// <summary>Grupy, do których nauczyciel może przypisać uczniów i pliki.</summary>
     public static readonly IReadOnlyList<string> Categories = ["A", "B", "C"];
@@ -104,6 +157,8 @@ public sealed class SessionService
     private readonly List<SharedFile> _files = [];
     /// <summary>Obrazki wklejone do opisów zadań: Id → typ (image/png…). Zawartość leży w <see cref="FileStorage"/>.</summary>
     private readonly Dictionary<string, string> _images = [];
+    /// <summary>Obrazki z rezultatów uczniów: Id → (Id ucznia, typ). Widzi je tylko ten uczeń i nauczyciel.</summary>
+    private readonly Dictionary<string, (string StudentId, string Type)> _resultImages = [];
     private bool _active;
     /// <summary>Wczytano listę klasy: uczniowie tylko wybierają siebie z listy (inaczej ktoś mógłby obejść podział na grupy).</summary>
     private bool _rosterOnly;
@@ -124,6 +179,12 @@ public sealed class SessionService
         get { lock (_lock) return _active ? _lesson?.SaveName : null; }
     }
 
+    /// <summary>Opis trwającej lekcji (null, gdy nie ma sesji albo lekcja nie ma opisu) – na liście pokoi.</summary>
+    public LessonInfo? CurrentLesson
+    {
+        get { lock (_lock) return _active ? _lesson : null; }
+    }
+
     public bool Start(int taskCount, LessonInfo? lesson = null)
     {
         if (taskCount < 1 || taskCount > MaxTasks) throw new ArgumentOutOfRangeException(nameof(taskCount));
@@ -137,6 +198,7 @@ public sealed class SessionService
             _students.Clear();
             _files.Clear();
             _images.Clear();
+            _resultImages.Clear();
             for (var i = 1; i <= taskCount; i++) _tasks.Add(new TaskItem(i, null));
             _version++;
         }
@@ -158,6 +220,7 @@ public sealed class SessionService
             _students.Clear();
             _files.Clear();
             _images.Clear();
+            _resultImages.Clear();
             _version++;
         }
         Changed?.Invoke();
@@ -194,14 +257,22 @@ public sealed class SessionService
     /// Tytuł i treść zadania z panelu edycji: treść wspólna i warianty dla grup (klucz A/B/C → HTML; pusty wariant = brak).
     /// <see cref="FormatException"/>, gdy treść jest za długa albo grupa nieznana.
     /// </summary>
-    public bool UpdateTask(int number, string? title, string? description, IReadOnlyDictionary<string, string?>? groupDescriptions = null)
+    /// <param name="requiresApproval">Null = bez zmiany. Wyłączenie zatwierdza zgłoszenia, które czekały na nauczyciela.</param>
+    public bool UpdateTask(int number, string? title, string? description, IReadOnlyDictionary<string, string?>? groupDescriptions = null,
+        bool? requiresApproval = null)
     {
         var html = NormalizeDescription(description);
         var groups = NormalizeGroupDescriptions(groupDescriptions);
         lock (_lock)
         {
             if (!_active || number < 1 || number > _tasks.Count) return false;
-            _tasks[number - 1] = _tasks[number - 1] with { Title = NormalizeTitle(title), Description = html, GroupDescriptions = groups };
+            var task = _tasks[number - 1];
+            var approval = requiresApproval ?? task.RequiresApproval;
+            _tasks[number - 1] = task with { Title = NormalizeTitle(title), Description = html, GroupDescriptions = groups, RequiresApproval = approval };
+            if (!approval)
+                foreach (var student in _students)
+                    if (student.Tasks.TryGetValue(number, out var p) && p.Status == WorkStatus.Submitted)
+                        (p.Status, p.AutoApproved) = (WorkStatus.Approved, true);
             _version++;
         }
         Changed?.Invoke();
@@ -287,7 +358,7 @@ public sealed class SessionService
         lock (_lock)
         {
             if (!_active || FindByToken(token) is not { } student) return null;
-            return _files.FirstOrDefault(f => f.Id == id && Visible(f, student));
+            return _files.FirstOrDefault(f => f.Id == id && Visible(f, student) && (f.TaskNumber is not { } n || !IsLocked(student, n)));
         }
     }
 
@@ -489,18 +560,144 @@ public sealed class SessionService
         return student.Token;
     }
 
-    /// <summary>Przełącza „zrobione” dla zadania. Zwraca false, gdy token lub numer jest nieznany.</summary>
-    public bool Toggle(string? token, int number)
+    /// <summary>
+    /// Zadanie zablokowane: poprzednie nie jest zatwierdzone, a nauczyciel go nie odsłonił ani nie zatwierdził.
+    /// Pierwsze zawsze widać.
+    /// </summary>
+    private static bool IsLocked(Student student, int number) =>
+        number > 1 && !student.Approved(number - 1)
+        && !(student.Tasks.TryGetValue(number, out var p) && (p.Unlocked || p.Status == WorkStatus.Approved));
+
+    /// <summary>
+    /// Uczeń zgłasza zadanie jako zakończone, z opcjonalnym tekstem i obrazkami (wysłanymi wcześniej przez <see cref="AddResultImage"/>).
+    /// Zadanie bez zatwierdzania od razu jest zatwierdzone. Null = OK, inaczej komunikat dla ucznia.
+    /// </summary>
+    public string? Submit(string? token, int number, string? text, IEnumerable<string?>? images)
+    {
+        var t = text?.Trim();
+        if (string.IsNullOrEmpty(t)) t = null;
+        if (t?.Length > MaxResultLength) return $"Odpowiedź jest za długa (maksymalnie {MaxResultLength} znaków).";
+        var ids = (images ?? []).Where(i => !string.IsNullOrEmpty(i)).Select(i => i!).Distinct().ToList();
+        if (ids.Count > MaxResultImages) return $"Możesz dołączyć najwyżej {MaxResultImages} obrazki.";
+        lock (_lock)
+        {
+            var student = FindByToken(token);
+            if (!_active || student is null || number < 1 || number > _tasks.Count) return "Nie ma takiego zadania.";
+            if (IsLocked(student, number)) return "To zadanie jest jeszcze zablokowane.";
+            if (ids.Any(id => !_resultImages.TryGetValue(id, out var owner) || owner.StudentId != student.Id))
+                return "Nie udało się dołączyć obrazka – wklej go jeszcze raz.";
+            var p = student.Get(number);
+            if (p.Status is WorkStatus.Submitted or WorkStatus.Approved) return "To zadanie jest już zgłoszone.";
+            var auto = !_tasks[number - 1].RequiresApproval;
+            p.Reopened = p.Status;
+            p.Status = auto ? WorkStatus.Approved : WorkStatus.Submitted;
+            p.AutoApproved = auto;
+            p.Rejected = false;
+            p.Text = t;
+            p.Images = ids;
+            p.SubmittedAt = DateTime.UtcNow;
+            _version++;
+        }
+        Changed?.Invoke();
+        return null;
+    }
+
+    /// <summary>Uczeń cofa zgłoszenie, którego nauczyciel jeszcze nie rozpatrzył (albo zatwierdzone samo). Treść zostaje do poprawienia.</summary>
+    public bool Withdraw(string? token, int number)
     {
         lock (_lock)
         {
             var student = FindByToken(token);
-            if (student is null || number < 1 || number > _tasks.Count) return false;
-            if (!student.Done.Remove(number)) student.Done.Add(number);
+            if (!_active || student is null || !student.Tasks.TryGetValue(number, out var p) || !CanWithdraw(p)) return false;
+            p.Status = p.Reopened;
+            p.AutoApproved = false;
             _version++;
         }
         Changed?.Invoke();
         return true;
+    }
+
+    private static bool CanWithdraw(Progress p) => p.Status == WorkStatus.Submitted || p.Status == WorkStatus.Approved && p.AutoApproved;
+
+    /// <summary>Nauczyciel zatwierdza zadanie – także bez zgłoszenia (uczeń utknął). Odsłania następne zadanie.</summary>
+    public bool Approve(string studentId, int number) => Teacher(studentId, number, p =>
+    {
+        if (p.Status == WorkStatus.Approved && !p.AutoApproved) return false;
+        p.Status = WorkStatus.Approved;
+        p.AutoApproved = false;
+        p.Comment = null;
+        return true;
+    });
+
+    /// <summary>Nauczyciel odsyła zgłoszenie do poprawy z komentarzem. <see cref="FormatException"/>, gdy komentarz jest pusty lub za długi.</summary>
+    public bool Reject(string studentId, int number, string? comment)
+    {
+        var c = comment?.Trim();
+        if (string.IsNullOrEmpty(c)) throw new FormatException("Napisz uczniowi, co ma poprawić.");
+        if (c.Length > MaxCommentLength) throw new FormatException($"Komentarz może mieć maksymalnie {MaxCommentLength} znaków.");
+        return Teacher(studentId, number, p =>
+        {
+            if (p.Status is not (WorkStatus.Submitted or WorkStatus.Approved)) return false;
+            p.Status = WorkStatus.NeedsWork;
+            p.AutoApproved = false;
+            p.Rejected = true;
+            p.Comment = c;
+            return true;
+        });
+    }
+
+    /// <summary>Nauczyciel odsłania uczniowi zadanie, choć poprzednie nie jest zatwierdzone (status poprzedniego się nie zmienia).</summary>
+    public bool Unlock(string studentId, int number) => Teacher(studentId, number, p =>
+    {
+        if (p.Unlocked) return false;
+        p.Unlocked = true;
+        return true;
+    });
+
+    private bool Teacher(string studentId, int number, Func<Progress, bool> change)
+    {
+        lock (_lock)
+        {
+            if (!_active || number < 1 || number > _tasks.Count || _students.FirstOrDefault(s => s.Id == studentId) is not { } student) return false;
+            if (!change(student.Get(number))) return false;
+            _version++;
+        }
+        Changed?.Invoke();
+        return true;
+    }
+
+    /// <summary>
+    /// Rejestruje obrazek rezultatu ucznia (zawartość zapisana już pod <paramref name="id"/>).
+    /// False, gdy uczeń jest nieznany, typ niedozwolony albo uczeń wysłał już za dużo obrazków.
+    /// </summary>
+    public bool AddResultImage(string? token, string id, string contentType)
+    {
+        if (!IsFileId(id) || !ImageTypes.Contains(contentType)) return false;
+        lock (_lock)
+        {
+            if (!_active || FindByToken(token) is not { } student) return false;
+            if (_resultImages.Values.Count(v => v.StudentId == student.Id) >= MaxUploadedResultImages) return false;
+            _resultImages[id] = (student.Id, contentType);
+        }
+        return true; // bez zgłoszenia obrazek nic nie zmienia
+    }
+
+    /// <summary>Czy uczeń o tym tokenie może jeszcze wysłać obrazek (żeby nie zapisywać na dysk pliku, który i tak odrzucimy).</summary>
+    public bool CanAddResultImage(string? token)
+    {
+        lock (_lock)
+            return _active && FindByToken(token) is { } student
+                && _resultImages.Values.Count(v => v.StudentId == student.Id) < MaxUploadedResultImages;
+    }
+
+    /// <summary>Typ obrazka rezultatu dla nauczyciela (<paramref name="teacher"/>) albo dla ucznia, który go wysłał; inaczej null.</summary>
+    public string? GetResultImageType(string id, string? token, bool teacher)
+    {
+        lock (_lock)
+        {
+            if (!_active || !_resultImages.TryGetValue(id, out var image)) return null;
+            return teacher || FindByToken(token)?.Id == image.StudentId ? image.Type : null;
+        }
     }
 
     public bool RemoveStudent(string id)
@@ -530,10 +727,22 @@ public sealed class SessionService
             }
             // Grup plików nie wysyłamy – uczeń nie powinien po nich poznać swojej grupy.
             var files = _files.Where(f => Visible(f, student)).Select(f => f with { Categories = [] }).ToList();
-            var tasks = _tasks.Select(t => new StudentTaskView(
-                t.Number, t.Title, student.Done.Contains(t.Number),
-                files.Where(f => f.TaskNumber == t.Number).ToList(), t.Description,
-                student.Category is { } c && t.GroupDescriptions?.GetValueOrDefault(c) is { } variant ? variant : null)).ToList();
+            var tasks = _tasks.Select(t =>
+            {
+                var p = student.Tasks.GetValueOrDefault(t.Number);
+                var status = p?.Status ?? WorkStatus.New;
+                var comment = status == WorkStatus.Approved ? null : p?.Comment;
+                if (IsLocked(student, t.Number))
+                    return new StudentTaskView(t.Number, t.Title, false, [], Status: status, Locked: true, RequiresApproval: t.RequiresApproval, Comment: comment);
+                // Odrzucone zgłoszenie uczeń zaczyna od nowa – nie wysyłamy mu poprzedniej odpowiedzi.
+                var showResult = p is { Rejected: false };
+                return new StudentTaskView(
+                    t.Number, t.Title, status == WorkStatus.Approved,
+                    files.Where(f => f.TaskNumber == t.Number).ToList(), t.Description,
+                    student.Category is { } c && t.GroupDescriptions?.GetValueOrDefault(c) is { } variant ? variant : null,
+                    status, false, t.RequiresApproval, comment,
+                    showResult ? p!.Text : null, showResult ? p!.Images.ToList() : [], p is not null && CanWithdraw(p));
+            }).ToList();
             return new StudentView("active", student.Name, tasks, files.Where(f => f.TaskNumber is null).ToList(), [], _rosterOnly);
         }
     }
@@ -542,12 +751,15 @@ public sealed class SessionService
     {
         lock (_lock)
         {
-            var students = _students.Select(s => new StudentRow(s.Id, s.FirstName, s.LastName, s.Name, s.Online, s.Done.ToList(), s.Category)).ToList();
+            var students = _students.Select(s => new StudentRow(s.Id, s.FirstName, s.LastName, s.Name, s.Online, s.Done, s.Category,
+                _tasks.Select(t => s.Tasks.GetValueOrDefault(t.Number) is { } p
+                    ? new StudentTaskRow(t.Number, p.Status, IsLocked(s, t.Number), p.Text, p.Images.ToList(), p.Comment, p.SubmittedAt, p.Unlocked)
+                    : new StudentTaskRow(t.Number, WorkStatus.New, IsLocked(s, t.Number), null, [], null, null, false)).ToList())).ToList();
             var stats = _tasks.Select(t =>
             {
-                var done = _students.Count(s => s.Done.Contains(t.Number));
+                var done = _students.Count(s => s.Approved(t.Number));
                 var percent = _students.Count == 0 ? 0 : (int)Math.Round(100.0 * done / _students.Count);
-                return new TaskStat(t.Number, done, percent);
+                return new TaskStat(t.Number, done, percent, _students.Count(s => s.StatusOf(t.Number) == WorkStatus.Submitted));
             }).ToList();
             return new Dashboard(_version, _active, _tasks.ToList(), students, stats, _files.ToList(), _rosterOnly, _active ? _lesson : null);
         }
@@ -605,6 +817,7 @@ public sealed class SessionService
             _students.AddRange(students);
             _files.Clear();
             _images.Clear();
+            _resultImages.Clear();
             _version++;
         }
         Changed?.Invoke();
@@ -619,12 +832,19 @@ public sealed class SessionService
             if (!_active || _lesson is not { } lesson) return null;
             var state = new LessonState(
                 LessonState.CurrentFormat, lesson.ClassName, lesson.Topic, lesson.Date, _rosterOnly,
-                _tasks.Select(t => new LessonStateTask(t.Number, t.Title, t.Description, t.GroupDescriptions)).ToList(),
-                _students.Select(s => new LessonStateStudent(s.FirstName, s.LastName, s.Category, s.Done.ToList())).ToList(),
+                _tasks.Select(t => new LessonStateTask(t.Number, t.Title, t.Description, t.GroupDescriptions, t.RequiresApproval)).ToList(),
+                _students.Select(s => new LessonStateStudent(s.FirstName, s.LastName, s.Category, s.Done,
+                    s.Tasks.Where(t => t.Key <= _tasks.Count).OrderBy(t => t.Key).Select(t => new LessonStateProgress(
+                        t.Key, t.Value.Status, t.Value.Reopened, t.Value.Text, t.Value.Images.ToList(), t.Value.Comment,
+                        t.Value.SubmittedAt, t.Value.Unlocked, t.Value.AutoApproved, t.Value.Rejected)).ToList())).ToList(),
                 _files.Select(f => new LessonStateFile(f.Id, f.Name, f.Size, f.TaskNumber, f.Categories)).ToList(),
                 // Tylko obrazki użyte w opisach – usunięte z opisu znikają z zapisu.
                 ReferencedImages(_tasks.SelectMany(t => t.AllDescriptions())) is var used
                     ? _images.Where(i => used.Contains(i.Key)).Select(i => new LessonStateImage(i.Key, i.Value)).ToList()
+                    : [],
+                // Tylko obrazki z ostatnich zgłoszeń.
+                _students.SelectMany(s => s.Tasks.Values.SelectMany(p => p.Images)).ToHashSet() is var submitted
+                    ? _resultImages.Where(i => submitted.Contains(i.Key)).Select(i => new LessonStateImage(i.Key, i.Value.Type)).ToList()
                     : []);
             return new LessonSnapshot(_version, state, ExportCsv()); // Lock jest rekurencyjny
         }
@@ -642,7 +862,11 @@ public sealed class SessionService
         if (state.Tasks.Count > MaxTasks) throw new FormatException($"Za dużo zadań (maksymalnie {MaxTasks}).");
         // Numery nadajemy po kolei – liczy się kolejność zadań w pliku.
         var tasks = state.Tasks.Select((t, i) => new TaskItem(i + 1, NormalizeTitle(t?.Title), NormalizeDescription(t?.Description),
-            NormalizeGroupDescriptions(t?.GroupDescriptions?.ToDictionary(g => g.Key, g => (string?)g.Value)))).ToList();
+            NormalizeGroupDescriptions(t?.GroupDescriptions?.ToDictionary(g => g.Key, g => (string?)g.Value)), t?.RequiresApproval ?? false)).ToList();
+        var resultTypes = new Dictionary<string, string>();
+        foreach (var image in state.ResultImages ?? [])
+            if (image is not null && IsFileId(image.Id) && ImageTypes.Contains(image.ContentType)) resultTypes[image.Id] = image.ContentType;
+        var resultImages = new Dictionary<string, (string StudentId, string Type)>();
         var images = new Dictionary<string, string>();
         foreach (var image in state.Images ?? [])
             if (image is not null && IsFileId(image.Id) && ImageTypes.Contains(image.ContentType)) images[image.Id] = image.ContentType;
@@ -658,7 +882,25 @@ public sealed class SessionService
             student.Category = NormalizeCategory(s.Category);
             if (student.Category is null && !string.IsNullOrWhiteSpace(s.Category))
                 throw new FormatException($"„{student.Name}”: nieznana kategoria „{s.Category}”.");
-            foreach (var n in s.Done ?? []) if (n >= 1 && n <= tasks.Count) student.Done.Add(n);
+            if (s.Progress is { } progress)
+                foreach (var p in progress)
+                {
+                    if (p is null || p.Number < 1 || p.Number > tasks.Count || student.Tasks.ContainsKey(p.Number)) continue;
+                    var text = p.Text?.Trim() is { Length: > 0 } t ? t[..Math.Min(t.Length, MaxResultLength)] : null;
+                    var comment = p.Comment?.Trim() is { Length: > 0 } c ? c[..Math.Min(c.Length, MaxCommentLength)] : null;
+                    var submitted = (p.Images ?? []).Where(id => id is not null && resultTypes.ContainsKey(id)).Distinct().Take(MaxResultImages).ToList();
+                    foreach (var id in submitted) resultImages[id] = (student.Id, resultTypes[id]);
+                    student.Tasks[p.Number] = new Progress
+                    {
+                        Status = p.Status,
+                        Reopened = p.Reopened is WorkStatus.New or WorkStatus.NeedsWork ? p.Reopened : WorkStatus.New,
+                        Text = text, Images = submitted, Comment = comment, SubmittedAt = p.SubmittedAt,
+                        Unlocked = p.Unlocked, AutoApproved = p.AutoApproved, Rejected = p.Rejected,
+                    };
+                }
+            else // zapis sprzed statusów: „zrobione” = zatwierdzone
+                foreach (var n in s.Done ?? [])
+                    if (n >= 1 && n <= tasks.Count) student.Get(n).Status = WorkStatus.Approved;
             students.Add(student);
         }
 
@@ -688,7 +930,9 @@ public sealed class SessionService
             _files.Clear();
             _files.AddRange(files);
             _images.Clear();
+            _resultImages.Clear();
             foreach (var (id, type) in images) _images[id] = type;
+            foreach (var (id, owner) in resultImages) _resultImages[id] = owner;
             _version++;
         }
         Changed?.Invoke();
@@ -747,7 +991,7 @@ public sealed class SessionService
             }
             for (var i = 0; i < taskCount; i++)
                 if (record.ElementAtOrDefault(firstTask + i)?.Trim() is { Length: > 0 })
-                    student.Done.Add(i + 1);
+                    student.Get(i + 1).Status = WorkStatus.Approved;
             students.Add(student);
         }
         return (tasks, students, withCategory);

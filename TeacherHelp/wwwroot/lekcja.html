@@ -10,15 +10,25 @@
   <header>
     <h1>Lekcja Informatyki</h1>
     <div class="header-right">
+      <span id="room-chip" class="chip hidden"></span>
+      <button id="change-room" type="button" class="secondary hidden">Zmień pokój</button>
       <span id="who" class="chip"></span>
       <span id="status" class="status">Łączenie…</span>
     </div>
   </header>
   <main>
     <section id="waiting" class="center hidden">
-      <div class="spinner" aria-hidden="true"></div>
-      <h2>Poczekaj, aż nauczyciel rozpocznie lekcję</h2>
-      <p class="muted">Strona przełączy się sama.</p>
+      <div id="waiting-spinner" class="spinner" aria-hidden="true"></div>
+      <h2 id="waiting-title">Poczekaj, aż nauczyciel rozpocznie lekcję</h2>
+      <p id="waiting-hint" class="muted">Strona przełączy się sama.</p>
+    </section>
+
+    <section id="rooms" class="center hidden">
+      <div class="card login-card">
+        <h2>Wybierz swoją lekcję</h2>
+        <p class="muted">Teraz trwa kilka lekcji – wybierz pokój, który podał nauczyciel.</p>
+        <div id="rooms-list" class="choices room-choices"></div>
+      </div>
     </section>
 
     <section id="login" class="center hidden">
@@ -50,7 +60,7 @@
       <div class="progress" id="progress">
         <div class="progress-head">
           <span id="progress-text" class="progress-text"></span>
-          <span class="muted hint">👆 Kliknij kafelek, gdy zrobisz zadanie. Kliknij ponownie, aby cofnąć.</span>
+          <span class="muted hint">👆 Kliknij kafelek, aby otworzyć zadanie i zgłosić wynik. Następne odblokuje się po zakończeniu poprzedniego.</span>
         </div>
         <div class="progress-bar" role="progressbar" id="progress-bar" aria-valuemin="0" aria-valuemax="100">
           <span id="progress-fill"></span>
@@ -63,11 +73,39 @@
   <dialog id="task-view" class="task-dialog">
     <form method="dialog" class="task-form">
       <h2 id="task-view-title"></h2>
-      <div id="task-view-body" class="rich"></div>
-      <div id="task-view-group" class="rich hidden"></div>
-      <ul id="task-view-files" class="files"></ul>
+      <p id="task-view-status" class="task-status hidden"></p>
+      <div id="task-view-comment" class="teacher-comment hidden">
+        <b>Nauczyciel:</b> <span id="task-view-comment-text"></span>
+      </div>
+      <div class="task-view-content">
+        <div id="task-view-body" class="rich"></div>
+        <div id="task-view-group" class="rich hidden"></div>
+        <ul id="task-view-files" class="files"></ul>
+      </div>
+      <section class="result-box" aria-label="Twoja odpowiedź">
+        <h3>Twoja odpowiedź</h3>
+        <div id="result-edit">
+          <textarea id="result-text" maxlength="5000" rows="4"
+            placeholder="Wpisz odpowiedź albo wklej zrzut ekranu (Ctrl+V)…"></textarea>
+          <div id="result-images" class="result-images"></div>
+          <div class="result-tools">
+            <button type="button" id="result-add-image" class="secondary">🖼 Dodaj obrazek</button>
+            <span id="result-busy" class="muted hidden">Wysyłanie obrazka…</span>
+            <input id="result-file" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple class="hidden">
+          </div>
+          <p id="result-hint" class="muted task-hint"></p>
+        </div>
+        <div id="result-view" class="hidden">
+          <p id="result-view-text" class="result-text"></p>
+          <div id="result-view-images" class="result-images"></div>
+          <p id="result-view-empty" class="muted">Zgłoszone bez odpowiedzi.</p>
+        </div>
+        <div id="result-error" class="error"></div>
+      </section>
       <div class="confirm-actions">
         <button type="submit" value="close" class="secondary">Zamknij</button>
+        <button type="button" id="result-withdraw" class="secondary hidden">Cofnij zgłoszenie</button>
+        <button type="button" id="result-submit" class="success">Zakończ zadanie ✓</button>
       </div>
     </form>
   </dialog>

@@ -3,30 +3,49 @@ using TeacherHelp.Session;
 
 namespace TeacherHelp.Hubs;
 
+/// <summary>Widok ucznia w pokoju: kod i nazwa pokoju oraz stan lekcji w nim.</summary>
+public sealed record RoomStudentView(string Code, string Name, StudentView View);
+
 /// <summary>
-/// Hub ucznia. Uczeń identyfikuje się tokenem otrzymanym przy dołączeniu (trzymanym w localStorage),
-/// więc odświeżenie strony nie gubi jego kliknięć. Po każdej zmianie serwer wysyła "changed",
-/// a klient pobiera swój aktualny widok przez GetView.
+/// Hub ucznia. Uczeń najpierw wybiera pokój (z listy pokoi z trwającą lekcją albo z linku ?pokoj=kod),
+/// potem identyfikuje się tokenem otrzymanym przy dołączeniu (trzymanym w localStorage osobno dla każdego pokoju),
+/// więc odświeżenie strony nie gubi jego kliknięć. Po każdej zmianie w pokoju serwer wysyła "changed",
+/// a klient pobiera swój aktualny widok przez GetView. Zmiana listy pokoi z lekcją – sygnał "rooms".
 /// </summary>
-public sealed class StudentHub(SessionService session) : Hub
+public sealed class StudentHub(RoomRegistry rooms) : Hub
 {
-    public StudentView GetView(string? token)
+    public static string Group(string room) => $"room:{room}";
+
+    /// <summary>Pokoje, w których trwa lekcja (do wyboru, gdy jest ich więcej niż jeden).</summary>
+    public IReadOnlyList<RoomChoice> GetRooms() => rooms.WithLesson();
+
+    /// <summary>Null = nie ma takiego pokoju (albo został usunięty).</summary>
+    public async Task<RoomStudentView?> GetView(string? room, string? token)
     {
-        session.Connect(Context.ConnectionId, token);
-        return session.GetStudentView(token);
+        if (rooms.Get(room) is not { } r) return null;
+        await Groups.AddToGroupAsync(Context.ConnectionId, Group(r.Code));
+        r.Session.Connect(Context.ConnectionId, token);
+        return new RoomStudentView(r.Code, r.Name, r.Session.GetStudentView(token));
     }
 
-    public JoinResult Join(string? firstName, string? lastName) => session.Join(firstName, lastName, Context.ConnectionId);
+    public JoinResult Join(string? room, string? firstName, string? lastName) =>
+        rooms.Get(room)?.Session.Join(firstName, lastName, Context.ConnectionId) ?? new JoinResult(JoinStatus.NoSession);
 
     /// <summary>Powrót do sesji: uczeń wybiera siebie z listy rozłączonych uczniów.</summary>
-    public JoinResult Claim(string? studentId) => session.Claim(studentId, Context.ConnectionId);
+    public JoinResult Claim(string? room, string? studentId) =>
+        rooms.Get(room)?.Session.Claim(studentId, Context.ConnectionId) ?? new JoinResult(JoinStatus.NoSession);
 
     /// <summary>Zamknięta karta: uczeń bez innych otwartych kart pojawia się na liście do wybrania.</summary>
     public override Task OnDisconnectedAsync(Exception? exception)
     {
-        session.Disconnect(Context.ConnectionId);
+        rooms.Disconnect(Context.ConnectionId);
         return base.OnDisconnectedAsync(exception);
     }
 
-    public bool Toggle(string? token, int number) => session.Toggle(token, number);
+    /// <summary>Zgłoszenie zadania z opcjonalnym tekstem i Id obrazków (wysłanych przez /api/student/result-images). Null = OK, inaczej komunikat.</summary>
+    public string? Submit(string? room, string? token, int number, string? text, string[]? images) =>
+        rooms.Get(room) is { } r ? r.Session.Submit(token, number, text, images) : "Ta lekcja już się skończyła.";
+
+    /// <summary>Cofnięcie zgłoszenia, którego nauczyciel jeszcze nie rozpatrzył.</summary>
+    public bool Withdraw(string? room, string? token, int number) => rooms.Get(room)?.Session.Withdraw(token, number) ?? false;
 }

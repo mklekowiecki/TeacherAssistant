@@ -40,7 +40,7 @@ public class LessonSaveTests : IDisposable
         s.Start(3, Lesson());
         s.RenameTask(2, "Tabela");
         var token = s.Join("Ala", "Nowak", "c1").Token;
-        s.Toggle(token, 2);
+        s.Approve(s.GetDashboard().Students.Single().Id, 2);
         s.LoadRoster("Kowalski Jan;B\nAla Nowak;A");
 
         var json = s.Snapshot()!.State.ToJson();
@@ -134,13 +134,13 @@ public class LessonSaveTests : IDisposable
 
         s.Start(2, Lesson());
         var token = s.Join("Ala", "Nowak", "c1").Token;
-        s.Toggle(token, 1);
+        s.Submit(token, 1, null, null);
         var name = Lesson().SaveName;
         await WaitFor(() => store.Exists(name) && store.Load(name).Students.Count == 1);
         Assert.Equal([1], store.Load(name).Students[0].Done);
 
         // Zmiana tuż przed końcem lekcji nie przepada, choć autozapis czeka jeszcze na swój termin.
-        s.Toggle(token, 2);
+        s.Submit(token, 2, null, null);
         Assert.True(saver.EndSession());
         Assert.Equal([1, 2], store.Load(name).Students[0].Done);
         Assert.False(s.IsActive);
@@ -370,6 +370,83 @@ public class LessonSaveTests : IDisposable
         using (var content = otherStorage.OpenRead(used)) Assert.NotNull(content);
         var join = restored.Join("Ala", "Nowak", "c1");
         Assert.Equal(task.Description, restored.GetStudentView(join.Token).Tasks[0].Description);
+    }
+
+    [Fact]
+    public async Task Statuses_results_and_result_images_are_saved_zipped_and_restored()
+    {
+        var store = new LessonStore(_root);
+        var storage = new FileStorage(Path.Combine(_root, ".work"));
+        var s = new SessionService();
+        s.Start(3, Lesson());
+        s.UpdateTask(2, null, null, requiresApproval: true);
+        var token = s.Join("Ala", "Nowak", "c1").Token;
+        var id = s.GetDashboard().Students.Single().Id;
+        var (sent, draft) = (Guid.NewGuid().ToString("N"), Guid.NewGuid().ToString("N"));
+        foreach (var image in new[] { sent, draft })
+        {
+            await storage.SaveAsync(image, new MemoryStream([1, 2, 3]), default);
+            Assert.True(s.AddResultImage(token, image, "image/png"));
+        }
+        s.Submit(token, 1, "odpowiedź", null);
+        s.Submit(token, 2, "zrzut", [sent]);
+        s.Reject(id, 2, "Popraw tabelę");
+        s.Submit(token, 2, "drugi zrzut", [sent]);
+        s.Unlock(id, 3);
+
+        var snapshot = s.Snapshot()!;
+        Assert.Equal(LessonState.CurrentFormat, snapshot.State.Format);
+        Assert.Equal([sent], snapshot.State.ResultImages!.Select(i => i.Id)); // obrazek bez zgłoszenia nie trafia do zapisu
+        store.Save(snapshot, storage.OpenRead);
+
+        using var zipStream = new MemoryStream();
+        store.WriteZip(Lesson().SaveName, zipStream);
+        zipStream.Position = 0;
+        var other = new LessonStore(Path.Combine(_root, "inny"));
+        using (var zip = new ZipArchive(zipStream, ZipArchiveMode.Read))
+        {
+            Assert.Contains($"rezultaty/{sent}", zip.Entries.Select(e => e.FullName));
+            var (state, prefix) = LessonStore.ReadZip(zip);
+            other.InstallZip(zip, state, prefix);
+        }
+
+        var otherStorage = new FileStorage(Path.Combine(_root, ".work2"));
+        var restored = new SessionService();
+        Assert.True(restored.Restore(await other.CopyFilesAsync(Lesson().SaveName, other.Load(Lesson().SaveName), otherStorage, default)));
+        Assert.True(restored.GetDashboard().Tasks[1].RequiresApproval);
+        var ala = restored.Join("Ala", "Nowak", "c2").Token;
+        var tasks = restored.GetStudentView(ala).Tasks;
+        Assert.Equal((WorkStatus.Approved, "odpowiedź"), (tasks[0].Status, tasks[0].ResultText));
+        Assert.Equal((WorkStatus.Submitted, "drugi zrzut", "Popraw tabelę"), (tasks[1].Status, tasks[1].ResultText, tasks[1].Comment));
+        Assert.Equal([sent], tasks[1].ResultImages);
+        Assert.False(tasks[2].Locked); // odsłonięte przez nauczyciela
+        Assert.Equal("image/png", restored.GetResultImageType(sent, ala, teacher: false));
+        Assert.Null(restored.GetResultImageType(draft, ala, teacher: false));
+        using (var content = otherStorage.OpenRead(sent)) Assert.NotNull(content);
+        Assert.True(restored.Withdraw(ala, 2)); // cofnięcie wraca do „do poprawy”
+        Assert.Equal(WorkStatus.NeedsWork, restored.GetStudentView(ala).Tasks[1].Status);
+    }
+
+    [Fact]
+    public void Old_saves_treat_done_tasks_as_approved()
+    {
+        var state = new LessonState(1, "7b", "T", Day, false, [new LessonStateTask(1, null), new LessonStateTask(2, null), new LessonStateTask(3, null)],
+            [new LessonStateStudent("Ala", "Nowak", null, [1, 2])]);
+        var s = new SessionService();
+        Assert.True(s.Restore(LessonState.FromJson(state.ToJson())));
+        var token = s.Join("Ala", "Nowak", "c1").Token;
+        Assert.Equal([WorkStatus.Approved, WorkStatus.Approved, WorkStatus.New], s.GetStudentView(token).Tasks.Select(t => t.Status));
+        Assert.False(s.GetStudentView(token).Tasks[2].Locked);
+    }
+
+    [Fact]
+    public void Template_drops_results_but_keeps_approval_setting()
+    {
+        var state = new LessonState(2, "7b", "T", Day, false, [new LessonStateTask(1, null, RequiresApproval: true)],
+            [new LessonStateStudent("Ala", "", null, [1])], ResultImages: [new LessonStateImage(Guid.NewGuid().ToString("N"), "image/png")]);
+        var template = state.AsTemplate(LessonInfo.Create("7c", "T", Day));
+        Assert.Empty(template.ResultImages!);
+        Assert.True(template.Tasks[0].RequiresApproval);
     }
 
     [Fact]

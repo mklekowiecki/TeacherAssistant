@@ -37,6 +37,15 @@ export async function api(method, url, body) {
   return res;
 }
 
+// Adresy, pod którymi uczniowie widzą serwer (ustawia teacher.js) – do linków z kodem pokoju.
+let studentBases = [];
+let onAddressChange = () => {};
+export function setStudentBases(bases) { studentBases = bases; }
+export const studentBase = () => studentBases[0] ?? location.origin;
+export function setAddressHandler(handler) { onAddressChange = handler; }
+// Moduł zmienił adres dla uczniów (np. wszedł do pokoju) – pasek aplikacji rysuje go od nowa.
+export function refreshAddress() { onAddressChange(); }
+
 // Jeden wskaźnik połączenia w nagłówku dla wszystkich hubów panelu.
 const offline = new Set();
 let connected = false;
@@ -54,9 +63,15 @@ export function setStatusError(message) {
 
 // Hub z „dashboardem”: po połączeniu i po każdym wznowieniu pobiera pełny widok, potem dostaje zmiany.
 // extra.handlers: dodatkowe wiadomości serwera ({ nazwa: funkcja }); extra.onConnected(connection) – po połączeniu i wznowieniu.
+// extra.args() – argumenty GetDashboard (np. kod pokoju lekcji).
 export function dashboardHub(url, render, extra = {}) {
   let connection = null;
+  const args = () => extra.args?.() ?? [];
   return {
+    // Wywołanie metody huba (null, gdy hub nie jest połączony).
+    async invoke(name, ...params) {
+      return connection ? connection.invoke(name, ...params) : null;
+    },
     async start() {
       await this.stop();
       connection = new signalR.HubConnectionBuilder()
@@ -69,13 +84,13 @@ export function dashboardHub(url, render, extra = {}) {
       connection.onreconnected(async () => {
         offline.delete(url);
         renderStatus();
-        render(await connection.invoke("GetDashboard"));
+        render(await connection.invoke("GetDashboard", ...args()));
         await extra.onConnected?.(connection);
       });
       await connection.start();
       connected = true;
       renderStatus();
-      render(await connection.invoke("GetDashboard"));
+      render(await connection.invoke("GetDashboard", ...args()));
       await extra.onConnected?.(connection);
     },
     async stop() {

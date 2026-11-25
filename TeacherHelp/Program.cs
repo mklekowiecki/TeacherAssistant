@@ -29,19 +29,20 @@ if (string.IsNullOrWhiteSpace(builder.Configuration[WebHostDefaults.ServerUrlsKe
 const long maxUploadBytes = 200L * 1024 * 1024;
 const long maxImportBytes = 5L * 1024 * 1024;
 const long maxImageBytes = 20L * 1024 * 1024;
+const long maxResultImageBytes = 5L * 1024 * 1024; // obrazek z odpowiedzi ucznia (przeglądarka zmniejsza go do 1600 px)
 const long maxZipBytes = 1024L * 1024 * 1024; // eksport lekcji z materiałami (web.config i nginx mają ten sam limit)
 
-builder.Services.AddSingleton<SessionService>();
 // Zapisy lekcji: domyślnie w danych aplikacji użytkownika, na którym działa serwer (katalog programu bywa tylko do odczytu – IIS, /opt).
 var savesPath = builder.Configuration["TeacherHelp:SavesPath"] is { Length: > 0 } configured
     ? configured
     : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) is { Length: > 0 } appData
         ? Path.Combine(appData, "TeacherHelp", "zapisy")
         : Path.Combine(AppContext.BaseDirectory, "zapisy");
-builder.Services.AddSingleton(new LessonStore(savesPath));
-builder.Services.AddSingleton<LessonAutoSaver>();
-builder.Services.AddHostedService(sp => sp.GetRequiredService<LessonAutoSaver>());
-builder.Services.AddSingleton(new FileStorage(Path.Combine(Path.GetTempPath(), "TeacherHelp", "files")));
+// Pokoje lekcji: pokoje.json w katalogu zapisów, każdy pokój ma własną lekcję, zapisy (pokoje/<kod>/) i pliki.
+builder.Services.AddSingleton(sp => new RoomRegistry(savesPath, Path.Combine(Path.GetTempPath(), "TeacherHelp", "files"),
+    sp.GetRequiredService<ILoggerFactory>()));
+builder.Services.AddHostedService(sp => sp.GetRequiredService<RoomRegistry>());
+builder.Services.Configure<RouteOptions>(o => o.SetParameterPolicy<RoomRouteConstraint>("room"));
 builder.Services.Configure<FormOptions>(o => o.MultipartBodyLengthLimit = maxUploadBytes);
 builder.Services.AddHostedService<SessionNotifier>();
 builder.Services.AddSingleton<SurveyService>();
@@ -78,7 +79,9 @@ builder.Services.AddRateLimiter(o =>
 });
 
 var app = builder.Build();
-app.Logger.LogInformation("Zapisy lekcji: {Path}", app.Services.GetRequiredService<LessonStore>().Root);
+var roomRegistry = app.Services.GetRequiredService<RoomRegistry>();
+app.Logger.LogInformation("Zapisy lekcji: {Path} (pokoje: {Count}, lista w {Config})",
+    Path.Combine(roomRegistry.SavesRoot, RoomRegistry.RoomsDir), roomRegistry.All().Count, roomRegistry.ConfigPath);
 
 // Publiczny adres (np. https://lekcja.szkola.pl), gdy serwer stoi w internecie – panel pokazuje go uczniom
 // zamiast adresów kart sieciowych serwera.
@@ -162,20 +165,48 @@ secured.MapGet("/addresses", (HttpRequest request) =>
     return Results.Ok(LanAddresses().Select(ip => $"http://{ip}{port}"));
 });
 
+// Pokoje lekcji: lista (też przez hub nauczyciela), dodanie, zmiana nazwy, usunięcie (tylko status w pokoje.json).
+var roomsApi = secured.MapGroup("/rooms");
+
+roomsApi.MapGet("", (RoomRegistry rooms) => Results.Ok(rooms.Summaries()));
+
+roomsApi.MapPost("", (RoomRequest req, RoomRegistry rooms) =>
+{
+    try { return Results.Ok(rooms.Create(req.Name).Summary()); }
+    catch (FormatException e) { return Results.BadRequest(e.Message); }
+});
+
+roomsApi.MapPut("/{code}", (string code, RoomRequest req, RoomRegistry rooms) =>
+{
+    try { return rooms.Rename(code, req.Name) ? Results.NoContent() : Results.NotFound("Nie ma takiego pokoju."); }
+    catch (FormatException e) { return Results.BadRequest(e.Message); }
+});
+
+roomsApi.MapDelete("/{code}", (string code, RoomRegistry rooms) => rooms.Delete(code) switch
+{
+    RoomDeleteResult.Ok => Results.NoContent(),
+    RoomDeleteResult.LessonActive => Results.Conflict("W tym pokoju trwa lekcja – najpierw ją zakończ."),
+    _ => Results.NotFound("Nie ma takiego pokoju."),
+});
+
+// Lekcja w pokoju: wszystko poniżej działa tylko na lekcji, zapisach i plikach tego pokoju.
+// {room:room} pasuje tylko do istniejącego pokoju – nieznany kod daje 404.
+var lessonApi = roomsApi.MapGroup("/{room:room}");
+
 // Nowa lekcja. Gdy zapis o tej nazwie (klasa_data_temat) już jest, a nauczyciel nie zgodził się nadpisać,
 // odpowiadamy 409 z { exists: nazwa } – panel pyta wtedy „Nadpisać czy wczytać istniejący?”.
-secured.MapPost("/session/start", async (StartRequest req, SessionService session, LessonStore store) =>
+lessonApi.MapPost("/session/start", async (StartRequest req, Room room) =>
 {
     if (req.TaskCount < 1 || req.TaskCount > SessionService.MaxTasks)
         return Results.BadRequest($"Liczba zadań musi być od 1 do {SessionService.MaxTasks}.");
-    return await WithNewLesson(req.ClassName, req.Topic, req.Overwrite, session, store,
-        lesson => Task.FromResult(session.Start(req.TaskCount, lesson)));
+    return await WithNewLesson(req.ClassName, req.Topic, req.Overwrite, room,
+        lesson => Task.FromResult(room.Session.Start(req.TaskCount, lesson)));
 });
 
 // Wznowienie lekcji ze starego pliku CSV (dawny „Eksport CSV” albo wyniki.csv z zapisu) – z klasą i tematem,
 // od których zależy autozapis.
 // Formularz czytamy ręcznie, jak przy plikach (bez antiforgery).
-secured.MapPost("/session/import", async (HttpRequest request, SessionService session, LessonStore store, CancellationToken ct) =>
+lessonApi.MapPost("/session/import", async (HttpRequest request, Room room, CancellationToken ct) =>
 {
     if (!request.HasFormContentType) return Results.BadRequest("Oczekiwano formularza z plikiem.");
     var form = await request.ReadFormAsync(ct);
@@ -184,26 +215,26 @@ secured.MapPost("/session/import", async (HttpRequest request, SessionService se
     using var buffer = new MemoryStream();
     await form.Files[0].CopyToAsync(buffer, ct);
     var csv = DecodeCsv(buffer.ToArray());
-    return await WithNewLesson(form["className"], form["topic"], form["overwrite"] == "true", session, store,
-        lesson => Task.FromResult(session.Import(csv, lesson)));
+    return await WithNewLesson(form["className"], form["topic"], form["overwrite"] == "true", room,
+        lesson => Task.FromResult(room.Session.Import(csv, lesson)));
 });
 
-secured.MapPost("/session/end", (LessonAutoSaver saver, FileStorage storage) =>
+lessonApi.MapPost("/session/end", (Room room) =>
 {
-    if (!saver.EndSession()) return Results.Conflict("Brak aktywnej sesji.");
-    storage.Clear();
+    if (!room.Saver.EndSession()) return Results.Conflict("Brak aktywnej sesji.");
+    room.Files.Clear();
     return Results.NoContent();
 });
 
-// Zapisane lekcje (okno startowe): lista, wczytanie, wczytanie jako szablon dla innej klasy, usunięcie.
-secured.MapGet("/saves", (LessonStore store) => Results.Ok(new { path = store.Root, saves = store.List() }));
+// Zapisane lekcje pokoju (okno startowe): lista, wczytanie, wczytanie jako szablon dla innej klasy, usunięcie.
+lessonApi.MapGet("/saves", (Room room) => Results.Ok(new { path = room.Store.Root, saves = room.Store.List() }));
 
-secured.MapPost("/saves/{name}/load", async (string name, SessionService session, LessonStore store, FileStorage storage, CancellationToken ct) =>
+lessonApi.MapPost("/saves/{name}/load", async (string name, Room room, CancellationToken ct) =>
 {
     try
     {
-        if (session.IsActive) return Results.Conflict("Sesja już trwa – najpierw ją zakończ.");
-        return await RestoreWithFiles(name, store.Load(name), session, store, storage, ct)
+        if (room.Session.IsActive) return Results.Conflict("Sesja już trwa – najpierw ją zakończ.");
+        return await RestoreWithFiles(name, room.Store.Load(name), room, ct)
             ? Results.NoContent() : Results.Conflict("Sesja już trwa – najpierw ją zakończ.");
     }
     catch (FileNotFoundException) { return Results.NotFound("Nie ma takiego zapisu."); }
@@ -211,25 +242,25 @@ secured.MapPost("/saves/{name}/load", async (string name, SessionService session
 });
 
 // Szablon: zadania i pliki z zapisu, bez uczniów – dla innej klasy, z dzisiejszą datą.
-secured.MapPost("/saves/{name}/template", async (string name, TemplateRequest req, SessionService session, LessonStore store, FileStorage storage, CancellationToken ct) =>
+lessonApi.MapPost("/saves/{name}/template", async (string name, TemplateRequest req, Room room, CancellationToken ct) =>
 {
     LessonState source;
-    try { source = store.Load(name); }
+    try { source = room.Store.Load(name); }
     catch (FileNotFoundException) { return Results.NotFound("Nie ma takiego zapisu."); }
     catch (FormatException e) { return Results.BadRequest(e.Message); }
-    return await WithNewLesson(req.ClassName, req.Topic, req.Overwrite, session, store,
-        lesson => RestoreWithFiles(name, source.AsTemplate(lesson), session, store, storage, ct));
+    return await WithNewLesson(req.ClassName, req.Topic, req.Overwrite, room,
+        lesson => RestoreWithFiles(name, source.AsTemplate(lesson), room, ct));
 });
 
 // Eksport zapisu do ZIP-a (lekcja.json, wyniki.csv, pliki/). Trwającą lekcję najpierw zapisujemy.
 // Pakujemy do pliku tymczasowego – ZipArchive pisze synchronicznie, a Kestrel nie pozwala na to w odpowiedzi.
-secured.MapGet("/saves/{name}/zip", (string name, LessonStore store, LessonAutoSaver saver) =>
+lessonApi.MapGet("/saves/{name}/zip", (string name, Room room) =>
 {
     var temp = new FileStream(Path.Combine(Path.GetTempPath(), $"TeacherHelp-{Guid.NewGuid():N}.zip"), FileMode.CreateNew,
         FileAccess.ReadWrite, FileShare.None, 81920, FileOptions.DeleteOnClose);
     try
     {
-        saver.WhileSaved(() => { store.WriteZip(name, temp); return true; });
+        room.Saver.WhileSaved(() => { room.Store.WriteZip(name, temp); return true; });
         temp.Position = 0;
         return Results.File(temp, "application/zip", $"{name}.zip");
     }
@@ -240,9 +271,9 @@ secured.MapGet("/saves/{name}/zip", (string name, LessonStore store, LessonAutoS
     }
 });
 
-// Wczytanie lekcji z ZIP-a: rozpakowanie jako zapis na serwerze i od razu wznowienie lekcji.
+// Wczytanie lekcji z ZIP-a: rozpakowanie jako zapis w pokoju i od razu wznowienie lekcji.
 // Plik idzie w treści żądania (bez formularza – limit formularzy to 200 MB, a ZIP z materiałami bywa większy).
-secured.MapPost("/saves/import", async (HttpRequest request, bool? overwrite, SessionService session, LessonStore store, FileStorage storage, CancellationToken ct) =>
+lessonApi.MapPost("/saves/import", async (HttpRequest request, bool? overwrite, Room room, CancellationToken ct) =>
 {
     if (request.HttpContext.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
         limit.MaxRequestBodySize = maxZipBytes;
@@ -253,10 +284,10 @@ secured.MapPost("/saves/import", async (HttpRequest request, bool? overwrite, Se
         using var zip = ZipFile.OpenRead(path);
         var (state, prefix) = LessonStore.ReadZip(zip);
         var name = state.Info.SaveName;
-        if (session.IsActive) return Results.Conflict("Sesja już trwa – najpierw ją zakończ.");
-        if (overwrite != true && store.Exists(name)) return Results.Conflict(new { exists = name });
-        store.InstallZip(zip, state, prefix);
-        return await RestoreWithFiles(name, store.Load(name), session, store, storage, ct)
+        if (room.Session.IsActive) return Results.Conflict("Sesja już trwa – najpierw ją zakończ.");
+        if (overwrite != true && room.Store.Exists(name)) return Results.Conflict(new { exists = name });
+        room.Store.InstallZip(zip, state, prefix);
+        return await RestoreWithFiles(name, room.Store.Load(name), room, ct)
             ? Results.NoContent() : Results.Conflict("Sesja już trwa – najpierw ją zakończ.");
     }
     catch (InvalidDataException) { return Results.BadRequest("To nie jest poprawny plik ZIP."); }
@@ -265,57 +296,74 @@ secured.MapPost("/saves/import", async (HttpRequest request, bool? overwrite, Se
     finally { File.Delete(path); }
 });
 
-secured.MapDelete("/saves/{name}", (string name, SessionService session, LessonStore store) =>
+lessonApi.MapDelete("/saves/{name}", (string name, Room room) =>
 {
-    if (string.Equals(session.CurrentSaveName, name, StringComparison.OrdinalIgnoreCase))
+    if (string.Equals(room.Session.CurrentSaveName, name, StringComparison.OrdinalIgnoreCase))
         return Results.Conflict("To jest zapis trwającej lekcji – najpierw ją zakończ.");
-    return store.Delete(name) ? Results.NoContent() : Results.NotFound("Nie ma takiego zapisu.");
+    return room.Store.Delete(name) ? Results.NoContent() : Results.NotFound("Nie ma takiego zapisu.");
 });
 
-secured.MapPost("/tasks", (TaskRequest req, SessionService session) =>
-    session.AddTask(req.Title) is { } task ? Results.Ok(task) : Results.Conflict("Brak aktywnej sesji lub limit zadań."));
+lessonApi.MapPost("/tasks", (TaskRequest req, Room room) =>
+    room.Session.AddTask(req.Title) is { } task ? Results.Ok(task) : Results.Conflict("Brak aktywnej sesji lub limit zadań."));
 
 // Panel zadania: tytuł i treść (HTML z edytora; oczyszczana przy wyświetlaniu u nauczyciela i ucznia).
-secured.MapPut("/tasks/{number:int}", (int number, TaskRequest req, SessionService session) =>
+lessonApi.MapPut("/tasks/{number:int}", (int number, TaskRequest req, Room room) =>
 {
-    try { return session.UpdateTask(number, req.Title, req.Description, req.GroupDescriptions) ? Results.NoContent() : Results.NotFound(); }
+    try { return room.Session.UpdateTask(number, req.Title, req.Description, req.GroupDescriptions, req.RequiresApproval) ? Results.NoContent() : Results.NotFound(); }
     catch (FormatException e) { return Results.BadRequest(e.Message); }
 });
 
 // Obrazek wklejony do treści zadania (przeglądarka już go zmniejszyła). Treść żądania = sam obrazek.
-secured.MapPost("/images", async (HttpRequest request, SessionService session, FileStorage storage, CancellationToken ct) =>
+// Adres w treści (api/images/{id}) jest bez pokoju – Id jest losowe, serwer szuka obrazka we wszystkich pokojach.
+lessonApi.MapPost("/images", async (HttpRequest request, Room room, CancellationToken ct) =>
 {
     var type = request.ContentType?.Split(';')[0].Trim().ToLowerInvariant() ?? "";
     if (!SessionService.ImageTypes.Contains(type)) return Results.BadRequest("Obsługiwane obrazki: PNG, JPEG, GIF, WebP.");
     if (request.ContentLength > maxImageBytes) return Results.BadRequest("Obrazek jest za duży (limit 20 MB).");
-    if (!session.IsActive) return Results.Conflict("Brak aktywnej sesji.");
+    if (!room.Session.IsActive) return Results.Conflict("Brak aktywnej sesji.");
     var id = Guid.NewGuid().ToString("N");
     await using (var limited = new MemoryStream())
     {
         await request.Body.CopyToAsync(limited, ct);
         if (limited.Length > maxImageBytes) return Results.BadRequest("Obrazek jest za duży (limit 20 MB).");
         limited.Position = 0;
-        await storage.SaveAsync(id, limited, ct);
+        await room.Files.SaveAsync(id, limited, ct);
     }
-    if (!session.AddImage(id, type))
+    if (!room.Session.AddImage(id, type))
     {
-        storage.Delete(id);
+        room.Files.Delete(id);
         return Results.Conflict("Brak aktywnej sesji.");
     }
     return Results.Ok(new { id, url = $"api/images/{id}" });
 });
 
-secured.MapDelete("/students/{id}", (string id, SessionService session) =>
-    session.RemoveStudent(id) ? Results.NoContent() : Results.NotFound());
+lessonApi.MapDelete("/students/{id}", (string id, Room room) =>
+    room.Session.RemoveStudent(id) ? Results.NoContent() : Results.NotFound());
 
-secured.MapPost("/students/{id}/disconnect", (string id, SessionService session) =>
-    session.DisconnectStudent(id) ? Results.NoContent() : Results.NotFound());
+lessonApi.MapPost("/students/{id}/disconnect", (string id, Room room) =>
+    room.Session.DisconnectStudent(id) ? Results.NoContent() : Results.NotFound());
 
-secured.MapPut("/students/{id}/category", (string id, CategoryRequest req, SessionService session) =>
-    session.SetCategory(id, req.Category) ? Results.NoContent() : Results.NotFound());
+// Zatwierdzanie zadań ucznia: zatwierdź (także bez zgłoszenia), do poprawy z komentarzem, odsłoń zablokowane zadanie.
+lessonApi.MapPost("/students/{id}/tasks/{number:int}/approve", (string id, int number, Room room) =>
+    room.Session.Approve(id, number) ? Results.NoContent() : Results.Conflict("Zadanie jest już zatwierdzone albo nie ma takiego ucznia."));
+
+lessonApi.MapPost("/students/{id}/tasks/{number:int}/reject", (string id, int number, RejectRequest req, Room room) =>
+{
+    try
+    {
+        return room.Session.Reject(id, number, req.Comment) ? Results.NoContent() : Results.Conflict("Uczeń nie zgłosił tego zadania.");
+    }
+    catch (FormatException e) { return Results.BadRequest(e.Message); }
+});
+
+lessonApi.MapPost("/students/{id}/tasks/{number:int}/unlock", (string id, int number, Room room) =>
+    room.Session.Unlock(id, number) ? Results.NoContent() : Results.Conflict("Zadanie jest już odsłonięte albo nie ma takiego ucznia."));
+
+lessonApi.MapPut("/students/{id}/category", (string id, CategoryRequest req, Room room) =>
+    room.Session.SetCategory(id, req.Category) ? Results.NoContent() : Results.NotFound());
 
 // Lista klasy (CSV: dane ucznia; kategoria A/B/C). Formularz czytamy ręcznie, jak przy imporcie sesji.
-secured.MapPost("/roster", async (HttpRequest request, SessionService session, CancellationToken ct) =>
+lessonApi.MapPost("/roster", async (HttpRequest request, Room room, CancellationToken ct) =>
 {
     if (!request.HasFormContentType) return Results.BadRequest("Oczekiwano formularza z plikiem.");
     var form = await request.ReadFormAsync(ct);
@@ -325,7 +373,7 @@ secured.MapPost("/roster", async (HttpRequest request, SessionService session, C
     await form.Files[0].CopyToAsync(buffer, ct);
     try
     {
-        return session.LoadRoster(DecodeCsv(buffer.ToArray())) is { } result ? Results.Ok(result) : Results.Conflict("Brak aktywnej sesji.");
+        return room.Session.LoadRoster(DecodeCsv(buffer.ToArray())) is { } result ? Results.Ok(result) : Results.Conflict("Brak aktywnej sesji.");
     }
     catch (FormatException e)
     {
@@ -334,7 +382,7 @@ secured.MapPost("/roster", async (HttpRequest request, SessionService session, C
 });
 
 // Formularz czytamy ręcznie (bez bindowania IFormFile), żeby nie wymagać tokenów antiforgery.
-secured.MapPost("/files", async (HttpRequest request, SessionService session, FileStorage storage, CancellationToken ct) =>
+lessonApi.MapPost("/files", async (HttpRequest request, Room room, CancellationToken ct) =>
 {
     if (!request.HasFormContentType) return Results.BadRequest("Oczekiwano formularza z plikami.");
     if (request.HttpContext.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
@@ -349,21 +397,21 @@ secured.MapPost("/files", async (HttpRequest request, SessionService session, Fi
     {
         var id = Guid.NewGuid().ToString("N");
         await using (var content = upload.OpenReadStream())
-            await storage.SaveAsync(id, content, ct);
-        if (session.AddFile(id, upload.FileName, upload.Length, taskNumber, categories) is { } file) added.Add(file);
+            await room.Files.SaveAsync(id, content, ct);
+        if (room.Session.AddFile(id, upload.FileName, upload.Length, taskNumber, categories) is { } file) added.Add(file);
         else
         {
-            storage.Delete(id);
+            room.Files.Delete(id);
             return Results.Conflict("Brak aktywnej sesji, nie ma takiego zadania albo nieznana grupa.");
         }
     }
     return Results.Ok(added);
 });
 
-secured.MapDelete("/files/{id}", (string id, SessionService session, FileStorage storage) =>
+lessonApi.MapDelete("/files/{id}", (string id, Room room) =>
 {
-    if (!session.RemoveFile(id)) return Results.NotFound();
-    storage.Delete(id);
+    if (!room.Session.RemoveFile(id)) return Results.NotFound();
+    room.Files.Delete(id);
     return Results.NoContent();
 });
 
@@ -426,38 +474,97 @@ secured.MapPost("/budget/import", async (HttpRequest request, BudgetService budg
 secured.MapDelete("/budget/players/{id}", (string id, BudgetService budget) =>
     budget.RemovePlayer(id) ? Results.NoContent() : Results.NotFound());
 
+// Pliki i obrazki lekcji mają losowe Id, więc adresy są bez pokoju (zostają ważne w treści zadań z zapisów) –
+// serwer szuka Id we wszystkich pokojach. Token ucznia działa tylko w jego pokoju, więc uczeń nie pobierze
+// pliku z cudzej lekcji.
+
 // Pobieranie plików: dostępne, dopóki trwa sesja. Zawsze jako załącznik (nie otwieramy HTML w przeglądarce).
 // Uczeń podaje swój token – dostaje tylko pliki swojej grupy (link przesłany koledze z innej grupy nie zadziała).
 // Nauczyciel (zalogowany) pobiera każdy plik.
-app.MapGet("/api/files/{id}", (string id, string? token, HttpContext ctx, SessionService session, FileStorage storage) =>
+app.MapGet("/api/files/{id}", (string id, string? token, HttpContext ctx, RoomRegistry rooms) =>
 {
-    var file = ctx.User.Identity?.IsAuthenticated == true ? session.GetFile(id) : session.GetFileForStudent(id, token);
-    return file is not null && storage.OpenRead(file.Id) is { } stream
-        ? Results.File(stream, "application/octet-stream", file.Name)
-        : Results.NotFound();
+    var teacher = ctx.User.Identity?.IsAuthenticated == true;
+    foreach (var room in rooms.All())
+    {
+        var file = teacher ? room.Session.GetFile(id) : room.Session.GetFileForStudent(id, token);
+        if (file is not null)
+            return room.Files.OpenRead(file.Id) is { } stream ? Results.File(stream, "application/octet-stream", file.Name) : Results.NotFound();
+    }
+    return Results.NotFound();
 });
 
 // Obrazki z treści zadań: dla każdego, kto zna adres (Id jest losowe), dopóki trwa lekcja.
 // Typ z listy obrazków rastrowych i nosniff – przeglądarka nie potraktuje pliku jako HTML-a ani skryptu.
-app.MapGet("/api/images/{id}", (string id, HttpContext ctx, SessionService session, FileStorage storage) =>
+app.MapGet("/api/images/{id}", (string id, HttpContext ctx, RoomRegistry rooms) =>
 {
-    if (session.GetImageType(id) is not { } type || storage.OpenRead(id) is not { } stream) return Results.NotFound();
-    ctx.Response.Headers.XContentTypeOptions = "nosniff";
-    ctx.Response.Headers.CacheControl = "private, max-age=86400";
-    return Results.File(stream, type);
+    foreach (var room in rooms.All())
+    {
+        if (room.Session.GetImageType(id) is not { } type) continue;
+        if (room.Files.OpenRead(id) is not { } stream) return Results.NotFound();
+        ctx.Response.Headers.XContentTypeOptions = "nosniff";
+        ctx.Response.Headers.CacheControl = "private, max-age=86400";
+        return Results.File(stream, type);
+    }
+    return Results.NotFound();
+});
+
+// Obrazek do odpowiedzi ucznia (zrzut ekranu wklejony Ctrl+V albo plik). Treść żądania = sam obrazek, uczeń podaje token
+// (z niego wiadomo, w którym pokoju jest uczeń).
+app.MapPost("/api/student/result-images", async (string? token, HttpRequest request, RoomRegistry rooms, CancellationToken ct) =>
+{
+    var type = request.ContentType?.Split(';')[0].Trim().ToLowerInvariant() ?? "";
+    if (!SessionService.ImageTypes.Contains(type)) return Results.BadRequest("Obsługiwane obrazki: PNG, JPEG, GIF, WebP.");
+    if (request.ContentLength > maxResultImageBytes) return Results.BadRequest("Obrazek jest za duży (limit 5 MB).");
+    if (rooms.All().FirstOrDefault(r => r.Session.CanAddResultImage(token)) is not { } room)
+        return Results.Conflict("Nie można teraz dodać obrazka (brak lekcji albo za dużo obrazków).");
+    var id = Guid.NewGuid().ToString("N");
+    await using (var buffer = new MemoryStream())
+    {
+        // Czytamy najwyżej limit + 1 bajt – żądanie bez Content-Length nie zapełni pamięci.
+        var chunk = new byte[81920];
+        int read;
+        while ((read = await request.Body.ReadAsync(chunk, ct)) > 0)
+        {
+            buffer.Write(chunk, 0, read);
+            if (buffer.Length > maxResultImageBytes) return Results.BadRequest("Obrazek jest za duży (limit 5 MB).");
+        }
+        buffer.Position = 0;
+        await room.Files.SaveAsync(id, buffer, ct);
+    }
+    if (!room.Session.AddResultImage(token, id, type))
+    {
+        room.Files.Delete(id);
+        return Results.Conflict("Nie można teraz dodać obrazka (brak lekcji albo za dużo obrazków).");
+    }
+    return Results.Ok(new { id });
+});
+
+// Obrazki z odpowiedzi: tylko dla nauczyciela i ucznia, który je wysłał.
+app.MapGet("/api/result-images/{id}", (string id, string? token, HttpContext ctx, RoomRegistry rooms) =>
+{
+    var teacher = ctx.User.Identity?.IsAuthenticated == true;
+    foreach (var room in rooms.All())
+    {
+        if (room.Session.GetResultImageType(id, token, teacher) is not { } type) continue;
+        if (room.Files.OpenRead(id) is not { } stream) return Results.NotFound();
+        ctx.Response.Headers.XContentTypeOptions = "nosniff";
+        ctx.Response.Headers.CacheControl = "private, max-age=86400";
+        return Results.File(stream, type);
+    }
+    return Results.NotFound();
 });
 
 app.Run();
 
 // Wspólne dla nowej lekcji, importu CSV i szablonu: opis lekcji z dzisiejszą datą i pytanie o nadpisanie istniejącego zapisu.
-static async Task<IResult> WithNewLesson(string? className, string? topic, bool overwrite, SessionService session, LessonStore store,
+static async Task<IResult> WithNewLesson(string? className, string? topic, bool overwrite, Room room,
     Func<LessonInfo, Task<bool>> start)
 {
     try
     {
         var lesson = LessonInfo.Create(className, topic, DateOnly.FromDateTime(DateTime.Now));
-        if (session.IsActive) return Results.Conflict("Sesja już trwa – najpierw ją zakończ.");
-        if (!overwrite && store.Exists(lesson.SaveName)) return Results.Conflict(new { exists = lesson.SaveName });
+        if (room.Session.IsActive) return Results.Conflict("Sesja już trwa – najpierw ją zakończ.");
+        if (!overwrite && room.Store.Exists(lesson.SaveName)) return Results.Conflict(new { exists = lesson.SaveName });
         return await start(lesson) ? Results.NoContent() : Results.Conflict("Sesja już trwa – najpierw ją zakończ.");
     }
     catch (FormatException e)
@@ -467,20 +574,21 @@ static async Task<IResult> WithNewLesson(string? className, string? topic, bool 
 }
 
 // Kopiuje pliki zapisu do katalogu roboczego lekcji i odtwarza lekcję. Przy niepowodzeniu sprząta skopiowane pliki.
-static async Task<bool> RestoreWithFiles(string saveName, LessonState state, SessionService session, LessonStore store, FileStorage storage, CancellationToken ct)
+static async Task<bool> RestoreWithFiles(string saveName, LessonState state, Room room, CancellationToken ct)
 {
-    var withFiles = await store.CopyFilesAsync(saveName, state, storage, ct);
+    var withFiles = await room.Store.CopyFilesAsync(saveName, state, room.Files, ct);
     var restored = false;
     try
     {
-        restored = session.Restore(withFiles);
+        restored = room.Session.Restore(withFiles);
         return restored;
     }
     finally
     {
         if (!restored)
-            foreach (var id in (withFiles.Files ?? []).Select(f => f.Id).Concat((withFiles.Images ?? []).Select(i => i.Id)))
-                storage.Delete(id);
+            foreach (var id in (withFiles.Files ?? []).Select(f => f.Id).Concat((withFiles.Images ?? []).Select(i => i.Id))
+                .Concat((withFiles.ResultImages ?? []).Select(i => i.Id)))
+                room.Files.Delete(id);
     }
 }
 
@@ -511,9 +619,11 @@ static string DecodeCsv(byte[] bytes)
 }
 
 record LoginRequest(string? Password);
+record RoomRequest(string? Name);
 record StartRequest(int TaskCount, string? ClassName, string? Topic, bool Overwrite);
 record TemplateRequest(string? ClassName, string? Topic, bool Overwrite);
-record TaskRequest(string? Title, string? Description = null, Dictionary<string, string?>? GroupDescriptions = null);
+record TaskRequest(string? Title, string? Description = null, Dictionary<string, string?>? GroupDescriptions = null, bool? RequiresApproval = null);
+record RejectRequest(string? Comment);
 record CategoryRequest(string? Category);
 record SurveyStartRequest(string?[]? Questions, bool Named);
 

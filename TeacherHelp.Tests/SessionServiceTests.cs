@@ -47,22 +47,149 @@ public class SessionServiceTests
         Assert.All(students, st => Assert.True(st.Connected));
     }
 
+    private static StudentTaskView TaskOf(SessionService s, string? token, int number) => s.GetStudentView(token).Tasks[number - 1];
+
     [Fact]
-    public void Toggle_marks_and_unmarks_in_any_order()
+    public void Next_task_is_locked_until_previous_is_approved()
     {
         var s = new SessionService();
-        s.Start(5);
+        s.Start(3);
+        s.UpdateTask(2, "Pętle", "<p>Treść</p>");
         var token = s.Join("Ala", "Nowak", C()).Token;
 
-        Assert.True(s.Toggle(token, 4));
-        Assert.True(s.Toggle(token, 2));
-        Assert.Equal([2, 4], s.GetStudentView(token).Tasks.Where(t => t.Done).Select(t => t.Number));
+        Assert.False(TaskOf(s, token, 1).Locked);
+        var locked = TaskOf(s, token, 2);
+        Assert.True(locked.Locked);
+        Assert.Equal("Pętle", locked.Title);
+        Assert.Null(locked.Description); // treści zablokowanego zadania serwer nie wysyła
+        Assert.Equal("To zadanie jest jeszcze zablokowane.", s.Submit(token, 2, null, null));
 
-        Assert.True(s.Toggle(token, 4));
-        Assert.Equal([2], s.GetStudentView(token).Tasks.Where(t => t.Done).Select(t => t.Number));
+        // Zadanie bez zatwierdzania: zgłoszenie od razu zatwierdza i odsłania następne.
+        Assert.Null(s.Submit(token, 1, "gotowe", null));
+        Assert.Equal(WorkStatus.Approved, TaskOf(s, token, 1).Status);
+        Assert.True(TaskOf(s, token, 1).CanWithdraw);
+        Assert.False(TaskOf(s, token, 2).Locked);
+        Assert.Equal("<p>Treść</p>", TaskOf(s, token, 2).Description);
+        Assert.True(TaskOf(s, token, 3).Locked);
 
-        Assert.False(s.Toggle(token, 6));
-        Assert.False(s.Toggle("unknown", 1));
+        // Cofnięcie zgłoszenia znowu blokuje następne zadanie; odpowiedź zostaje do poprawienia.
+        Assert.True(s.Withdraw(token, 1));
+        Assert.Equal(WorkStatus.New, TaskOf(s, token, 1).Status);
+        Assert.Equal("gotowe", TaskOf(s, token, 1).ResultText);
+        Assert.True(TaskOf(s, token, 2).Locked);
+        Assert.False(s.Withdraw(token, 1));
+        Assert.Equal("Nie ma takiego zadania.", s.Submit(token, 9, null, null));
+        Assert.Equal("Nie ma takiego zadania.", s.Submit("nieznany", 1, null, null));
+    }
+
+    [Fact]
+    public void Task_requiring_approval_goes_through_teacher_with_comment()
+    {
+        var s = new SessionService();
+        s.Start(2);
+        s.UpdateTask(1, null, null, requiresApproval: true);
+        var token = s.Join("Ala", "Nowak", C()).Token;
+        var id = s.GetDashboard().Students.Single().Id;
+
+        Assert.Null(s.Submit(token, 1, "x = 5", null));
+        Assert.Equal(WorkStatus.Submitted, TaskOf(s, token, 1).Status);
+        Assert.True(TaskOf(s, token, 2).Locked); // czeka na nauczyciela
+        Assert.Equal("To zadanie jest już zgłoszone.", s.Submit(token, 1, "inaczej", null));
+        Assert.Equal(1, s.GetDashboard().Stats[0].PendingCount);
+
+        Assert.Throws<FormatException>(() => s.Reject(id, 1, "  "));
+        Assert.True(s.Reject(id, 1, "Sprawdź znak"));
+        var rejected = TaskOf(s, token, 1);
+        Assert.Equal((WorkStatus.NeedsWork, "Sprawdź znak"), (rejected.Status, rejected.Comment));
+        Assert.Null(rejected.ResultText); // uczeń zaczyna od pustego pola…
+        Assert.Equal("x = 5", s.GetDashboard().Students.Single().Progress![0].Text); // …a nauczyciel widzi ostatnie zgłoszenie
+        Assert.False(s.Reject(id, 1, "znowu")); // nic nie czeka
+
+        Assert.Null(s.Submit(token, 1, "x = -5", null));
+        Assert.Equal("Sprawdź znak", TaskOf(s, token, 1).Comment); // komentarz zostaje przy nowym zgłoszeniu
+        Assert.True(s.Withdraw(token, 1));
+        Assert.Equal(WorkStatus.NeedsWork, TaskOf(s, token, 1).Status); // wraca do „do poprawy”
+        Assert.Equal("x = -5", TaskOf(s, token, 1).ResultText);
+        Assert.Null(s.Submit(token, 1, "x = -5", null));
+
+        Assert.True(s.Approve(id, 1));
+        var approved = TaskOf(s, token, 1);
+        Assert.Equal((WorkStatus.Approved, null, false), (approved.Status, approved.Comment, approved.CanWithdraw));
+        Assert.False(s.Withdraw(token, 1)); // zatwierdzone przez nauczyciela
+        Assert.False(TaskOf(s, token, 2).Locked);
+        Assert.Equal([1], s.GetDashboard().Students.Single().Done);
+    }
+
+    [Fact]
+    public void Teacher_can_unlock_next_task_or_approve_without_submission()
+    {
+        var s = new SessionService();
+        s.Start(3);
+        var token = s.Join("Ala", "Nowak", C()).Token;
+        var id = s.GetDashboard().Students.Single().Id;
+
+        Assert.True(s.Unlock(id, 2));
+        Assert.False(s.Unlock(id, 2));
+        Assert.False(TaskOf(s, token, 2).Locked);
+        Assert.Equal(WorkStatus.New, TaskOf(s, token, 1).Status); // poprzednie zostaje, jak było
+        Assert.True(TaskOf(s, token, 3).Locked);
+
+        Assert.True(s.Approve(id, 2)); // bez zgłoszenia
+        Assert.False(TaskOf(s, token, 3).Locked);
+        Assert.False(s.Approve(id, 2));
+        Assert.False(s.Approve("nieznany", 1));
+    }
+
+    [Fact]
+    public void Turning_approval_off_approves_waiting_submissions()
+    {
+        var s = new SessionService();
+        s.Start(2);
+        s.UpdateTask(1, null, null, requiresApproval: true);
+        var token = s.Join("Ala", "Nowak", C()).Token;
+        s.Submit(token, 1, null, null);
+
+        Assert.True(s.UpdateTask(1, null, null)); // bez zmiany ustawienia
+        Assert.Equal(WorkStatus.Submitted, TaskOf(s, token, 1).Status);
+        Assert.True(s.UpdateTask(1, null, null, requiresApproval: false));
+        Assert.Equal(WorkStatus.Approved, TaskOf(s, token, 1).Status);
+    }
+
+    [Fact]
+    public void Result_images_belong_to_the_student_who_sent_them()
+    {
+        var s = new SessionService();
+        s.Start(1);
+        var ala = s.Join("Ala", "Nowak", C()).Token;
+        var ola = s.Join("Ola", "Kot", C()).Token;
+        var image = Guid.NewGuid().ToString("N");
+
+        Assert.False(s.AddResultImage(ala, image, "image/svg+xml"));
+        Assert.True(s.AddResultImage(ala, image, "image/png"));
+        Assert.Equal("Nie udało się dołączyć obrazka – wklej go jeszcze raz.", s.Submit(ola, 1, null, [image]));
+        Assert.Equal("Możesz dołączyć najwyżej 3 obrazki.",
+            s.Submit(ala, 1, null, [.. Enumerable.Range(0, 4).Select(_ => Guid.NewGuid().ToString("N"))]));
+        Assert.Null(s.Submit(ala, 1, null, [image]));
+
+        Assert.Equal([image], TaskOf(s, ala, 1).ResultImages);
+        Assert.Equal("image/png", s.GetResultImageType(image, ala, teacher: false));
+        Assert.Null(s.GetResultImageType(image, ola, teacher: false));
+        Assert.Equal("image/png", s.GetResultImageType(image, null, teacher: true));
+    }
+
+    [Fact]
+    public void Files_of_locked_tasks_are_not_given_to_student()
+    {
+        var s = new SessionService();
+        s.Start(2);
+        var token = s.Join("Ala", "Nowak", C()).Token;
+        var file = s.AddFile(Guid.NewGuid().ToString("N"), "karta.pdf", 1, 2)!;
+
+        Assert.Empty(TaskOf(s, token, 2).Files);
+        Assert.Null(s.GetFileForStudent(file.Id, token));
+        s.Submit(token, 1, null, null);
+        Assert.Single(TaskOf(s, token, 2).Files);
+        Assert.NotNull(s.GetFileForStudent(file.Id, token));
     }
 
     [Fact]
@@ -73,8 +200,8 @@ public class SessionServiceTests
         var a = s.Join("A", "Nowak", C()).Token;
         s.Join("B", "Nowak", C());
         var c = s.Join("C", "Nowak", C()).Token;
-        s.Toggle(a, 1);
-        s.Toggle(c, 1);
+        s.Submit(a, 1, null, null);
+        s.Submit(c, 1, null, null);
 
         var stats = s.GetDashboard().Stats;
         Assert.Equal(67, stats[0].Percent);
@@ -144,7 +271,7 @@ public class SessionServiceTests
         s.Start(1);
         var v1 = s.GetDashboard().Version;
         var token = s.Join("Ala", "Nowak", C()).Token;
-        s.Toggle(token, 1);
+        s.Submit(token, 1, null, null);
 
         Assert.Equal(3, fired);
         Assert.True(s.GetDashboard().Version > v1);
@@ -157,7 +284,7 @@ public class SessionServiceTests
         s.Start(2);
         s.RenameTask(2, "Pętle; for");
         var token = s.Join("=HYPERLINK()", "Nowak", C()).Token;
-        s.Toggle(token, 1);
+        s.Submit(token, 1, null, null);
 
         var lines = s.ExportCsv().TrimEnd().Split(Environment.NewLine);
         Assert.Equal("Imię;Nazwisko;Zadanie 1;\"2. Pętle; for\"", lines[0]);
@@ -175,6 +302,7 @@ public class SessionServiceTests
         Assert.NotNull(s.AddFile("g", "plan.pdf", 10, null));
         Assert.NotNull(s.AddFile("t2", "dane.csv", 20, 2));
         Assert.Null(s.AddFile("t3", "x.txt", 1, 3));
+        s.Submit(token, 1, null, null); // pliki zadania 2 widać dopiero po odsłonięciu zadania
 
         var view = s.GetStudentView(token);
         Assert.Equal(["plan.pdf"], view.Files.Select(f => f.Name));
@@ -221,9 +349,10 @@ public class SessionServiceTests
         source.RenameTask(2, "Pętle; \"for\"");
         var ala = source.Join("Ala", "Nowak", C()).Token;
         var hacker = source.Join("=1+1", "-Kowalski", C()).Token;
-        source.Toggle(ala, 1);
-        source.Toggle(ala, 3);
-        source.Toggle(hacker, 2);
+        var ids = source.GetDashboard().Students.Select(st => st.Id).ToList();
+        source.Submit(ala, 1, null, null);
+        source.Approve(ids[0], 3); // nauczyciel może zatwierdzić też zablokowane zadanie
+        source.Approve(ids[1], 2);
         var csv = source.ExportCsv();
 
         var s = new SessionService();
@@ -287,7 +416,7 @@ public class SessionServiceTests
         s.Start(2);
         var oldTab = C();
         var oldToken = s.Join("Ala", "Nowak", oldTab).Token;
-        s.Toggle(oldToken, 1);
+        s.Submit(oldToken, 1, null, null);
         s.Connect(oldTab, oldToken);
         Assert.Empty(s.GetStudentView(null).Disconnected);
 
@@ -339,8 +468,8 @@ public class SessionServiceTests
         var s = new SessionService();
         s.Start(2);
         var token = s.Join("Ala", "Nowak", C()).Token;
-        s.Toggle(token, 2);
         var id = s.GetDashboard().Students.Single().Id;
+        s.Approve(id, 2);
 
         Assert.True(s.DisconnectStudent(id));
         Assert.False(s.DisconnectStudent(id));
@@ -402,7 +531,7 @@ public class SessionServiceTests
         var s = new SessionService();
         s.Start(2);
         var jan = s.Join("jan", "KOWALSKI", C()).Token;
-        s.Toggle(jan, 2);
+        s.Approve(s.GetDashboard().Students.Single().Id, 2);
         s.Join("Spoza", "Listy", C());
 
         Assert.Equal(new RosterResult(2, 1), s.LoadRoster(Roster));
