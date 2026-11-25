@@ -557,7 +557,8 @@ public sealed class SessionService
             var state = new LessonState(
                 LessonState.CurrentFormat, lesson.ClassName, lesson.Topic, lesson.Date, _rosterOnly,
                 _tasks.Select(t => new LessonStateTask(t.Number, t.Title)).ToList(),
-                _students.Select(s => new LessonStateStudent(s.FirstName, s.LastName, s.Category, s.Done.ToList())).ToList());
+                _students.Select(s => new LessonStateStudent(s.FirstName, s.LastName, s.Category, s.Done.ToList())).ToList(),
+                _files.Select(f => new LessonStateFile(f.Id, f.Name, f.Size, f.TaskNumber, f.Categories)).ToList());
             return new LessonSnapshot(_version, state, ExportCsv()); // Lock jest rekurencyjny
         }
     }
@@ -565,6 +566,7 @@ public sealed class SessionService
     /// <summary>
     /// Odtwarza lekcję z zapisu (<c>lekcja.json</c>). Uczniowie są rozłączeni – wybiorą siebie z listy.
     /// False, gdy sesja już trwa; <see cref="FormatException"/> z opisem, gdy zapis jest błędny.
+    /// Zawartość plików musi już leżeć w <see cref="FileStorage"/> pod ich Id – kopiuje ją wywołujący.
     /// </summary>
     public bool Restore(LessonState state)
     {
@@ -589,6 +591,19 @@ public sealed class SessionService
             students.Add(student);
         }
 
+        var files = new List<SharedFile>();
+        foreach (var f in state.Files ?? [])
+        {
+            if (f is null || !IsFileId(f.Id) || files.Any(o => o.Id == f.Id))
+                throw new FormatException("Nieprawidłowy identyfikator pliku w zapisie.");
+            if (f.TaskNumber is < 1 || f.TaskNumber > tasks.Count)
+                throw new FormatException($"Plik „{f.Name}” jest przypisany do nieistniejącego zadania.");
+            var groups = new SortedSet<string>(StringComparer.Ordinal);
+            foreach (var c in f.Categories ?? [])
+                groups.Add(NormalizeCategory(c) ?? throw new FormatException($"Plik „{f.Name}”: nieznana grupa „{c}”."));
+            files.Add(new SharedFile(f.Id, NormalizeFileName(f.Name), f.Size, f.TaskNumber, groups.ToList()));
+        }
+
         lock (_lock)
         {
             if (_active) return false;
@@ -600,6 +615,7 @@ public sealed class SessionService
             _students.Clear();
             _students.AddRange(students);
             _files.Clear();
+            _files.AddRange(files);
             _version++;
         }
         Changed?.Invoke();
@@ -707,6 +723,9 @@ public sealed class SessionService
     }
 
     private static string NewId() => Guid.NewGuid().ToString("N");
+
+    /// <summary>Id pliku to Guid w formacie "N" – tylko taki może być nazwą pliku na dysku (nie wyjdzie poza katalog).</summary>
+    public static bool IsFileId(string? id) => Guid.TryParseExact(id, "N", out _);
 
     private static string? NormalizeName(string? name)
     {

@@ -3,7 +3,7 @@
 #   1. publikuje aplikację z kodu (wymaga .NET 10 SDK) albo bierze gotowy folder --publish-path,
 #      zawsze jako self-contained – na serwerze nie trzeba instalować .NET,
 #   2. tworzy użytkownika systemowego i usługę systemd (start z systemem, restart po awarii),
-#   3. stawia nginx jako reverse proxy (WebSockets dla SignalR, wysyłka plików do 200 MB),
+#   3. stawia nginx jako reverse proxy (WebSockets dla SignalR, wysyłka plików do 200 MB, ZIP lekcji do 1 GB),
 #   4. opcjonalnie: HTTPS z Let's Encrypt (--domain), gdy serwer ma być dostępny z internetu,
 #   5. otwiera port w zaporze ufw, jeśli jest włączona.
 #
@@ -249,8 +249,8 @@ server {
     listen [::]:${PORT};
     server_name ${SERVER_NAME};
 
-    # Tyle samo co limit wysyłki plików w aplikacji.
-    client_max_body_size 200m;
+    # Tyle samo co limit wczytania lekcji z ZIP-a (pojedyncze pliki aplikacja ogranicza do 200 MB).
+    client_max_body_size 1024m;
 
     location / {
         proxy_pass         http://127.0.0.1:${APP_PORT};

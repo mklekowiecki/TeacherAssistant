@@ -18,11 +18,15 @@ public sealed class LessonAutoSaver : IHostedService, IDisposable
     private (string Name, long Version)? _saved;
     private int _pending; // 1 = zapis już zaplanowany
 
-    public LessonAutoSaver(SessionService session, LessonStore store, ILogger<LessonAutoSaver> logger)
+    private readonly FileStorage? _files;
+
+    /// <param name="files">Zawartość udostępnionych plików – dokopiowywana do zapisu (null = zapis bez plików).</param>
+    public LessonAutoSaver(SessionService session, LessonStore store, ILogger<LessonAutoSaver> logger, FileStorage? files = null)
     {
         _session = session;
         _store = store;
         _logger = logger;
+        _files = files;
         _timer = new Timer(_ => SaveNow());
     }
 
@@ -64,13 +68,27 @@ public sealed class LessonAutoSaver : IHostedService, IDisposable
         }
     }
 
+    /// <summary>
+    /// Wykonuje <paramref name="action"/> (np. pakowanie do ZIP-a), gdy żaden zapis nie trwa – najpierw zapisuje
+    /// bieżący stan, więc ZIP trwającej lekcji ma ostatnie zmiany, a autozapis nie podmienia plików w trakcie.
+    /// </summary>
+    public T WhileSaved<T>(Func<T> action)
+    {
+        lock (_saveLock)
+        {
+            Interlocked.Exchange(ref _pending, 0);
+            if (_session.Snapshot() is { } snapshot) Write(snapshot);
+            return action();
+        }
+    }
+
     private void Write(LessonSnapshot snapshot)
     {
         var key = (snapshot.State.Info.SaveName, snapshot.Version);
         if (_saved == key) return;
         try
         {
-            _store.Save(snapshot);
+            _store.Save(snapshot, _files is null ? null : _files.OpenRead);
             _saved = key;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

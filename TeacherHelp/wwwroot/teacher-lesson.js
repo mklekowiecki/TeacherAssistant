@@ -3,6 +3,7 @@ import { $, el, api, errorText, unauthorized, dashboardHub, setTileInfo } from "
 
 let lastVersion = -1;
 let idle = null; // czy widać okno startowe (lista zapisów odświeżana przy wejściu na nie)
+let currentSave = null; // nazwa zapisu trwającej lekcji
 
 function show(section) {
   for (const id of ["idle", "session"]) $(id).classList.toggle("hidden", id !== section);
@@ -70,6 +71,8 @@ function render(d) {
   idle = false;
 
   const lesson = d.lesson;
+  currentSave = lesson?.saveName ?? null;
+  $("lesson-zip").classList.toggle("hidden", !lesson);
   $("lesson-title").textContent = lesson ? `${lesson.className} · ${lesson.topic} · ${formatDate(lesson.date)}` : "Lekcja";
   $("lesson-save").textContent = lesson ? `Zapisywana automatycznie jako „${lesson.saveName}”` : "Bez autozapisu";
 
@@ -263,13 +266,14 @@ function renderSaves(saves) {
     if (!s.broken) {
       actions.append(
         button("Wczytaj", "", () => loadSave(s)),
-        button("Szablon", "secondary", () => openTemplate(s)));
+        button("Szablon", "secondary", () => openTemplate(s)),
+        button("ZIP", "secondary", () => { location.href = saveUrl(s.name, "/zip"); }));
     }
     actions.append(button("Usuń", "danger", () => deleteSave(s)));
     const modified = new Date(s.modified).toLocaleString("pl-PL", { dateStyle: "short", timeStyle: "short" });
     if (s.broken) {
       return el("tr", {},
-        el("td", { className: "broken", colSpan: 5, textContent: `${s.name} – uszkodzony zapis` }),
+        el("td", { className: "broken", colSpan: 6, textContent: `${s.name} – uszkodzony zapis` }),
         el("td", { textContent: modified }),
         actions);
     }
@@ -279,6 +283,7 @@ function renderSaves(saves) {
       el("td", { textContent: s.topic }),
       el("td", { textContent: s.tasks }),
       el("td", { textContent: s.students }),
+      el("td", { textContent: s.files }),
       el("td", { textContent: modified }),
       actions);
   }));
@@ -295,6 +300,33 @@ async function deleteSave(s) {
   try { await api("DELETE", saveUrl(s.name)); } catch (e) { $("saves-error").textContent = e.message; }
   await loadSaves();
 }
+
+// Wczytanie lekcji z ZIP-a: plik idzie w treści żądania; ta sama nazwa zapisu = pytanie o nadpisanie.
+$("zip-form").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  $("zip-error").textContent = "";
+  const input = $("zip-input");
+  const button = ev.submitter;
+  button.disabled = true;
+  button.textContent = "Wczytywanie…";
+  try {
+    const started = await startLesson(overwrite => fetch(`api/teacher/saves/import?overwrite=${overwrite}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/zip" },
+      body: input.files[0],
+    }).then(async res => {
+      if (res.status === 401) { await unauthorized(); throw new Error("Wymagane logowanie"); }
+      if (res.status === 413) throw new Error("Plik jest za duży (limit 1 GB).");
+      return res;
+    }));
+    if (started) input.value = "";
+  } catch (e) {
+    $("zip-error").textContent = e.message;
+  } finally {
+    button.disabled = false;
+    button.textContent = "Wczytaj z ZIP-a";
+  }
+});
 
 let templateSource = null;
 
@@ -400,8 +432,9 @@ $("roster-form").addEventListener("submit", async ev => {
 });
 
 $("lesson-export").addEventListener("click", () => { location.href = "api/teacher/export.csv"; });
+$("lesson-zip").addEventListener("click", () => { if (currentSave) location.href = saveUrl(currentSave, "/zip"); });
 
 $("end").addEventListener("click", async () => {
-  if (!confirm("Zakończyć lekcję?\nStan jest zapisany na serwerze – wczytasz go z listy „Zapisane lekcje”.\nUdostępnione pliki zostaną usunięte.")) return;
+  if (!confirm("Zakończyć lekcję?\nStan i udostępnione pliki są zapisane na serwerze – wczytasz je z listy „Zapisane lekcje”.")) return;
   try { await api("POST", "api/teacher/session/end"); } catch (e) { alert(e.message); }
 });

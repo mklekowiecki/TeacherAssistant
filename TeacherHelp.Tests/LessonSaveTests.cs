@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using Microsoft.Extensions.Logging.Abstractions;
 using TeacherHelp.Session;
 
@@ -156,6 +157,142 @@ public class LessonSaveTests : IDisposable
         s.Start(2);
         saver.SaveNow();
         Assert.Empty(store.List());
+    }
+
+    /// <summary>Lekcja z dwoma plikami (jeden dla zadania 1 i grupy A, drugi ogólny), zapisana w <paramref name="store"/>.</summary>
+    private async Task<(SessionService Session, FileStorage Storage, string A, string B)> LessonWithFiles(LessonStore store)
+    {
+        var storage = new FileStorage(Path.Combine(_root, ".work"));
+        var s = new SessionService();
+        s.Start(2, Lesson());
+        var (a, b) = (Guid.NewGuid().ToString("N"), Guid.NewGuid().ToString("N"));
+        await storage.SaveAsync(a, new MemoryStream("zadanie"u8.ToArray()), default);
+        await storage.SaveAsync(b, new MemoryStream("ogólny"u8.ToArray()), default);
+        s.AddFile(a, "karta.pdf", 7, 1, ["A"]);
+        s.AddFile(b, "notatki.docx", 7, null);
+        using var saver = new LessonAutoSaver(s, store, NullLogger<LessonAutoSaver>.Instance, storage);
+        saver.SaveNow();
+        return (s, storage, a, b);
+    }
+
+    private static string Read(FileStorage storage, string id)
+    {
+        using var reader = new StreamReader(storage.OpenRead(id)!);
+        return reader.ReadToEnd();
+    }
+
+    [Fact]
+    public async Task Files_are_saved_with_lesson_and_come_back_on_restore()
+    {
+        var store = new LessonStore(_root);
+        var (s, storage, a, b) = await LessonWithFiles(store);
+        var dir = Path.Combine(_root, Lesson().SaveName, LessonStore.FilesDir);
+        Assert.Equal(new[] { a, b }.Order(), Directory.GetFiles(dir).Select(Path.GetFileName).Order());
+
+        // Usunięty plik znika też z zapisu.
+        s.RemoveFile(b);
+        using (var saver = new LessonAutoSaver(s, store, NullLogger<LessonAutoSaver>.Instance, storage)) saver.SaveNow();
+        Assert.Equal([a], Directory.GetFiles(dir).Select(Path.GetFileName));
+
+        storage.Clear(); // koniec lekcji / restart serwera
+        var restored = new SessionService();
+        var state = await store.CopyFilesAsync(Lesson().SaveName, store.Load(Lesson().SaveName), storage, default);
+        Assert.True(restored.Restore(state));
+        var file = Assert.Single(restored.GetDashboard().Files);
+        Assert.Equal((a, "karta.pdf", 1, "A"), (file.Id, file.Name, file.TaskNumber, file.Categories.Single()));
+        Assert.Equal("zadanie", Read(storage, a));
+    }
+
+    [Fact]
+    public async Task Missing_file_content_is_dropped_on_restore()
+    {
+        var store = new LessonStore(_root);
+        var (_, storage, a, b) = await LessonWithFiles(store);
+        File.Delete(Path.Combine(_root, Lesson().SaveName, LessonStore.FilesDir, a));
+        storage.Clear();
+        var state = await store.CopyFilesAsync(Lesson().SaveName, store.Load(Lesson().SaveName), storage, default);
+        Assert.Equal([b], state.Files!.Select(f => f.Id));
+    }
+
+    [Fact]
+    public async Task Zip_export_and_import_round_trip()
+    {
+        var store = new LessonStore(_root);
+        await LessonWithFiles(store);
+        using var zipStream = new MemoryStream();
+        store.WriteZip(Lesson().SaveName, zipStream);
+
+        zipStream.Position = 0;
+        using (var zip = new ZipArchive(zipStream, ZipArchiveMode.Read, leaveOpen: true))
+        {
+            var names = zip.Entries.Select(e => e.FullName).ToList();
+            Assert.Contains(LessonStore.StateFile, names);
+            Assert.Contains(LessonStore.ResultsFile, names);
+            Assert.Equal(2, names.Count(n => n.StartsWith("pliki/")));
+        }
+
+        var other = new LessonStore(Path.Combine(_root, "inny-serwer"));
+        zipStream.Position = 0;
+        using (var zip = new ZipArchive(zipStream, ZipArchiveMode.Read))
+        {
+            var (state, prefix) = LessonStore.ReadZip(zip);
+            Assert.Equal(Lesson().SaveName, other.InstallZip(zip, state, prefix));
+        }
+        var saved = Assert.Single(other.List());
+        Assert.Equal((2, 2), (saved.Tasks, saved.Files));
+    }
+
+    [Fact]
+    public void Zip_import_takes_only_lesson_files_and_accepts_zipped_folder()
+    {
+        var store = new LessonStore(_root);
+        var id = Guid.NewGuid().ToString("N");
+        var state = new LessonState(1, "7b", "Ułamki zwykłe", Day, false, [new LessonStateTask(1, null)], [],
+            [new LessonStateFile(id, "karta.pdf", 3, 1, [])]);
+        using var zipStream = new MemoryStream();
+        using (var zip = new ZipArchive(zipStream, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            void Add(string name, string content)
+            {
+                using var w = new StreamWriter(zip.CreateEntry(name).Open());
+                w.Write(content);
+            }
+            Add("folder/lekcja.json", state.ToJson());
+            Add($"folder/pliki/{id}", "abc");
+            Add("folder/../../zly.txt", "x");
+            Add("folder/pliki/obcy.exe", "x");
+        }
+        zipStream.Position = 0;
+        using (var zip = new ZipArchive(zipStream, ZipArchiveMode.Read))
+        {
+            var (read, prefix) = LessonStore.ReadZip(zip);
+            Assert.Equal("folder/", prefix);
+            store.InstallZip(zip, read, prefix);
+        }
+        var dir = Path.Combine(_root, Lesson().SaveName);
+        Assert.Equal([id], Directory.GetFiles(Path.Combine(dir, LessonStore.FilesDir)).Select(Path.GetFileName));
+        Assert.False(File.Exists(Path.Combine(_root, "..", "zly.txt")));
+        Assert.Single(store.List()); // katalog roboczy importu nie został
+    }
+
+    [Fact]
+    public void Zip_without_lesson_is_rejected()
+    {
+        using var zipStream = new MemoryStream();
+        using (var zip = new ZipArchive(zipStream, ZipArchiveMode.Create, leaveOpen: true)) zip.CreateEntry("cos.txt");
+        zipStream.Position = 0;
+        using var read = new ZipArchive(zipStream, ZipArchiveMode.Read);
+        Assert.Throws<FormatException>(() => LessonStore.ReadZip(read));
+    }
+
+    [Fact]
+    public void Template_keeps_files()
+    {
+        var state = new LessonState(1, "7b", "T", Day, true, [new LessonStateTask(1, null)],
+            [new LessonStateStudent("Ala", "", "A", [1])], [new LessonStateFile(Guid.NewGuid().ToString("N"), "a.pdf", 1, 1, ["A"])]);
+        var template = state.AsTemplate(LessonInfo.Create("7c", "T", Day));
+        Assert.Single(template.Files!);
+        Assert.Empty(template.Students);
     }
 
     private static async Task WaitFor(Func<bool> condition)

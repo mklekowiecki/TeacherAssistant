@@ -79,7 +79,7 @@ sudo deploy/install-linux.sh --domain lekcja.szkola.pl    # internet: HTTPS z Le
 - Pliki: aplikacja w `/opt/teacherhelp`, hasło w `/opt/teacherhelp/appsettings.Production.json`,
   usługa `teacherhelp` (`journalctl -u teacherhelp -f`), nginx w `/etc/nginx/sites-available/teacherhelp`.
   Ponowne uruchomienie skryptu aktualizuje aplikację i zachowuje hasło.
-- Aplikacja słucha tylko na `127.0.0.1:5000`; nginx przekazuje WebSockets (SignalR), przyjmuje pliki do 200 MB
+- Aplikacja słucha tylko na `127.0.0.1:5000`; nginx przekazuje WebSockets (SignalR), przyjmuje pliki do 200 MB (ZIP lekcji do 1 GB)
   i podaje nagłówki `X-Forwarded-*` – aplikacja ufa im tylko od proxy na tym samym komputerze.
 - Przy `--domain` panel pokazuje uczniom adres `https://<domena>` (ustawienie `TeacherHelp:PublicUrl`)
   zamiast adresów kart sieciowych serwera.
@@ -100,14 +100,18 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 - Zadanie = numer + opcjonalny tytuł.
 - **Autozapis**: po każdej zmianie (także gdy uczeń zaznaczy zadanie) lekcja zapisuje się na serwerze w katalogu
   `klasa_RRRR-MM-DD_temat` (data = dzień rozpoczęcia): `lekcja.json` (pełny stan: zadania, uczniowie, grupy, postęp)
-  i `wyniki.csv` (do Excela). Wczytana lekcja zapisuje się dalej do tego samego katalogu.
+  i `wyniki.csv` (do Excela) oraz `pliki/` (zawartość udostępnionych plików pod losowym Id; oryginalne nazwy,
+  zadania i grupy są w `lekcja.json`). Wczytana lekcja zapisuje się dalej do tego samego katalogu.
   Gdy przy starcie taki zapis już jest, panel pyta: „Nadpisz” / „Wczytaj istniejący” / „Anuluj”.
 - **Okno startowe** pokazuje zapisane lekcje (najpierw ostatnio zmieniane): „Wczytaj”, „Szablon”
-  (te same zadania dla innej klasy – bez uczniów i wyników, z dzisiejszą datą; pyta o klasę i temat) i „Usuń”
-  (ręcznie, nie da się usunąć zapisu trwającej lekcji).
+  (te same zadania i pliki dla innej klasy – bez uczniów i wyników, z dzisiejszą datą; pyta o klasę i temat), „ZIP”
+  i „Usuń” (ręcznie, nie da się usunąć zapisu trwającej lekcji).
+- **ZIP**: „Pobierz ZIP” (w trakcie lekcji) i „ZIP” (na liście) pakują katalog zapisu w tym samym układzie
+  (`lekcja.json`, `wyniki.csv`, `pliki/`). „Wczytaj z ZIP-a” rozpakowuje go jako zapis na serwerze (nazwa z `lekcja.json`,
+  przy istniejącej pyta jak przy starcie) i od razu wznawia lekcję. Limit 1 GB; z ZIP-a brane są tylko pliki lekcji.
 - Katalog zapisów: `TeacherHelp:SavesPath` w `appsettings.json`, domyślnie `%LOCALAPPDATA%/TeacherHelp/zapisy`
   (na Linuksie `~/.local/share/TeacherHelp/zapisy` użytkownika usługi); ścieżka jest widoczna w oknie startowym.
-- „Zakończ lekcję” zapisuje ostatni stan i czyści pamięć serwera (udostępnione pliki na razie nie są zapisywane).
+- „Zakończ lekcję” zapisuje ostatni stan (z plikami) i czyści pamięć serwera.
   Przed zakończeniem można też pobrać wyniki jako CSV (separator `;`, UTF-8 – otwiera się w polskim Excelu;
   kolumny `Imię;Nazwisko;<zadania…>`, ostatni wiersz „Procent”).
 - **Wznowienie ze starego pliku CSV** (zgodność wstecz): w oknie startowym nauczyciel podaje klasę i temat
@@ -122,8 +126,8 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   i usuwać udostępnione pliki.
 - Uczeń widzi materiały ogólne nad kafelkami, a pliki zadania – pod jego kafelkiem.
   Pliki są pobierane zawsze jako załącznik.
-- Pliki leżą w katalogu tymczasowym (`%TEMP%/TeacherHelp/files`) tylko na czas sesji – są kasowane
-  po jej zakończeniu i przy starcie serwera.
+- W trakcie lekcji pliki leżą w katalogu roboczym (`%TEMP%/TeacherHelp/files`, czyszczony po zakończeniu lekcji
+  i przy starcie serwera); autozapis kopiuje je do `pliki/` zapisu, a wczytanie zapisu – z powrotem.
 
 **Grupy A/B/C i lista klasy**
 - W trakcie sesji nauczyciel wczytuje listę klasy („Lista klasy i grupy”): CSV z dwiema kolumnami
@@ -269,7 +273,6 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   (nauczyciel widzi to w tabeli i może użyć „Odłącz”).
 - HTTP bez TLS: hasło nauczyciela idzie po sieci lokalnej otwartym tekstem (HTTPS tylko przy instalacji
   na Linuksie z `--domain`).
-- Zapis lekcji nie obejmuje jeszcze udostępnionych plików (planowany etap 2: pliki w zapisie i eksport ZIP).
 - Pobieranie plików wymaga tokenu ucznia z tej sesji (link zawiera token, więc działa, dopóki uczeń jest połączony
   albo ktoś nie wybierze go z listy); plik grupy A/B/C pobierze tylko uczeń tej grupy.
 - Ankieta: „jedna odpowiedź na przeglądarkę” opiera się na identyfikatorze w `localStorage` – wyczyszczenie danych
@@ -313,6 +316,8 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 | POST   | `/api/teacher/saves/{nazwa}/load` | wczytanie zapisu |
 | POST   | `/api/teacher/saves/{nazwa}/template` `{className, topic, overwrite}` | nowa lekcja z zadań zapisu |
 | DELETE | `/api/teacher/saves/{nazwa}` | usunięcie zapisu |
+| GET    | `/api/teacher/saves/{nazwa}/zip` | zapis jako ZIP (trwająca lekcja – po zapisaniu) |
+| POST   | `/api/teacher/saves/import?overwrite=` (treść: plik ZIP) | wczytanie lekcji z ZIP-a (409 `{exists}`) |
 | POST   | `/api/teacher/tasks` `{title?}` | dodaj zadanie |
 | PUT    | `/api/teacher/tasks/{n}` `{title?}` | zmień tytuł |
 | POST   | `/api/teacher/students/{id}/disconnect` | odłącz ucznia (postęp zostaje) |

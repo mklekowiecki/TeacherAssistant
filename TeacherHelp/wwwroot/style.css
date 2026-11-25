@@ -265,6 +265,7 @@ table.saves td:nth-child(3) { text-align: left; white-space: normal; overflow-wr
 table.saves td.broken { color: var(--danger); text-align: left; }
 .confirm-actions.wrap { flex-wrap: wrap; }
 #idle .error:empty { min-height: 0; margin: 0; }
+.zip-form { margin-top: 14px; }
 .lesson-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
 .lesson-head h2 { margin: 0; font-size: 1.3rem; }
 

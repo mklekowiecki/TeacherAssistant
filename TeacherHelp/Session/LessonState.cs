@@ -43,7 +43,10 @@ public sealed record LessonInfo(string ClassName, string Topic, DateOnly Date)
     }
 }
 
-/// <summary>Pełny stan lekcji zapisywany jako <c>lekcja.json</c> – z niego lekcję można odtworzyć.</summary>
+/// <summary>
+/// Pełny stan lekcji zapisywany jako <c>lekcja.json</c> – z niego lekcję można odtworzyć.
+/// Files: udostępnione pliki; ich zawartość leży obok, w <c>pliki/{Id}</c> (null w zapisach sprzed etapu z plikami).
+/// </summary>
 public sealed record LessonState(
     int Format,
     string ClassName,
@@ -51,7 +54,8 @@ public sealed record LessonState(
     DateOnly Date,
     bool RosterOnly,
     IReadOnlyList<LessonStateTask> Tasks,
-    IReadOnlyList<LessonStateStudent> Students)
+    IReadOnlyList<LessonStateStudent> Students,
+    IReadOnlyList<LessonStateFile>? Files = null)
 {
     public const int CurrentFormat = 1;
 
@@ -92,6 +96,9 @@ public sealed record LessonState(
 }
 
 public sealed record LessonStateTask(int Number, string? Title);
+
+/// <summary>Udostępniony plik: Id = nazwa w katalogu <c>pliki/</c>, Name = oryginalna nazwa widoczna dla ucznia.</summary>
+public sealed record LessonStateFile(string Id, string Name, long Size, int? TaskNumber, IReadOnlyList<string>? Categories);
 
 public sealed record LessonStateStudent(string FirstName, string LastName, string? Category, IReadOnlyList<int> Done);
 

@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Security.Claims;
@@ -27,6 +28,7 @@ if (string.IsNullOrWhiteSpace(builder.Configuration[WebHostDefaults.ServerUrlsKe
 
 const long maxUploadBytes = 200L * 1024 * 1024;
 const long maxImportBytes = 5L * 1024 * 1024;
+const long maxZipBytes = 1024L * 1024 * 1024; // eksport lekcji z materiałami (web.config i nginx mają ten sam limit)
 
 builder.Services.AddSingleton<SessionService>();
 // Zapisy lekcji: domyślnie w danych aplikacji użytkownika, na którym działa serwer (katalog programu bywa tylko do odczytu – IIS, /opt).
@@ -156,11 +158,12 @@ secured.MapGet("/addresses", (HttpRequest request) =>
 
 // Nowa lekcja. Gdy zapis o tej nazwie (klasa_data_temat) już jest, a nauczyciel nie zgodził się nadpisać,
 // odpowiadamy 409 z { exists: nazwa } – panel pyta wtedy „Nadpisać czy wczytać istniejący?”.
-secured.MapPost("/session/start", (StartRequest req, SessionService session, LessonStore store) =>
+secured.MapPost("/session/start", async (StartRequest req, SessionService session, LessonStore store) =>
 {
     if (req.TaskCount < 1 || req.TaskCount > SessionService.MaxTasks)
         return Results.BadRequest($"Liczba zadań musi być od 1 do {SessionService.MaxTasks}.");
-    return WithNewLesson(req.ClassName, req.Topic, req.Overwrite, session, store, lesson => session.Start(req.TaskCount, lesson));
+    return await WithNewLesson(req.ClassName, req.Topic, req.Overwrite, session, store,
+        lesson => Task.FromResult(session.Start(req.TaskCount, lesson)));
 });
 
 // Wznowienie sesji ze starego pliku z „Eksport CSV” (teraz też z klasą i tematem – od nich zależy autozapis).
@@ -174,7 +177,8 @@ secured.MapPost("/session/import", async (HttpRequest request, SessionService se
     using var buffer = new MemoryStream();
     await form.Files[0].CopyToAsync(buffer, ct);
     var csv = DecodeCsv(buffer.ToArray());
-    return WithNewLesson(form["className"], form["topic"], form["overwrite"] == "true", session, store, lesson => session.Import(csv, lesson));
+    return await WithNewLesson(form["className"], form["topic"], form["overwrite"] == "true", session, store,
+        lesson => Task.FromResult(session.Import(csv, lesson)));
 });
 
 secured.MapPost("/session/end", (LessonAutoSaver saver, FileStorage storage) =>
@@ -187,23 +191,71 @@ secured.MapPost("/session/end", (LessonAutoSaver saver, FileStorage storage) =>
 // Zapisane lekcje (okno startowe): lista, wczytanie, wczytanie jako szablon dla innej klasy, usunięcie.
 secured.MapGet("/saves", (LessonStore store) => Results.Ok(new { path = store.Root, saves = store.List() }));
 
-secured.MapPost("/saves/{name}/load", (string name, SessionService session, LessonStore store) =>
+secured.MapPost("/saves/{name}/load", async (string name, SessionService session, LessonStore store, FileStorage storage, CancellationToken ct) =>
 {
     try
     {
-        return session.Restore(store.Load(name)) ? Results.NoContent() : Results.Conflict("Sesja już trwa – najpierw ją zakończ.");
+        if (session.IsActive) return Results.Conflict("Sesja już trwa – najpierw ją zakończ.");
+        return await RestoreWithFiles(name, store.Load(name), session, store, storage, ct)
+            ? Results.NoContent() : Results.Conflict("Sesja już trwa – najpierw ją zakończ.");
     }
     catch (FileNotFoundException) { return Results.NotFound("Nie ma takiego zapisu."); }
     catch (FormatException e) { return Results.BadRequest(e.Message); }
 });
 
-secured.MapPost("/saves/{name}/template", (string name, TemplateRequest req, SessionService session, LessonStore store) =>
+// Szablon: zadania i pliki z zapisu, bez uczniów – dla innej klasy, z dzisiejszą datą.
+secured.MapPost("/saves/{name}/template", async (string name, TemplateRequest req, SessionService session, LessonStore store, FileStorage storage, CancellationToken ct) =>
 {
     LessonState source;
     try { source = store.Load(name); }
     catch (FileNotFoundException) { return Results.NotFound("Nie ma takiego zapisu."); }
     catch (FormatException e) { return Results.BadRequest(e.Message); }
-    return WithNewLesson(req.ClassName, req.Topic, req.Overwrite, session, store, lesson => session.Restore(source.AsTemplate(lesson)));
+    return await WithNewLesson(req.ClassName, req.Topic, req.Overwrite, session, store,
+        lesson => RestoreWithFiles(name, source.AsTemplate(lesson), session, store, storage, ct));
+});
+
+// Eksport zapisu do ZIP-a (lekcja.json, wyniki.csv, pliki/). Trwającą lekcję najpierw zapisujemy.
+// Pakujemy do pliku tymczasowego – ZipArchive pisze synchronicznie, a Kestrel nie pozwala na to w odpowiedzi.
+secured.MapGet("/saves/{name}/zip", (string name, LessonStore store, LessonAutoSaver saver) =>
+{
+    var temp = new FileStream(Path.Combine(Path.GetTempPath(), $"TeacherHelp-{Guid.NewGuid():N}.zip"), FileMode.CreateNew,
+        FileAccess.ReadWrite, FileShare.None, 81920, FileOptions.DeleteOnClose);
+    try
+    {
+        saver.WhileSaved(() => { store.WriteZip(name, temp); return true; });
+        temp.Position = 0;
+        return Results.File(temp, "application/zip", $"{name}.zip");
+    }
+    catch (FileNotFoundException)
+    {
+        temp.Dispose();
+        return Results.NotFound("Nie ma takiego zapisu.");
+    }
+});
+
+// Wczytanie lekcji z ZIP-a: rozpakowanie jako zapis na serwerze i od razu wznowienie lekcji.
+// Plik idzie w treści żądania (bez formularza – limit formularzy to 200 MB, a ZIP z materiałami bywa większy).
+secured.MapPost("/saves/import", async (HttpRequest request, bool? overwrite, SessionService session, LessonStore store, FileStorage storage, CancellationToken ct) =>
+{
+    if (request.HttpContext.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
+        limit.MaxRequestBodySize = maxZipBytes;
+    var path = Path.Combine(Path.GetTempPath(), $"TeacherHelp-{Guid.NewGuid():N}.zip");
+    try
+    {
+        await using (var file = File.Create(path)) await request.Body.CopyToAsync(file, ct);
+        using var zip = ZipFile.OpenRead(path);
+        var (state, prefix) = LessonStore.ReadZip(zip);
+        var name = state.Info.SaveName;
+        if (session.IsActive) return Results.Conflict("Sesja już trwa – najpierw ją zakończ.");
+        if (overwrite != true && store.Exists(name)) return Results.Conflict(new { exists = name });
+        store.InstallZip(zip, state, prefix);
+        return await RestoreWithFiles(name, store.Load(name), session, store, storage, ct)
+            ? Results.NoContent() : Results.Conflict("Sesja już trwa – najpierw ją zakończ.");
+    }
+    catch (InvalidDataException) { return Results.BadRequest("To nie jest poprawny plik ZIP."); }
+    catch (FormatException e) { return Results.BadRequest(e.Message); }
+    catch (BadHttpRequestException) { return Results.BadRequest("Plik jest za duży (limit 1 GB)."); }
+    finally { File.Delete(path); }
 });
 
 secured.MapDelete("/saves/{name}", (string name, SessionService session, LessonStore store) =>
@@ -359,18 +411,35 @@ app.MapGet("/api/files/{id}", (string id, string? token, HttpContext ctx, Sessio
 app.Run();
 
 // Wspólne dla nowej lekcji, importu CSV i szablonu: opis lekcji z dzisiejszą datą i pytanie o nadpisanie istniejącego zapisu.
-static IResult WithNewLesson(string? className, string? topic, bool overwrite, SessionService session, LessonStore store, Func<LessonInfo, bool> start)
+static async Task<IResult> WithNewLesson(string? className, string? topic, bool overwrite, SessionService session, LessonStore store,
+    Func<LessonInfo, Task<bool>> start)
 {
     try
     {
         var lesson = LessonInfo.Create(className, topic, DateOnly.FromDateTime(DateTime.Now));
         if (session.IsActive) return Results.Conflict("Sesja już trwa – najpierw ją zakończ.");
         if (!overwrite && store.Exists(lesson.SaveName)) return Results.Conflict(new { exists = lesson.SaveName });
-        return start(lesson) ? Results.NoContent() : Results.Conflict("Sesja już trwa – najpierw ją zakończ.");
+        return await start(lesson) ? Results.NoContent() : Results.Conflict("Sesja już trwa – najpierw ją zakończ.");
     }
     catch (FormatException e)
     {
         return Results.BadRequest(e.Message);
+    }
+}
+
+// Kopiuje pliki zapisu do katalogu roboczego lekcji i odtwarza lekcję. Przy niepowodzeniu sprząta skopiowane pliki.
+static async Task<bool> RestoreWithFiles(string saveName, LessonState state, SessionService session, LessonStore store, FileStorage storage, CancellationToken ct)
+{
+    var withFiles = await store.CopyFilesAsync(saveName, state, storage, ct);
+    var restored = false;
+    try
+    {
+        restored = session.Restore(withFiles);
+        return restored;
+    }
+    finally
+    {
+        if (!restored) foreach (var f in withFiles.Files ?? []) storage.Delete(f.Id);
     }
 }
 

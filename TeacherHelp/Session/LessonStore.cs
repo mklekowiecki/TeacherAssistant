@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text;
 
 namespace TeacherHelp.Session;
@@ -11,17 +12,22 @@ public sealed record SavedLesson(
     int Tasks,
     int Students,
     DateTime Modified,
-    bool Broken = false);
+    bool Broken = false,
+    int Files = 0);
 
 /// <summary>
-/// Zapisy lekcji na serwerze: każdy w osobnym katalogu <c>klasa_RRRR-MM-DD_temat/</c>
-/// z plikami <c>lekcja.json</c> (pełny stan) i <c>wyniki.csv</c> (do Excela).
-/// Ten sam układ będzie miał eksport ZIP.
+/// Zapisy lekcji na serwerze: każdy w osobnym katalogu <c>klasa_RRRR-MM-DD_temat/</c> z plikami
+/// <c>lekcja.json</c> (pełny stan), <c>wyniki.csv</c> (do Excela) i podkatalogiem <c>pliki/</c>
+/// (zawartość udostępnionych plików pod ich Id; oryginalne nazwy są w lekcja.json).
+/// Eksport ZIP ma dokładnie ten sam układ.
 /// </summary>
 public sealed class LessonStore
 {
     public const string StateFile = "lekcja.json";
     public const string ResultsFile = "wyniki.csv";
+    public const string FilesDir = "pliki";
+    /// <summary>Limit rozpakowanej zawartości ZIP-a (ochrona przed „bombą ZIP”).</summary>
+    public const long MaxUnpackedBytes = 4L * 1024 * 1024 * 1024;
 
     public string Root { get; }
 
@@ -33,13 +39,39 @@ public sealed class LessonStore
 
     public bool Exists(string name) => DirFor(name) is { } dir && Directory.Exists(dir);
 
-    /// <summary>Zapisuje stan pod nazwą z <see cref="LessonInfo.SaveName"/> (nadpisuje). Najpierw do pliku tymczasowego – przerwa w prądzie nie zostawi połowy pliku.</summary>
-    public void Save(LessonSnapshot snapshot)
+    /// <summary>
+    /// Zapisuje stan pod nazwą z <see cref="LessonInfo.SaveName"/> (nadpisuje). Najpierw dokopiowuje nowe pliki
+    /// (<paramref name="openFile"/> otwiera zawartość po Id) i usuwa już nieudostępniane, potem zapisuje lekcja.json.
+    /// Każdy plik najpierw do pliku tymczasowego – przerwa w prądzie nie zostawi połowy.
+    /// </summary>
+    public void Save(LessonSnapshot snapshot, Func<string, Stream?>? openFile = null)
     {
         var dir = DirFor(snapshot.State.Info.SaveName) ?? throw new ArgumentException("Nieprawidłowa nazwa zapisu.");
         Directory.CreateDirectory(dir);
+        SyncFiles(dir, snapshot.State.Files ?? [], openFile);
         WriteAtomic(Path.Combine(dir, StateFile), new UTF8Encoding(false).GetBytes(snapshot.State.ToJson()));
         WriteAtomic(Path.Combine(dir, ResultsFile), Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(snapshot.Csv)).ToArray());
+    }
+
+    private static void SyncFiles(string dir, IReadOnlyList<LessonStateFile> files, Func<string, Stream?>? openFile)
+    {
+        var filesDir = Path.Combine(dir, FilesDir);
+        var wanted = files.Select(f => f.Id).Where(SessionService.IsFileId).ToHashSet();
+        if (wanted.Count > 0) Directory.CreateDirectory(filesDir);
+        foreach (var id in wanted)
+        {
+            var target = Path.Combine(filesDir, id);
+            if (File.Exists(target)) continue; // zawartość pliku o danym Id się nie zmienia
+            using var source = openFile?.Invoke(id);
+            if (source is null) continue; // plik właśnie usunięty – zniknie też z listy przy następnym zapisie
+            var temp = target + ".tmp";
+            using (var output = File.Create(temp)) source.CopyTo(output);
+            File.Move(temp, target, overwrite: true);
+        }
+        if (!Directory.Exists(filesDir)) return;
+        foreach (var path in Directory.EnumerateFiles(filesDir))
+            if (!wanted.Contains(Path.GetFileName(path)))
+                try { File.Delete(path); } catch (IOException) { /* plik w użyciu (np. pakowany do ZIP-a) – usuniemy później */ }
     }
 
     /// <summary><see cref="FileNotFoundException"/>, gdy nie ma takiego zapisu; <see cref="FormatException"/>, gdy jest uszkodzony.</summary>
@@ -50,19 +82,39 @@ public sealed class LessonStore
         return LessonState.FromJson(File.ReadAllText(path, Encoding.UTF8));
     }
 
-    /// <summary>Najpierw ostatnio zmieniane.</summary>
+    /// <summary>
+    /// Kopiuje zawartość plików zapisu <paramref name="name"/> do <paramref name="storage"/> (na czas lekcji).
+    /// Zwraca stan bez plików, których brakuje na dysku (np. ktoś je ręcznie usunął).
+    /// </summary>
+    public async Task<LessonState> CopyFilesAsync(string name, LessonState state, FileStorage storage, CancellationToken ct)
+    {
+        var filesDir = DirFor(name) is { } dir ? Path.Combine(dir, FilesDir) : throw new FileNotFoundException("Nie ma takiego zapisu.");
+        var kept = new List<LessonStateFile>();
+        foreach (var f in state.Files ?? [])
+        {
+            if (f is null || !SessionService.IsFileId(f.Id)) continue;
+            var path = Path.Combine(filesDir, f.Id);
+            if (!File.Exists(path)) continue;
+            await using var source = File.OpenRead(path);
+            kept.Add(f with { Size = await storage.SaveAsync(f.Id, source, ct) });
+        }
+        return state with { Files = kept };
+    }
+
+    /// <summary>Najpierw ostatnio zmieniane. Katalogi z kropką na początku to robocze katalogi importu.</summary>
     public IReadOnlyList<SavedLesson> List()
     {
         var result = new List<SavedLesson>();
         foreach (var dir in Directory.EnumerateDirectories(Root))
         {
             var name = Path.GetFileName(dir);
+            if (name.StartsWith('.')) continue;
             var path = Path.Combine(dir, StateFile);
             try
             {
                 var state = LessonState.FromJson(File.ReadAllText(path, Encoding.UTF8));
                 result.Add(new SavedLesson(name, state.ClassName, state.Topic, state.Date, state.Tasks.Count, state.Students.Count,
-                    File.GetLastWriteTime(path)));
+                    File.GetLastWriteTime(path), Files: state.Files?.Count ?? 0));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException)
             {
@@ -79,10 +131,89 @@ public sealed class LessonStore
         return true;
     }
 
+    /// <summary>Pakuje zapis do ZIP-a (ten sam układ co katalog). <see cref="FileNotFoundException"/>, gdy nie ma zapisu.</summary>
+    public void WriteZip(string name, Stream output)
+    {
+        if (DirFor(name) is not { } dir || !File.Exists(Path.Combine(dir, StateFile))) throw new FileNotFoundException("Nie ma takiego zapisu.");
+        using var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true);
+        zip.CreateEntryFromFile(Path.Combine(dir, StateFile), StateFile, CompressionLevel.Optimal);
+        if (File.Exists(Path.Combine(dir, ResultsFile)))
+            zip.CreateEntryFromFile(Path.Combine(dir, ResultsFile), ResultsFile, CompressionLevel.Optimal);
+        var filesDir = Path.Combine(dir, FilesDir);
+        if (!Directory.Exists(filesDir)) return;
+        foreach (var path in Directory.EnumerateFiles(filesDir))
+            if (SessionService.IsFileId(Path.GetFileName(path)))
+                zip.CreateEntryFromFile(path, $"{FilesDir}/{Path.GetFileName(path)}", CompressionLevel.Fastest);
+    }
+
+    /// <summary>
+    /// Czyta lekcja.json z ZIP-a. Akceptuje też ZIP z katalogiem zapisu w środku (ktoś spakował cały folder).
+    /// <see cref="FormatException"/>, gdy to nie jest eksport lekcji.
+    /// </summary>
+    public static (LessonState State, string Prefix) ReadZip(ZipArchive zip)
+    {
+        var entry = zip.Entries
+            .Where(e => EntryPath(e).EndsWith(StateFile, StringComparison.OrdinalIgnoreCase)
+                && EntryPath(e)[..^StateFile.Length] is var p && (p.Length == 0 || p.EndsWith('/') && p.Count(c => c == '/') == 1))
+            .OrderBy(e => EntryPath(e).Length)
+            .FirstOrDefault()
+            ?? throw new FormatException($"W pliku ZIP nie ma {StateFile} – to nie jest eksport lekcji.");
+        if (entry.Length > 50L * 1024 * 1024) throw new FormatException($"{StateFile} jest za duży.");
+        using var reader = new StreamReader(entry.Open(), Encoding.UTF8);
+        var state = LessonState.FromJson(reader.ReadToEnd());
+        LessonInfo.Create(state.ClassName, state.Topic, state.Date); // poprawna klasa i temat – od nich zależy nazwa
+        return (state, EntryPath(entry)[..^StateFile.Length]);
+    }
+
+    /// <summary>
+    /// Rozpakowuje ZIP jako zapis <c>state.Info.SaveName</c>, zastępując istniejący. Bierze tylko lekcja.json,
+    /// wyniki.csv i pliki wymienione w lekcja.json (nic nie wyjdzie poza katalog zapisu). Zwraca nazwę zapisu.
+    /// </summary>
+    public string InstallZip(ZipArchive zip, LessonState state, string prefix)
+    {
+        var name = state.Info.SaveName;
+        var target = DirFor(name) ?? throw new FormatException("Nieprawidłowa nazwa zapisu.");
+        var ids = (state.Files ?? []).Select(f => f?.Id).Where(SessionService.IsFileId).ToHashSet();
+
+        var entries = new List<(ZipArchiveEntry Entry, string Path)>();
+        long total = 0;
+        foreach (var e in zip.Entries)
+        {
+            var path = EntryPath(e);
+            if (!path.StartsWith(prefix, StringComparison.Ordinal)) continue;
+            var rel = path[prefix.Length..];
+            var accepted = rel.Equals(StateFile, StringComparison.OrdinalIgnoreCase) ? StateFile
+                : rel.Equals(ResultsFile, StringComparison.OrdinalIgnoreCase) ? ResultsFile
+                : rel.StartsWith(FilesDir + "/", StringComparison.OrdinalIgnoreCase) && ids.Contains(rel[(FilesDir.Length + 1)..])
+                    ? $"{FilesDir}/{rel[(FilesDir.Length + 1)..]}" : null;
+            if (accepted is null) continue;
+            total += e.Length;
+            if (total > MaxUnpackedBytes) throw new FormatException("Zawartość ZIP-a jest za duża.");
+            entries.Add((e, accepted));
+        }
+
+        var temp = Path.Combine(Root, $".import-{Guid.NewGuid():N}");
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(temp, FilesDir));
+            foreach (var (entry, path) in entries)
+                entry.ExtractToFile(Path.Combine(temp, path.Replace('/', Path.DirectorySeparatorChar)), overwrite: true);
+            if (Directory.Exists(target)) Directory.Delete(target, recursive: true);
+            Directory.Move(temp, target);
+        }
+        finally
+        {
+            if (Directory.Exists(temp)) Directory.Delete(temp, recursive: true);
+        }
+        return name;
+    }
+
+    private static string EntryPath(ZipArchiveEntry e) => e.FullName.Replace('\\', '/');
+
     // Nazwa przychodzi z adresu URL – pilnujemy, żeby nie wyszła poza katalog zapisów.
     private string? DirFor(string? name)
     {
-        if (string.IsNullOrWhiteSpace(name) || name is "." or ".." || name.IndexOfAny(['/', '\\', ':', '\0']) >= 0
+        if (string.IsNullOrWhiteSpace(name) || name.StartsWith('.') || name.IndexOfAny(['/', '\\', ':', '\0']) >= 0
             || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
             return null;
         var dir = Path.GetFullPath(Path.Combine(Root, name));

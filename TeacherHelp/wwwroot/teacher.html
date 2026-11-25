@@ -126,11 +126,17 @@
           <p id="saves-empty" class="muted hidden">Brak zapisanych lekcji.</p>
           <div id="saves-wrap" class="table-wrap hidden">
             <table class="saves">
-              <thead><tr><th>Klasa</th><th>Data</th><th>Temat</th><th>Zadań</th><th>Uczniów</th><th>Zmieniono</th><th></th></tr></thead>
+              <thead><tr><th>Klasa</th><th>Data</th><th>Temat</th><th>Zadań</th><th>Uczniów</th><th>Plików</th><th>Zmieniono</th><th></th></tr></thead>
               <tbody id="saves-list"></tbody>
             </table>
           </div>
-          <p class="muted">„Szablon” to te same zadania dla innej klasy – bez uczniów i wyników.
+          <form id="zip-form" class="lesson-form zip-form">
+            <label class="grow">Wczytaj lekcję z pliku ZIP <input id="zip-input" type="file" accept=".zip,application/zip" required></label>
+            <button type="submit" class="secondary">Wczytaj z ZIP-a</button>
+          </form>
+          <div id="zip-error" class="error"></div>
+          <p class="muted">„Szablon” to te same zadania i pliki dla innej klasy – bez uczniów i wyników.
+            „ZIP” pobiera lekcję razem z plikami (np. na inny komputer).
             Zapisy leżą w <code id="saves-path"></code>.</p>
         </div>
 
@@ -159,6 +165,7 @@
           </form>
           <span class="spacer"></span>
           <span id="lesson-summary" class="muted"></span>
+          <button id="lesson-zip" type="button" class="secondary" title="Lekcja razem z plikami – do wczytania na tym lub innym serwerze">Pobierz ZIP</button>
           <button id="lesson-export" type="button" class="secondary">Eksport CSV</button>
           <button id="end" type="button" class="danger">Zakończ lekcję</button>
         </div>
