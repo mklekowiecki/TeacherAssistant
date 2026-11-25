@@ -372,13 +372,13 @@ $("settings-form").addEventListener("submit", ev => {
   const err = validate(s);
   if (err) { ev.preventDefault(); $("settings-error").textContent = err; return; }
   settings = s;
-  if (!save(s)) alert("Nie udało się zapisać ustawień w przeglądarce – będą obowiązywać do zamknięcia karty.");
+  if (!save(s)) ui.toast("Nie udało się zapisać ustawień w przeglądarce – będą obowiązywać do zamknięcia karty.", "error");
   lastTodayKey = "";
   render();
 });
 
-$("btn-defaults").addEventListener("click", () => {
-  if (!confirm("Przywrócić domyślny schemat godzin, sygnał i usunąć zaznaczone dyżury?")) return;
+$("btn-defaults").addEventListener("click", async () => {
+  if (!await ui.confirm("Przywrócić ustawienia domyślne?\nWróci domyślny schemat godzin i sygnał, a zaznaczone dyżury zostaną usunięte.", { yes: "Przywróć", danger: true })) return;
   draft = defaultSettings();
   fillSettings();
 });

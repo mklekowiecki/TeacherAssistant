@@ -38,7 +38,7 @@ function renderRooms(list) {
   if (room) {
     const current = rooms.find(r => r.code === room);
     if (!current) {
-      alert("Ten pokój został usunięty.");
+      ui.toast("Ten pokój został usunięty.", "error");
       location.hash = "#lekcja";
     } else renderRoomBar(current);
   }
@@ -97,7 +97,7 @@ $("room-form").addEventListener("submit", async ev => {
 });
 
 async function renameRoom(r) {
-  const name = prompt(`Nowa nazwa pokoju „${r.name}” (kod ${r.code} i zapisy się nie zmienią):`, r.name);
+  const name = await ui.prompt(`Nowa nazwa pokoju „${r.name}”\nKod ${r.code} i zapisy się nie zmienią.`, r.name);
   if (name === null || name.trim() === r.name) return;
   $("rooms-error").textContent = "";
   try {
@@ -109,7 +109,7 @@ async function renameRoom(r) {
 }
 
 async function deleteRoom(r) {
-  if (!confirm(`Usunąć pokój „${r.name}” (${r.code})?\nZniknie z listy, a link dla uczniów przestanie działać. Zapisy lekcji zostają na dysku – administrator może przywrócić pokój w pliku pokoje.json.`)) return;
+  if (!await ui.confirm(`Usunąć pokój „${r.name}” (${r.code})?\nZniknie z listy, a link dla uczniów przestanie działać. Zapisy lekcji zostają na dysku – administrator może przywrócić pokój w pliku pokoje.json.`, { yes: "Usuń pokój", danger: true })) return;
   $("rooms-error").textContent = "";
   try {
     await api("DELETE", `api/teacher/rooms/${encodeURIComponent(r.code)}`);
@@ -138,13 +138,15 @@ async function enterRoom(code) {
   if (seq !== enterSeq) return;
   const target = rooms.find(r => r.code === code.toLowerCase());
   if (!target) {
-    alert(`Nie ma pokoju o kodzie „${code}”.`);
+    ui.toast(`Nie ma pokoju o kodzie „${code}”.`, "error");
     location.hash = "#lekcja";
     return;
   }
   if (target.lessonActive && lastRoom() !== target.code) {
     const lesson = target.lesson ? ` („${target.lesson.className} · ${target.lesson.topic}”)` : "";
-    if (!confirm(`W pokoju „${target.name}” trwa lekcja${lesson}.\nNa pewno wejść?`)) {
+    const ok = await ui.confirm(`W pokoju „${target.name}” trwa lekcja${lesson}.\nNa pewno wejść?`, { yes: "Wejdź" });
+    if (seq !== enterSeq) return;
+    if (!ok) {
       location.hash = "#lekcja";
       return;
     }
@@ -160,7 +162,7 @@ async function enterRoom(code) {
     render(await hub.invoke("GetDashboard", room));
     onSaveStatus(await hub.invoke("GetSaveStatus", room));
   } catch (e) {
-    alert(e.message);
+    ui.toast(e.message, "error");
   }
 }
 
@@ -231,8 +233,8 @@ function renderFiles(d) {
 }
 
 async function removeFile(f) {
-  if (!confirm(`Usunąć plik „${f.name}”?`)) return;
-  try { await api("DELETE", `${roomApi()}/files/${encodeURIComponent(f.id)}`); } catch (e) { alert(e.message); }
+  if (!await ui.confirm(`Usunąć plik „${f.name}”?`, { yes: "Usuń", danger: true })) return;
+  try { await api("DELETE", `${roomApi()}/files/${encodeURIComponent(f.id)}`); } catch (e) { ui.toast(e.message, "error"); }
 }
 
 // code – pokój, z którego przyszedł dashboard (brak = odpowiedź na GetDashboard dla otwartego pokoju).
@@ -330,7 +332,7 @@ function categoryCell(s) {
     try {
       await api("PUT", `${roomApi()}/students/${encodeURIComponent(s.id)}/category`, { category: select.value || null });
     } catch (e) {
-      alert(e.message);
+      ui.toast(e.message, "error");
       select.value = s.category ?? "";
     }
   });
@@ -535,7 +537,7 @@ async function approveTask(studentId, number) {
   try {
     await api("POST", `${roomApi()}/students/${encodeURIComponent(studentId)}/tasks/${number}/approve`);
   } catch (e) {
-    if ($("cell-dialog").open) $("cell-error").textContent = e.message; else alert(e.message);
+    if ($("cell-dialog").open) $("cell-error").textContent = e.message; else ui.toast(e.message, "error");
   }
 }
 
@@ -579,13 +581,13 @@ $("reject-form").addEventListener("submit", async ev => {
 });
 
 async function removeStudent(s) {
-  if (!confirm(`Usunąć ucznia „${s.name}” z sesji? Jego postęp zostanie utracony.`)) return;
-  try { await api("DELETE", `${roomApi()}/students/${encodeURIComponent(s.id)}`); } catch (e) { alert(e.message); }
+  if (!await ui.confirm(`Usunąć ucznia „${s.name}” z sesji?\nJego postęp zostanie utracony.`, { yes: "Usuń", danger: true })) return;
+  try { await api("DELETE", `${roomApi()}/students/${encodeURIComponent(s.id)}`); } catch (e) { ui.toast(e.message, "error"); }
 }
 
 async function disconnectStudent(s) {
-  if (!confirm(`Odłączyć ucznia „${s.name}” od komputera? Postęp zostaje, a uczeń wybierze siebie z listy przy ponownym wejściu.`)) return;
-  try { await api("POST", `${roomApi()}/students/${encodeURIComponent(s.id)}/disconnect`); } catch (e) { alert(e.message); }
+  if (!await ui.confirm(`Odłączyć ucznia „${s.name}” od komputera?\nPostęp zostaje, a uczeń wybierze siebie z listy przy ponownym wejściu.`, { yes: "Odłącz" })) return;
+  try { await api("POST", `${roomApi()}/students/${encodeURIComponent(s.id)}/disconnect`); } catch (e) { ui.toast(e.message, "error"); }
 }
 
 // Stan autozapisu w nagłówku lekcji: „Zapisano 12:25:26 jako „…”” albo czerwony błąd zapisu.
@@ -752,7 +754,7 @@ async function loadSave(s) {
 }
 
 async function deleteSave(s) {
-  if (!confirm(`Usunąć zapis „${s.name}”?\nTego nie da się cofnąć.`)) return;
+  if (!await ui.confirm(`Usunąć zapis „${s.name}”?\nTego nie da się cofnąć.`, { yes: "Usuń", danger: true })) return;
   $("saves-error").textContent = "";
   try { await api("DELETE", saveUrl(s.name)); } catch (e) { $("saves-error").textContent = e.message; }
   await loadSaves();
@@ -838,7 +840,7 @@ $("add-form").addEventListener("submit", async ev => {
     await api("POST", `${roomApi()}/tasks`, { title: $("add-title").value });
     $("add-title").value = "";
   } catch (e) {
-    alert(e.message);
+    ui.toast(e.message, "error");
   }
 });
 
@@ -891,6 +893,6 @@ $("roster-form").addEventListener("submit", async ev => {
 $("lesson-zip").addEventListener("click", () => { if (currentSave) location.href = saveUrl(currentSave, "/zip"); });
 
 $("end").addEventListener("click", async () => {
-  if (!confirm("Zakończyć lekcję?\nStan i udostępnione pliki są zapisane na serwerze – wczytasz je z listy „Zapisane lekcje”.")) return;
-  try { await api("POST", `${roomApi()}/session/end`); } catch (e) { alert(e.message); }
+  if (!await ui.confirm("Zakończyć lekcję?\nStan i udostępnione pliki są zapisane na serwerze – wczytasz je z listy „Zapisane lekcje”.", { yes: "Zakończ" })) return;
+  try { await api("POST", `${roomApi()}/session/end`); } catch (e) { ui.toast(e.message, "error"); }
 });

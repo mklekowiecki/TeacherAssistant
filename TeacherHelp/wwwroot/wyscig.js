@@ -1091,7 +1091,9 @@ $("game-file").addEventListener("change", async e => {
 $("btn-save").addEventListener("click", saveGameFile);
 $("btn-save-summary").addEventListener("click", saveGameFile);
 $("btn-roll").addEventListener("click", roll);
-$("btn-end").addEventListener("click", () => { if (!busy && confirm("Zakończyć grę i pokazać podsumowanie?")) showSummary(); });
+$("btn-end").addEventListener("click", async () => {
+  if (!busy && await ui.confirm("Zakończyć grę i pokazać podsumowanie?", { yes: "Zakończ" }) && !busy) showSummary();
+});
 $("btn-again").addEventListener("click", playAgain);
 $("btn-players").addEventListener("click", showSetup);
 $("btn-copy").addEventListener("click", copyList);

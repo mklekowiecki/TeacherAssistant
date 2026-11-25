@@ -104,7 +104,7 @@ function renderReturn(players) {
 }
 
 async function claim(player, btn) {
-  if (!confirm(`Czy na pewno jesteś: ${player.name}?`)) return;
+  if (!await ui.confirm(`Czy na pewno jesteś: ${player.name}?`, { yes: "Tak, to ja", no: "Nie" })) return;
   $("return-error").textContent = "";
   btn.disabled = true;
   try {

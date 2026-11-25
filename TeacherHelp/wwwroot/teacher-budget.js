@@ -44,18 +44,18 @@ function renderPlayers(d) {
     next.classList.toggle("hidden", d.state !== "Running" || p.month >= MONTHS);
     next.addEventListener("click", async () => {
       next.disabled = true;
-      try { await api("POST", `api/teacher/budget/players/${p.id}/next`); } catch (e) { alert(e.message); next.disabled = false; }
+      try { await api("POST", `api/teacher/budget/players/${p.id}/next`); } catch (e) { ui.toast(e.message, "error"); next.disabled = false; }
     });
     // Odłącz – gracz trafia na listę do wybrania (np. ktoś wybrał z listy nie siebie albo zmienia komputer).
     const disconnect = el("button", { type: "button", className: "secondary", textContent: "Odłącz" });
     disconnect.classList.toggle("hidden", !p.online);
     disconnect.addEventListener("click", async () => {
-      try { await api("POST", `api/teacher/budget/players/${p.id}/disconnect`); } catch (e) { alert(e.message); }
+      try { await api("POST", `api/teacher/budget/players/${p.id}/disconnect`); } catch (e) { ui.toast(e.message, "error"); }
     });
     const remove = el("button", { type: "button", className: "danger", textContent: "Usuń" });
     remove.addEventListener("click", async () => {
-      if (!confirm(`Usunąć gracza ${p.name}? Po ponownym dołączeniu wylosuje nową sytuację.`)) return;
-      try { await api("DELETE", `api/teacher/budget/players/${p.id}`); } catch (e) { alert(e.message); }
+      if (!await ui.confirm(`Usunąć gracza ${p.name}?\nPo ponownym dołączeniu wylosuje nową sytuację.`, { yes: "Usuń", danger: true })) return;
+      try { await api("DELETE", `api/teacher/budget/players/${p.id}`); } catch (e) { ui.toast(e.message, "error"); }
     });
     const balance = el("td", { className: "num" + (p.maxBalance < 0 ? " minus" : p.minBalance < 0 ? " risky" : " plus"),
       textContent: p.minBalance === p.maxBalance ? zl(p.minBalance) : `${zl(p.minBalance)} … ${zl(p.maxBalance)}`,
@@ -107,7 +107,7 @@ export async function start() {
 export const stop = () => hub.stop();
 
 async function startGame() {
-  try { await api("POST", "api/teacher/budget/start"); } catch (e) { alert(e.message); }
+  try { await api("POST", "api/teacher/budget/start"); } catch (e) { ui.toast(e.message, "error"); }
 }
 
 // Wznowienie gry z pliku z „Eksport CSV” (jak przy lekcji). Zwraca komunikat błędu albo null.
@@ -125,9 +125,9 @@ async function importGame(file) {
 
 $("budget-start").addEventListener("click", startGame);
 
-$("budget-restart").addEventListener("click", () => {
-  if (confirm("Rozpocząć nową grę? Wszyscy gracze stracą wylosowane sytuacje i dołączą od nowa.\n"
-    + "Jeśli chcesz kiedyś wrócić do tej gry, najpierw pobierz „Eksport CSV”.")) startGame();
+$("budget-restart").addEventListener("click", async () => {
+  if (await ui.confirm("Rozpocząć nową grę?\nWszyscy gracze stracą wylosowane sytuacje i dołączą od nowa.\n"
+    + "Jeśli chcesz kiedyś wrócić do tej gry, najpierw pobierz „Eksport CSV”.", { yes: "Nowa gra", danger: true })) startGame();
 });
 
 $("budget-export").addEventListener("click", () => { location.href = "api/teacher/budget/export.csv"; });
@@ -147,11 +147,11 @@ $("budget-reimport-input").addEventListener("change", async () => {
   if (!input.files.length) return;
   const error = await importGame(input.files[0]);
   input.value = "";
-  if (error) alert(error);
+  if (error) ui.toast(error, "error");
 });
 
 $("budget-finish").addEventListener("click", async () => {
   const behind = last.players.filter(p => p.month < MONTHS).length;
-  if (behind && !confirm(`Graczy, którzy jeszcze nie skończyli: ${behind}. Zakończyć grę? Zobaczą wszystkie wydarzenia.`)) return;
-  try { await api("POST", "api/teacher/budget/finish"); } catch (e) { alert(e.message); }
+  if (behind && !await ui.confirm(`Zakończyć grę?\nGraczy, którzy jeszcze nie skończyli: ${behind}. Zobaczą wszystkie wydarzenia.`, { yes: "Zakończ" })) return;
+  try { await api("POST", "api/teacher/budget/finish"); } catch (e) { ui.toast(e.message, "error"); }
 });

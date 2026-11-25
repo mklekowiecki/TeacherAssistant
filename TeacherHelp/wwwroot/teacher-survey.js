@@ -159,7 +159,7 @@ $("create-form").addEventListener("submit", async ev => {
     return;
   }
   if (last && last.state !== "None" && last.responseCount > 0 && !last.exported
-      && !confirm("Wyniki poprzedniej ankiety nie zostały wyeksportowane i przepadną.\nRozpocząć nową ankietę?")) return;
+      && !await ui.confirm("Rozpocząć nową ankietę?\nWyniki poprzedniej ankiety nie zostały wyeksportowane i przepadną.", { yes: "Rozpocznij", danger: true })) return;
   const named = document.querySelector('input[name="mode"]:checked').value === "named";
   try {
     await api("POST", "api/teacher/survey/start", { questions, named });
@@ -185,8 +185,8 @@ $("cancel-create").addEventListener("click", () => {
 });
 
 $("survey-close").addEventListener("click", async () => {
-  if (!confirm("Zamknąć ankietę? Uczniowie nie będą mogli już odpowiadać.")) return;
-  try { await api("POST", "api/teacher/survey/close"); } catch (e) { alert(e.message); }
+  if (!await ui.confirm("Zamknąć ankietę?\nUczniowie nie będą mogli już odpowiadać.", { yes: "Zamknij" })) return;
+  try { await api("POST", "api/teacher/survey/close"); } catch (e) { ui.toast(e.message, "error"); }
 });
 
 $("survey-export").addEventListener("click", () => { location.href = "api/teacher/survey/export.csv"; });
