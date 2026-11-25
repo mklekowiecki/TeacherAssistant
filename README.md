@@ -95,9 +95,18 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 
 **Sesja**
 - Nauczyciel loguje się hasłem i rozpoczyna lekcję, podając **klasę** (np. `7b`), **temat** i liczbę zadań – powstają zadania 1…N.
-- W trakcie sesji można dopisywać kolejne zadania (z opcjonalnym tytułem) i nadawać/zmieniać tytuły
-  (kliknięcie w nagłówek kolumny).
-- Zadanie = numer + opcjonalny tytuł.
+- W trakcie sesji można dopisywać kolejne zadania (z opcjonalnym tytułem). Kliknięcie kafelka zadania
+  albo nagłówka kolumny otwiera **panel zadania**: tytuł i **treść dla ucznia** w edytorze z paskiem
+  (pogrubienie, kursywa, podkreślenie, nagłówek, listy, link, obrazek, „Wyczyść”).
+- Wklejanie z Worda i ze stron zachowuje pogrubienia, nagłówki, listy, tabele i linki; kroje, rozmiary i kolory
+  czcionek, style, skrypty i ramki są usuwane (`wwwroot/rich-text.js` – ta sama lista dozwolonych znaczników
+  przy zapisie w edytorze i przy wyświetlaniu u ucznia).
+- **Obrazki** w treści: zrzut ekranu Ctrl+V, przeciągnięcie albo przycisk „Obrazek”. Przeglądarka zmniejsza
+  szersze niż 1600 px (zrzuty zostają w PNG) i od razu wysyła na serwer (PNG/JPEG/GIF/WebP, do 20 MB);
+  w treści jest adres `api/images/{id}`. Obrazki z Worda wklejone razem z tekstem zwykle nie przechodzą
+  (Word podaje ścieżki do swoich plików tymczasowych) – wtedy pomaga przycisk „Obrazek”.
+  W zapisie lekcji są w `obrazy/`; obrazki usunięte z treści znikają z zapisu przy najbliższym autozapisie.
+- Zadanie = numer + opcjonalny tytuł + opcjonalna treść (HTML).
 - **Autozapis**: po każdej zmianie (także gdy uczeń zaznaczy zadanie) lekcja zapisuje się na serwerze w katalogu
   `klasa_RRRR-MM-DD_temat` (data = dzień rozpoczęcia): `lekcja.json` (pełny stan: zadania, uczniowie, grupy, postęp)
   i `wyniki.csv` (do Excela) oraz `pliki/` (zawartość udostępnionych plików pod losowym Id; oryginalne nazwy,
@@ -157,7 +166,9 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   i pojawia się na liście do wybrania – np. po zamknięciu przeglądarki i wyczyszczeniu jej danych może wrócić,
   klikając swoje nazwisko. Wybranie z listy daje nowy token; stary (w zamkniętej przeglądarce) przestaje działać.
 - Kafelki z numerami zadań: kliknięcie oznacza zadanie jako zrobione, ponowne – cofa.
-  Kolejność dowolna.
+  Kolejność dowolna. Zadanie z treścią ma pod kafelkiem przycisk „📖 Treść zadania” – okno z tytułem,
+  sformatowaną treścią (obrazki, tabele, linki otwierane w nowej karcie) i plikami zadania; zmiana treści
+  przez nauczyciela odświeża otwarte okno.
 - Oznaczenie zadania jako zrobione odpala animację i dymek „Brawo! Zadanie N zrobione”.
   Jest 6 animacji (fajerwerki, konfetti, balony, gwiazdy, deszcz emotek, rakieta); każde zadanie losuje
   swoją (najpierw spośród jeszcze nieużytych) i zachowuje ją do końca sesji. Zrobienie ostatniego zadania
@@ -298,7 +309,9 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 - Jeden port; `/` (panel nauczyciela) i krótkie adresy `/lekcja`, `/ankieta`, `/obwod`, `/budzet`, `/wyscig`, `/nauczyciel` są przepisywane na pliki z `wwwroot` (`Program.cs`),
   a `/ankieta/` przekierowuje na `/ankieta` (strony używają ścieżek względnych).
 - Panel nauczyciela: `wwwroot/teacher.html` + moduły ES: `teacher.js` (logowanie, kafelki, przełączanie),
-  `teacher-lesson.js`, `teacher-survey.js` (po jednym na aplikację), `teacher-common.js` (API, huby, status połączenia).
+  `teacher-lesson.js`, `teacher-survey.js` (po jednym na aplikację), `teacher-common.js` (API, huby, status połączenia),
+  `teacher-editor.js` (edytor treści zadania). `rich-text.js` (zwykły skrypt, `window.RichText`) oczyszcza treść zadań
+  w panelu i na stronie ucznia.
   `GET /api/teacher/addresses` podaje adresy komputera w sieci, które panel pokazuje jako adres dla uczniów.
 - Frontend: czysty HTML/JS bez frameworka; klient SignalR jest dołączony lokalnie
   (`wwwroot/lib/signalr.min.js`), więc aplikacja działa w sieci szkolnej bez dostępu do internetu.
@@ -319,7 +332,8 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 | GET    | `/api/teacher/saves/{nazwa}/zip` | zapis jako ZIP (trwająca lekcja – po zapisaniu) |
 | POST   | `/api/teacher/saves/import?overwrite=` (treść: plik ZIP) | wczytanie lekcji z ZIP-a (409 `{exists}`) |
 | POST   | `/api/teacher/tasks` `{title?}` | dodaj zadanie |
-| PUT    | `/api/teacher/tasks/{n}` `{title?}` | zmień tytuł |
+| PUT    | `/api/teacher/tasks/{n}` `{title?, description?}` | tytuł i treść zadania (HTML) |
+| POST   | `/api/teacher/images` (treść: obrazek, `Content-Type` image/png…) | obrazek do treści → `{id, url}` |
 | POST   | `/api/teacher/students/{id}/disconnect` | odłącz ucznia (postęp zostaje) |
 | DELETE | `/api/teacher/students/{id}` | usuń ucznia |
 | PUT    | `/api/teacher/students/{id}/category` `{category}` | grupa ucznia (A/B/C, `null` = bez grupy) |
@@ -340,4 +354,6 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 | DELETE | `/api/teacher/budget/players/{id}` | usuń gracza |
 
 Uczniowie pobierają pliki przez `GET /api/files/{id}?token=…` (tylko w trakcie sesji i tylko pliki swojej grupy);
-zalogowany nauczyciel pobiera każdy plik bez tokenu.
+zalogowany nauczyciel pobiera każdy plik bez tokenu. Obrazki z treści zadań: `GET /api/images/{id}` (w trakcie lekcji,
+dla każdego, kto zna losowy adres; z `X-Content-Type-Options: nosniff`). Pliki statyczne mają `Cache-Control: no-cache`,
+więc po aktualizacji serwera przeglądarki od razu biorą nowe strony.

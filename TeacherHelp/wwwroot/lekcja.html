@@ -60,6 +60,17 @@
     </section>
   </main>
 
+  <dialog id="task-view" class="task-dialog">
+    <form method="dialog" class="task-form">
+      <h2 id="task-view-title"></h2>
+      <div id="task-view-body" class="rich"></div>
+      <ul id="task-view-files" class="files"></ul>
+      <div class="confirm-actions">
+        <button type="submit" value="close" class="secondary">Zamknij</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="confirm" class="confirm">
     <form method="dialog" class="confirm-body">
       <div id="confirm-badge" class="confirm-badge" aria-hidden="true"></div>
@@ -74,6 +85,7 @@
 
   <script src="lib/signalr.min.js"></script>
   <script src="celebrate.js"></script>
+  <script src="rich-text.js"></script>
   <script src="student.js"></script>
 </body>
 </html>

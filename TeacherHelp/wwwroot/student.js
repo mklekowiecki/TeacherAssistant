@@ -77,6 +77,7 @@ function renderProgress(tasks) {
 }
 
 function render(view, sentToken) {
+  if (view.state !== "active" && $("task-view").open) $("task-view").close();
   if (view.state === "waiting") {
     $("who").textContent = "";
     show("waiting");
@@ -123,6 +124,14 @@ function render(view, sentToken) {
     const card = document.createElement("div");
     card.className = "tile-card";
     card.append(btn);
+    if (t.description) {
+      const info = document.createElement("button");
+      info.type = "button";
+      info.className = "secondary task-info";
+      info.textContent = "📖 Treść zadania";
+      info.addEventListener("click", () => openTaskView(t.number));
+      card.append(info);
+    }
     if (t.files.length) {
       const list = document.createElement("ul");
       list.className = "files";
@@ -132,7 +141,27 @@ function render(view, sentToken) {
     return card;
   }));
   renderProgress(view.tasks);
+  lastTasks = view.tasks;
+  if ($("task-view").open) fillTaskView(); // nauczyciel zmienił treść, gdy uczeń ją czyta
   show("tasks");
+}
+
+// Okno z treścią zadania (tytuł, sformatowany opis z obrazkami i pliki zadania).
+let lastTasks = [];
+let viewedTask = null;
+
+function fillTaskView() {
+  const t = lastTasks.find(x => x.number === viewedTask);
+  if (!t) { $("task-view").close(); return; }
+  $("task-view-title").textContent = t.title ? `${t.number}. ${t.title}` : `Zadanie ${t.number}`;
+  RichText.render(t.description ?? "", $("task-view-body"));
+  $("task-view-files").replaceChildren(...fileLinks(t.files));
+}
+
+function openTaskView(number) {
+  viewedTask = number;
+  fillTaskView();
+  if (!$("task-view").open) $("task-view").showModal();
 }
 
 // Powrót do sesji (np. wznowionej przez nauczyciela z CSV): lista uczniów, za których nikt jeszcze nie wrócił.

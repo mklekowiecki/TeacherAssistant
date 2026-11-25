@@ -2,7 +2,8 @@ using System.Text;
 
 namespace TeacherHelp.Session;
 
-public sealed record TaskItem(int Number, string? Title);
+/// <summary>Description: treść zadania jako HTML (z edytora nauczyciela). Klienci przepuszczają ją przez RichText.sanitize przy wyświetlaniu.</summary>
+public sealed record TaskItem(int Number, string? Title, string? Description = null);
 
 /// <summary>
 /// Plik udostępniony przez nauczyciela. TaskNumber == null oznacza materiał ogólny dla całej lekcji.
@@ -14,7 +15,7 @@ public sealed record SharedFile(string Id, string Name, long Size, int? TaskNumb
     public SharedFile(string id, string name, long size, int? taskNumber) : this(id, name, size, taskNumber, []) { }
 }
 
-public sealed record StudentTaskView(int Number, string? Title, bool Done, IReadOnlyList<SharedFile> Files);
+public sealed record StudentTaskView(int Number, string? Title, bool Done, IReadOnlyList<SharedFile> Files, string? Description = null);
 
 /// <summary>Uczeń bez otwartej przeglądarki (zamknął ją, wznowienie sesji z CSV), do wybrania na ekranie logowania.</summary>
 public sealed record StudentChoice(string Id, string Name);
@@ -93,6 +94,8 @@ public sealed class SessionService
     // Kolejność wstawiania = kolejność dołączania uczniów (Dictionary jej nie gwarantuje przy usuwaniu).
     private readonly List<Student> _students = [];
     private readonly List<SharedFile> _files = [];
+    /// <summary>Obrazki wklejone do opisów zadań: Id → typ (image/png…). Zawartość leży w <see cref="FileStorage"/>.</summary>
+    private readonly Dictionary<string, string> _images = [];
     private bool _active;
     /// <summary>Wczytano listę klasy: uczniowie tylko wybierają siebie z listy (inaczej ktoś mógłby obejść podział na grupy).</summary>
     private bool _rosterOnly;
@@ -125,6 +128,7 @@ public sealed class SessionService
             _tasks.Clear();
             _students.Clear();
             _files.Clear();
+            _images.Clear();
             for (var i = 1; i <= taskCount; i++) _tasks.Add(new TaskItem(i, null));
             _version++;
         }
@@ -145,6 +149,7 @@ public sealed class SessionService
             _tasks.Clear();
             _students.Clear();
             _files.Clear();
+            _images.Clear();
             _version++;
         }
         Changed?.Invoke();
@@ -176,6 +181,50 @@ public sealed class SessionService
         Changed?.Invoke();
         return true;
     }
+
+    /// <summary>Tytuł i treść zadania z panelu edycji. <see cref="FormatException"/>, gdy treść jest za długa.</summary>
+    public bool UpdateTask(int number, string? title, string? description)
+    {
+        var html = NormalizeDescription(description);
+        lock (_lock)
+        {
+            if (!_active || number < 1 || number > _tasks.Count) return false;
+            _tasks[number - 1] = _tasks[number - 1] with { Title = NormalizeTitle(title), Description = html };
+            _version++;
+        }
+        Changed?.Invoke();
+        return true;
+    }
+
+    /// <summary>Typy obrazków, które przyjmujemy (bez SVG – mógłby zawierać skrypt).</summary>
+    public static readonly IReadOnlyList<string> ImageTypes = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+
+    /// <summary>Rejestruje obrazek do opisów (zawartość zapisana już pod <paramref name="id"/>). False, gdy brak sesji lub zły typ.</summary>
+    public bool AddImage(string id, string contentType)
+    {
+        if (!IsFileId(id) || !ImageTypes.Contains(contentType)) return false;
+        lock (_lock)
+        {
+            if (!_active) return false;
+            _images[id] = contentType;
+        }
+        return true; // obrazek bez odwołania w opisie nic nie zmienia – zapis nastąpi przy zapisaniu opisu
+    }
+
+    /// <summary>Typ obrazka trwającej lekcji (null, gdy nie ma takiego). Id są losowe, więc obrazek widzi każdy, kto zna adres.</summary>
+    public string? GetImageType(string id)
+    {
+        lock (_lock) return _active && _images.TryGetValue(id, out var type) ? type : null;
+    }
+
+    /// <summary>Id obrazków, do których odwołują się opisy zadań (<c>api/images/{id}</c>).</summary>
+    private static HashSet<string> ReferencedImages(IEnumerable<string?> descriptions) =>
+        descriptions.Where(d => d is not null)
+            .SelectMany(d => ImageReference.Matches(d!).Select(m => m.Groups[1].Value))
+            .ToHashSet();
+
+    private static readonly System.Text.RegularExpressions.Regex ImageReference =
+        new(@"api/images/([0-9a-f]{32})", System.Text.RegularExpressions.RegexOptions.Compiled);
 
     /// <summary>Rejestruje plik (zapisany już przez wywołującego pod <paramref name="id"/>). Null, gdy brak sesji lub zadania.</summary>
     /// <param name="categories">Grupy, które zobaczą plik (A/B/C); puste lub null = wszyscy. Nieznana grupa = null.</param>
@@ -471,7 +520,7 @@ public sealed class SessionService
             var files = _files.Where(f => Visible(f, student)).Select(f => f with { Categories = [] }).ToList();
             var tasks = _tasks.Select(t => new StudentTaskView(
                 t.Number, t.Title, student.Done.Contains(t.Number),
-                files.Where(f => f.TaskNumber == t.Number).ToList())).ToList();
+                files.Where(f => f.TaskNumber == t.Number).ToList(), t.Description)).ToList();
             return new StudentView("active", student.Name, tasks, files.Where(f => f.TaskNumber is null).ToList(), [], _rosterOnly);
         }
     }
@@ -542,6 +591,7 @@ public sealed class SessionService
             _students.Clear();
             _students.AddRange(students);
             _files.Clear();
+            _images.Clear();
             _version++;
         }
         Changed?.Invoke();
@@ -556,9 +606,13 @@ public sealed class SessionService
             if (!_active || _lesson is not { } lesson) return null;
             var state = new LessonState(
                 LessonState.CurrentFormat, lesson.ClassName, lesson.Topic, lesson.Date, _rosterOnly,
-                _tasks.Select(t => new LessonStateTask(t.Number, t.Title)).ToList(),
+                _tasks.Select(t => new LessonStateTask(t.Number, t.Title, t.Description)).ToList(),
                 _students.Select(s => new LessonStateStudent(s.FirstName, s.LastName, s.Category, s.Done.ToList())).ToList(),
-                _files.Select(f => new LessonStateFile(f.Id, f.Name, f.Size, f.TaskNumber, f.Categories)).ToList());
+                _files.Select(f => new LessonStateFile(f.Id, f.Name, f.Size, f.TaskNumber, f.Categories)).ToList(),
+                // Tylko obrazki użyte w opisach – usunięte z opisu znikają z zapisu.
+                ReferencedImages(_tasks.Select(t => t.Description)) is var used
+                    ? _images.Where(i => used.Contains(i.Key)).Select(i => new LessonStateImage(i.Key, i.Value)).ToList()
+                    : []);
             return new LessonSnapshot(_version, state, ExportCsv()); // Lock jest rekurencyjny
         }
     }
@@ -574,7 +628,10 @@ public sealed class SessionService
         if (state.Tasks.Count < 1) throw new FormatException("W zapisie nie ma żadnych zadań.");
         if (state.Tasks.Count > MaxTasks) throw new FormatException($"Za dużo zadań (maksymalnie {MaxTasks}).");
         // Numery nadajemy po kolei – liczy się kolejność zadań w pliku.
-        var tasks = state.Tasks.Select((t, i) => new TaskItem(i + 1, NormalizeTitle(t?.Title))).ToList();
+        var tasks = state.Tasks.Select((t, i) => new TaskItem(i + 1, NormalizeTitle(t?.Title), NormalizeDescription(t?.Description))).ToList();
+        var images = new Dictionary<string, string>();
+        foreach (var image in state.Images ?? [])
+            if (image is not null && IsFileId(image.Id) && ImageTypes.Contains(image.ContentType)) images[image.Id] = image.ContentType;
 
         var students = new List<Student>();
         foreach (var s in state.Students)
@@ -616,6 +673,8 @@ public sealed class SessionService
             _students.AddRange(students);
             _files.Clear();
             _files.AddRange(files);
+            _images.Clear();
+            foreach (var (id, type) in images) _images[id] = type;
             _version++;
         }
         Changed?.Invoke();
@@ -741,6 +800,18 @@ public sealed class SessionService
         var t = title?.Trim();
         if (string.IsNullOrEmpty(t)) return null;
         return t.Length > MaxTitleLength ? t[..MaxTitleLength] : t;
+    }
+
+    public const int MaxDescriptionLength = 200_000;
+
+    /// <summary>Pusty opis (także sam pusty akapit z edytora) = brak opisu. HTML oczyszczają klienci przy wyświetlaniu.</summary>
+    private static string? NormalizeDescription(string? html)
+    {
+        var d = html?.Trim();
+        if (string.IsNullOrEmpty(d) || d is "<br>" or "<p></p>" or "<p><br></p>") return null;
+        if (d.Length > MaxDescriptionLength)
+            throw new FormatException($"Treść zadania jest za długa (maksymalnie {MaxDescriptionLength / 1000} tys. znaków).");
+        return d;
     }
 
     private static string NormalizeFileName(string? name)

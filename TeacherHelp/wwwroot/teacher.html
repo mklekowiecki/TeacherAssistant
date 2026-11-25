@@ -207,10 +207,43 @@
             <tbody id="lesson-tbody"></tbody>
           </table>
         </div>
-        <p class="muted">Kliknij nagłówek zadania, aby zmienić tytuł. Procent liczony od wszystkich uczniów sesji.
+        <p class="muted">Kliknij zadanie (kafelek albo nagłówek kolumny), aby zmienić tytuł i treść. Procent liczony od wszystkich uczniów sesji.
           „Odłącz” zwalnia ucznia od komputera (postęp zostaje) – może wtedy wybrać siebie z listy na innym.</p>
       </section>
     </section>
+
+    <dialog id="task-dialog" class="task-dialog">
+      <form id="task-form" class="task-form">
+        <h2 id="task-dialog-title"></h2>
+        <label class="task-field">Tytuł <input id="task-title" maxlength="100" autocomplete="off" placeholder="np. Dodawanie ułamków"></label>
+        <span class="task-field">Treść dla ucznia</span>
+        <div id="editor-toolbar" class="editor-toolbar" role="toolbar" aria-label="Formatowanie">
+          <button type="button" class="secondary" data-cmd="bold" title="Pogrubienie (Ctrl+B)"><b>B</b></button>
+          <button type="button" class="secondary" data-cmd="italic" title="Kursywa (Ctrl+I)"><i>I</i></button>
+          <button type="button" class="secondary" data-cmd="underline" title="Podkreślenie (Ctrl+U)"><u>U</u></button>
+          <button type="button" class="secondary" data-cmd="heading" title="Nagłówek / zwykły tekst">Nagłówek</button>
+          <button type="button" class="secondary" data-cmd="insertUnorderedList" title="Lista punktowana">• Lista</button>
+          <button type="button" class="secondary" data-cmd="insertOrderedList" title="Lista numerowana">1. Lista</button>
+          <button type="button" class="secondary" data-cmd="link" title="Link">🔗 Link</button>
+          <button type="button" class="secondary" data-cmd="image" title="Obrazek z pliku">🖼 Obrazek</button>
+          <button type="button" class="secondary" data-cmd="removeFormat" title="Usuń formatowanie zaznaczenia">Wyczyść</button>
+        </div>
+        <div id="link-box" class="link-box hidden">
+          <input id="link-input" type="text" inputmode="url" placeholder="https://" aria-label="Adres linku">
+          <button type="button" id="link-ok">Wstaw link</button>
+          <button type="button" id="link-cancel" class="secondary">Anuluj</button>
+        </div>
+        <input id="editor-image" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple class="hidden">
+        <div id="task-editor" class="rich editor" contenteditable="true" aria-label="Treść zadania"></div>
+        <p class="muted task-hint">Wklejaj z Worda lub ze strony – pogrubienia, nagłówki, listy, tabele i linki zostają.
+          Zrzut ekranu wklej Ctrl+V albo przeciągnij; duże obrazki są zmniejszane do 1600 px.</p>
+        <div id="task-error" class="error"></div>
+        <div class="confirm-actions">
+          <button type="button" id="task-cancel" class="secondary">Anuluj</button>
+          <button type="submit" id="task-save">Zapisz</button>
+        </div>
+      </form>
+    </dialog>
 
     <dialog id="exists-dialog" class="confirm">
       <form method="dialog" class="confirm-body">
@@ -365,6 +398,7 @@
     </section>
   </main>
   <script src="lib/signalr.min.js"></script>
+  <script src="rich-text.js"></script>
   <script type="module" src="teacher.js"></script>
 </body>
 </html>

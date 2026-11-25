@@ -1,5 +1,6 @@
 // Panel nauczyciela – aplikacja „Lekcja”: sesja zadań, uczniowie i pliki.
 import { $, el, api, errorText, unauthorized, dashboardHub, setTileInfo } from "./teacher-common.js";
+import { createEditor } from "./teacher-editor.js";
 
 let lastVersion = -1;
 let idle = null; // czy widać okno startowe (lista zapisów odświeżana przy wejściu na nie)
@@ -96,20 +97,23 @@ function render(d) {
     const s = statsByNumber.get(t.number);
     const bar = el("span");
     bar.style.width = `${n ? s.percent : 0}%`;
-    return el("div", { className: "stat", title: taskLabel(t) },
+    const card = el("div", { className: "stat editable", title: `${taskLabel(t)} – kliknij, aby edytować`, tabIndex: 0 },
       el("div", { className: "head" },
         el("span", { className: "label", textContent: taskLabel(t) }),
         el("span", { className: "pct", textContent: n ? `${s.percent}%` : "—" })),
       el("div", { className: "bar" }, bar),
-      el("div", { className: "count", textContent: `${s.doneCount} / ${n}` }));
+      el("div", { className: "count", textContent: `${s.doneCount} / ${n}` + (t.description ? " · 📖 treść" : "") }));
+    card.addEventListener("click", () => openTask(t));
+    card.addEventListener("keydown", ev => { if (ev.key === "Enter") openTask(t); });
+    return card;
   }));
 
   $("lesson-thead").replaceChildren(el("tr", {},
     el("th", { textContent: "Uczeń" }),
     ...(groups ? [el("th", { textContent: "Grupa", title: "Uczeń widzi tylko pliki swojej grupy i pliki dla wszystkich" })] : []),
     ...d.tasks.map(t => {
-      const th = el("th", { className: "task", textContent: t.number, title: t.title ?? "Kliknij, aby nadać tytuł" });
-      th.addEventListener("click", () => rename(t));
+      const th = el("th", { className: "task", textContent: `${t.number} ✎`, title: `${taskLabel(t)} – kliknij, aby edytować` });
+      th.addEventListener("click", () => openTask(t));
       return th;
     }),
     el("th")));
@@ -154,11 +158,50 @@ function categoryCell(s) {
   return el("td", { className: "category" }, select);
 }
 
-async function rename(t) {
-  const title = prompt(`Tytuł zadania ${t.number} (puste = bez tytułu):`, t.title ?? "");
-  if (title === null) return;
-  try { await api("PUT", `api/teacher/tasks/${t.number}`, { title }); } catch (e) { alert(e.message); }
+// ---- Panel zadania: tytuł i treść dla ucznia ----
+
+const taskEditor = createEditor({
+  editor: $("task-editor"),
+  toolbar: $("editor-toolbar"),
+  imageInput: $("editor-image"),
+  linkBox: $("link-box"),
+  linkInput: $("link-input"),
+  linkOk: $("link-ok"),
+  linkCancel: $("link-cancel"),
+  onError: message => { $("task-error").textContent = message; },
+});
+let editedTask = null;
+
+function openTask(t) {
+  editedTask = t.number;
+  $("task-dialog-title").textContent = `Zadanie ${t.number}`;
+  $("task-title").value = t.title ?? "";
+  taskEditor.html = t.description ?? "";
+  $("task-error").textContent = "";
+  $("task-dialog").showModal();
+  $("task-title").focus();
 }
+
+$("task-cancel").addEventListener("click", () => $("task-dialog").close());
+
+$("task-form").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  if (taskEditor.busy) {
+    $("task-error").textContent = "Poczekaj, aż obrazki się wyślą.";
+    return;
+  }
+  $("task-error").textContent = "";
+  const save = $("task-save");
+  save.disabled = true;
+  try {
+    await api("PUT", `api/teacher/tasks/${editedTask}`, { title: $("task-title").value, description: taskEditor.html });
+    $("task-dialog").close();
+  } catch (e) {
+    $("task-error").textContent = e.message;
+  } finally {
+    save.disabled = false;
+  }
+});
 
 async function removeStudent(s) {
   if (!confirm(`Usunąć ucznia „${s.name}” z sesji? Jego postęp zostanie utracony.`)) return;

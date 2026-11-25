@@ -46,6 +46,7 @@ public sealed record LessonInfo(string ClassName, string Topic, DateOnly Date)
 /// <summary>
 /// Pełny stan lekcji zapisywany jako <c>lekcja.json</c> – z niego lekcję można odtworzyć.
 /// Files: udostępnione pliki; ich zawartość leży obok, w <c>pliki/{Id}</c> (null w zapisach sprzed etapu z plikami).
+/// Images: obrazki z opisów zadań, w <c>obrazy/{Id}</c>; opis odwołuje się do nich przez <c>api/images/{Id}</c>.
 /// </summary>
 public sealed record LessonState(
     int Format,
@@ -55,7 +56,8 @@ public sealed record LessonState(
     bool RosterOnly,
     IReadOnlyList<LessonStateTask> Tasks,
     IReadOnlyList<LessonStateStudent> Students,
-    IReadOnlyList<LessonStateFile>? Files = null)
+    IReadOnlyList<LessonStateFile>? Files = null,
+    IReadOnlyList<LessonStateImage>? Images = null)
 {
     public const int CurrentFormat = 1;
 
@@ -95,7 +97,11 @@ public sealed record LessonState(
     }
 }
 
-public sealed record LessonStateTask(int Number, string? Title);
+/// <summary>Description: treść zadania w HTML (null = bez opisu).</summary>
+public sealed record LessonStateTask(int Number, string? Title, string? Description = null);
+
+/// <summary>Obrazek z opisu zadania: Id = nazwa w katalogu <c>obrazy/</c>, ContentType = image/png, image/jpeg…</summary>
+public sealed record LessonStateImage(string Id, string ContentType);
 
 /// <summary>Udostępniony plik: Id = nazwa w katalogu <c>pliki/</c>, Name = oryginalna nazwa widoczna dla ucznia.</summary>
 public sealed record LessonStateFile(string Id, string Name, long Size, int? TaskNumber, IReadOnlyList<string>? Categories);

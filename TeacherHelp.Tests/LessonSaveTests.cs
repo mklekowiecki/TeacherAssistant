@@ -295,6 +295,61 @@ public class LessonSaveTests : IDisposable
         Assert.Empty(template.Students);
     }
 
+    [Fact]
+    public async Task Descriptions_and_used_images_are_saved_zipped_and_restored()
+    {
+        var store = new LessonStore(_root);
+        var storage = new FileStorage(Path.Combine(_root, ".work"));
+        var s = new SessionService();
+        s.Start(2, Lesson());
+        var (used, unused) = (Guid.NewGuid().ToString("N"), Guid.NewGuid().ToString("N"));
+        foreach (var id in new[] { used, unused })
+        {
+            await storage.SaveAsync(id, new MemoryStream([1, 2, 3]), default);
+            Assert.True(s.AddImage(id, "image/png"));
+        }
+        Assert.False(s.AddImage(Guid.NewGuid().ToString("N"), "image/svg+xml"));
+        Assert.True(s.UpdateTask(1, "Tytuł", $"<p><b>Policz</b></p><img src=\"api/images/{used}\">"));
+        Assert.True(s.UpdateTask(2, null, "<p><br></p>")); // pusty edytor = brak opisu
+        Assert.Equal("image/png", s.GetImageType(unused));
+
+        var snapshot = s.Snapshot()!;
+        Assert.Null(snapshot.State.Tasks[1].Description);
+        Assert.Equal([used], snapshot.State.Images!.Select(i => i.Id)); // nieużyty obrazek nie trafia do zapisu
+        store.Save(snapshot, storage.OpenRead);
+        Assert.Equal([used], Directory.GetFiles(Path.Combine(_root, Lesson().SaveName, LessonStore.ImagesDir)).Select(Path.GetFileName));
+
+        using var zipStream = new MemoryStream();
+        store.WriteZip(Lesson().SaveName, zipStream);
+        zipStream.Position = 0;
+        var other = new LessonStore(Path.Combine(_root, "inny"));
+        using (var zip = new ZipArchive(zipStream, ZipArchiveMode.Read))
+        {
+            Assert.Contains($"obrazy/{used}", zip.Entries.Select(e => e.FullName));
+            var (state, prefix) = LessonStore.ReadZip(zip);
+            other.InstallZip(zip, state, prefix);
+        }
+
+        var otherStorage = new FileStorage(Path.Combine(_root, ".work2"));
+        var restored = new SessionService();
+        restored.Restore(await other.CopyFilesAsync(Lesson().SaveName, other.Load(Lesson().SaveName), otherStorage, default));
+        var task = restored.GetDashboard().Tasks[0];
+        Assert.Equal(("Tytuł", true), (task.Title, task.Description!.Contains($"api/images/{used}")));
+        Assert.Equal("image/png", restored.GetImageType(used));
+        Assert.Null(restored.GetImageType(unused));
+        using (var content = otherStorage.OpenRead(used)) Assert.NotNull(content);
+        var join = restored.Join("Ala", "Nowak", "c1");
+        Assert.Equal(task.Description, restored.GetStudentView(join.Token).Tasks[0].Description);
+    }
+
+    [Fact]
+    public void Too_long_description_is_rejected()
+    {
+        var s = new SessionService();
+        s.Start(1, Lesson());
+        Assert.Throws<FormatException>(() => s.UpdateTask(1, null, new string('x', SessionService.MaxDescriptionLength + 1)));
+    }
+
     private static async Task WaitFor(Func<bool> condition)
     {
         for (var i = 0; i < 100 && !condition(); i++) await Task.Delay(50);

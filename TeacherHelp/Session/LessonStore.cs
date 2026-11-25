@@ -26,6 +26,7 @@ public sealed class LessonStore
     public const string StateFile = "lekcja.json";
     public const string ResultsFile = "wyniki.csv";
     public const string FilesDir = "pliki";
+    public const string ImagesDir = "obrazy";
     /// <summary>Limit rozpakowanej zawartości ZIP-a (ochrona przed „bombą ZIP”).</summary>
     public const long MaxUnpackedBytes = 4L * 1024 * 1024 * 1024;
 
@@ -48,15 +49,15 @@ public sealed class LessonStore
     {
         var dir = DirFor(snapshot.State.Info.SaveName) ?? throw new ArgumentException("Nieprawidłowa nazwa zapisu.");
         Directory.CreateDirectory(dir);
-        SyncFiles(dir, snapshot.State.Files ?? [], openFile);
+        SyncFiles(Path.Combine(dir, FilesDir), (snapshot.State.Files ?? []).Select(f => f.Id), openFile);
+        SyncFiles(Path.Combine(dir, ImagesDir), (snapshot.State.Images ?? []).Select(i => i.Id), openFile);
         WriteAtomic(Path.Combine(dir, StateFile), new UTF8Encoding(false).GetBytes(snapshot.State.ToJson()));
         WriteAtomic(Path.Combine(dir, ResultsFile), Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(snapshot.Csv)).ToArray());
     }
 
-    private static void SyncFiles(string dir, IReadOnlyList<LessonStateFile> files, Func<string, Stream?>? openFile)
+    private static void SyncFiles(string filesDir, IEnumerable<string> ids, Func<string, Stream?>? openFile)
     {
-        var filesDir = Path.Combine(dir, FilesDir);
-        var wanted = files.Select(f => f.Id).Where(SessionService.IsFileId).ToHashSet();
+        var wanted = ids.Where(SessionService.IsFileId).ToHashSet();
         if (wanted.Count > 0) Directory.CreateDirectory(filesDir);
         foreach (var id in wanted)
         {
@@ -88,17 +89,22 @@ public sealed class LessonStore
     /// </summary>
     public async Task<LessonState> CopyFilesAsync(string name, LessonState state, FileStorage storage, CancellationToken ct)
     {
-        var filesDir = DirFor(name) is { } dir ? Path.Combine(dir, FilesDir) : throw new FileNotFoundException("Nie ma takiego zapisu.");
-        var kept = new List<LessonStateFile>();
+        var dir = DirFor(name) ?? throw new FileNotFoundException("Nie ma takiego zapisu.");
+        var files = new List<LessonStateFile>();
         foreach (var f in state.Files ?? [])
+            if (f is not null && await CopyAsync(Path.Combine(dir, FilesDir), f.Id) is { } size) files.Add(f with { Size = size });
+        var images = new List<LessonStateImage>();
+        foreach (var i in state.Images ?? [])
+            if (i is not null && await CopyAsync(Path.Combine(dir, ImagesDir), i.Id) is not null) images.Add(i);
+        return state with { Files = files, Images = images };
+
+        async Task<long?> CopyAsync(string from, string id)
         {
-            if (f is null || !SessionService.IsFileId(f.Id)) continue;
-            var path = Path.Combine(filesDir, f.Id);
-            if (!File.Exists(path)) continue;
+            var path = SessionService.IsFileId(id) ? Path.Combine(from, id) : null;
+            if (path is null || !File.Exists(path)) return null;
             await using var source = File.OpenRead(path);
-            kept.Add(f with { Size = await storage.SaveAsync(f.Id, source, ct) });
+            return await storage.SaveAsync(id, source, ct);
         }
-        return state with { Files = kept };
     }
 
     /// <summary>Najpierw ostatnio zmieniane. Katalogi z kropką na początku to robocze katalogi importu.</summary>
@@ -139,11 +145,14 @@ public sealed class LessonStore
         zip.CreateEntryFromFile(Path.Combine(dir, StateFile), StateFile, CompressionLevel.Optimal);
         if (File.Exists(Path.Combine(dir, ResultsFile)))
             zip.CreateEntryFromFile(Path.Combine(dir, ResultsFile), ResultsFile, CompressionLevel.Optimal);
-        var filesDir = Path.Combine(dir, FilesDir);
-        if (!Directory.Exists(filesDir)) return;
-        foreach (var path in Directory.EnumerateFiles(filesDir))
-            if (SessionService.IsFileId(Path.GetFileName(path)))
-                zip.CreateEntryFromFile(path, $"{FilesDir}/{Path.GetFileName(path)}", CompressionLevel.Fastest);
+        foreach (var sub in new[] { FilesDir, ImagesDir })
+        {
+            var filesDir = Path.Combine(dir, sub);
+            if (!Directory.Exists(filesDir)) continue;
+            foreach (var path in Directory.EnumerateFiles(filesDir))
+                if (SessionService.IsFileId(Path.GetFileName(path)))
+                    zip.CreateEntryFromFile(path, $"{sub}/{Path.GetFileName(path)}", CompressionLevel.Fastest);
+        }
     }
 
     /// <summary>
@@ -174,6 +183,7 @@ public sealed class LessonStore
         var name = state.Info.SaveName;
         var target = DirFor(name) ?? throw new FormatException("Nieprawidłowa nazwa zapisu.");
         var ids = (state.Files ?? []).Select(f => f?.Id).Where(SessionService.IsFileId).ToHashSet();
+        var imageIds = (state.Images ?? []).Select(i => i?.Id).Where(SessionService.IsFileId).ToHashSet();
 
         var entries = new List<(ZipArchiveEntry Entry, string Path)>();
         long total = 0;
@@ -185,7 +195,9 @@ public sealed class LessonStore
             var accepted = rel.Equals(StateFile, StringComparison.OrdinalIgnoreCase) ? StateFile
                 : rel.Equals(ResultsFile, StringComparison.OrdinalIgnoreCase) ? ResultsFile
                 : rel.StartsWith(FilesDir + "/", StringComparison.OrdinalIgnoreCase) && ids.Contains(rel[(FilesDir.Length + 1)..])
-                    ? $"{FilesDir}/{rel[(FilesDir.Length + 1)..]}" : null;
+                    ? $"{FilesDir}/{rel[(FilesDir.Length + 1)..]}"
+                : rel.StartsWith(ImagesDir + "/", StringComparison.OrdinalIgnoreCase) && imageIds.Contains(rel[(ImagesDir.Length + 1)..])
+                    ? $"{ImagesDir}/{rel[(ImagesDir.Length + 1)..]}" : null;
             if (accepted is null) continue;
             total += e.Length;
             if (total > MaxUnpackedBytes) throw new FormatException("Zawartość ZIP-a jest za duża.");
@@ -196,6 +208,7 @@ public sealed class LessonStore
         try
         {
             Directory.CreateDirectory(Path.Combine(temp, FilesDir));
+            Directory.CreateDirectory(Path.Combine(temp, ImagesDir));
             foreach (var (entry, path) in entries)
                 entry.ExtractToFile(Path.Combine(temp, path.Replace('/', Path.DirectorySeparatorChar)), overwrite: true);
             if (Directory.Exists(target)) Directory.Delete(target, recursive: true);

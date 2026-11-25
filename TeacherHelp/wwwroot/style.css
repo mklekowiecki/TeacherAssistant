@@ -570,3 +570,40 @@ th.comment, td.comment { text-align: left; white-space: normal; min-width: 240px
 .budget-return h3 { margin: 0; font-size: 1rem; }
 .budget-return .error { margin-top: 0; }
 .budget-import { justify-content: flex-start; }
+
+/* Treść zadania: edytor nauczyciela i okno ucznia */
+.task-dialog {
+  border: 0; border-radius: 18px; padding: 0; width: min(94vw, 900px); max-height: 92vh;
+  background: var(--surface); color: var(--text); box-shadow: var(--shadow-lg);
+}
+.task-dialog::backdrop { background: rgba(10, 14, 22, .55); backdrop-filter: blur(2px); }
+.task-dialog[open] { animation: dialog-in .18s ease-out; }
+.task-form { display: flex; flex-direction: column; gap: 8px; padding: 22px 24px; }
+.task-form h2 { margin: 0 0 4px; font-size: 1.3rem; }
+.task-field { display: flex; flex-direction: column; gap: 4px; font-size: .85rem; color: var(--muted); font-weight: 600; }
+.task-hint { margin: 0; font-size: .8rem; }
+.editor-toolbar { display: flex; flex-wrap: wrap; gap: 4px; }
+.editor-toolbar button { min-height: 34px; padding: 4px 10px; font-size: .9rem; }
+.link-box { display: flex; gap: 6px; align-items: center; }
+.link-box input { flex: 1; }
+.editor {
+  min-height: 220px; max-height: 45vh; overflow: auto; padding: 12px 14px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--surface); outline: none;
+}
+.editor:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+.editor.busy { cursor: progress; opacity: .8; }
+.rich { line-height: 1.5; overflow-wrap: anywhere; }
+.rich > :first-child { margin-top: 0; }
+.rich img { max-width: 100%; height: auto; border-radius: 6px; }
+.rich table { border-collapse: collapse; width: auto; margin: 8px 0; }
+.rich th, .rich td { border: 1px solid var(--border); padding: 4px 8px; text-align: left; white-space: normal; position: static; }
+.rich h3 { font-size: 1.15rem; margin: 14px 0 6px; }
+.rich h4 { font-size: 1rem; margin: 12px 0 4px; }
+.rich a { color: var(--accent); }
+.rich pre { background: var(--bar-bg); padding: 8px 10px; border-radius: 6px; overflow-x: auto; }
+.rich blockquote { margin: 8px 0; padding-left: 12px; border-left: 3px solid var(--border); color: var(--muted); }
+#task-view .task-form { max-height: 92vh; }
+#task-view-body { overflow: auto; }
+.task-info { min-height: 32px; padding: 4px 10px; font-size: .85rem; }
+.stat.editable { cursor: pointer; transition: border-color .15s; }
+.stat.editable:hover, .stat.editable:focus-visible { border-color: var(--accent); outline: none; }

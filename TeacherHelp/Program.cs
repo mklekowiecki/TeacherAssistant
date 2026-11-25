@@ -28,6 +28,7 @@ if (string.IsNullOrWhiteSpace(builder.Configuration[WebHostDefaults.ServerUrlsKe
 
 const long maxUploadBytes = 200L * 1024 * 1024;
 const long maxImportBytes = 5L * 1024 * 1024;
+const long maxImageBytes = 20L * 1024 * 1024;
 const long maxZipBytes = 1024L * 1024 * 1024; // eksport lekcji z materiałami (web.config i nginx mają ten sam limit)
 
 builder.Services.AddSingleton<SessionService>();
@@ -114,7 +115,12 @@ app.Use((ctx, next) =>
     if (pages.TryGetValue(path, out var page)) ctx.Request.Path = page;
     return next();
 });
-app.UseStaticFiles();
+// no-cache: przeglądarka zawsze pyta, czy plik się zmienił (zwykle 304) – po aktualizacji serwera
+// uczniowie i nauczyciel od razu dostają nowe strony i skrypty, a nie stare z pamięci podręcznej.
+app.UseStaticFiles(new StaticFileOptions
+{
+    OnPrepareResponse = ctx => ctx.Context.Response.Headers.CacheControl = "no-cache",
+});
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
@@ -268,8 +274,35 @@ secured.MapDelete("/saves/{name}", (string name, SessionService session, LessonS
 secured.MapPost("/tasks", (TaskRequest req, SessionService session) =>
     session.AddTask(req.Title) is { } task ? Results.Ok(task) : Results.Conflict("Brak aktywnej sesji lub limit zadań."));
 
+// Panel zadania: tytuł i treść (HTML z edytora; oczyszczana przy wyświetlaniu u nauczyciela i ucznia).
 secured.MapPut("/tasks/{number:int}", (int number, TaskRequest req, SessionService session) =>
-    session.RenameTask(number, req.Title) ? Results.NoContent() : Results.NotFound());
+{
+    try { return session.UpdateTask(number, req.Title, req.Description) ? Results.NoContent() : Results.NotFound(); }
+    catch (FormatException e) { return Results.BadRequest(e.Message); }
+});
+
+// Obrazek wklejony do treści zadania (przeglądarka już go zmniejszyła). Treść żądania = sam obrazek.
+secured.MapPost("/images", async (HttpRequest request, SessionService session, FileStorage storage, CancellationToken ct) =>
+{
+    var type = request.ContentType?.Split(';')[0].Trim().ToLowerInvariant() ?? "";
+    if (!SessionService.ImageTypes.Contains(type)) return Results.BadRequest("Obsługiwane obrazki: PNG, JPEG, GIF, WebP.");
+    if (request.ContentLength > maxImageBytes) return Results.BadRequest("Obrazek jest za duży (limit 20 MB).");
+    if (!session.IsActive) return Results.Conflict("Brak aktywnej sesji.");
+    var id = Guid.NewGuid().ToString("N");
+    await using (var limited = new MemoryStream())
+    {
+        await request.Body.CopyToAsync(limited, ct);
+        if (limited.Length > maxImageBytes) return Results.BadRequest("Obrazek jest za duży (limit 20 MB).");
+        limited.Position = 0;
+        await storage.SaveAsync(id, limited, ct);
+    }
+    if (!session.AddImage(id, type))
+    {
+        storage.Delete(id);
+        return Results.Conflict("Brak aktywnej sesji.");
+    }
+    return Results.Ok(new { id, url = $"api/images/{id}" });
+});
 
 secured.MapDelete("/students/{id}", (string id, SessionService session) =>
     session.RemoveStudent(id) ? Results.NoContent() : Results.NotFound());
@@ -408,6 +441,16 @@ app.MapGet("/api/files/{id}", (string id, string? token, HttpContext ctx, Sessio
         : Results.NotFound();
 });
 
+// Obrazki z treści zadań: dla każdego, kto zna adres (Id jest losowe), dopóki trwa lekcja.
+// Typ z listy obrazków rastrowych i nosniff – przeglądarka nie potraktuje pliku jako HTML-a ani skryptu.
+app.MapGet("/api/images/{id}", (string id, HttpContext ctx, SessionService session, FileStorage storage) =>
+{
+    if (session.GetImageType(id) is not { } type || storage.OpenRead(id) is not { } stream) return Results.NotFound();
+    ctx.Response.Headers.XContentTypeOptions = "nosniff";
+    ctx.Response.Headers.CacheControl = "private, max-age=86400";
+    return Results.File(stream, type);
+});
+
 app.Run();
 
 // Wspólne dla nowej lekcji, importu CSV i szablonu: opis lekcji z dzisiejszą datą i pytanie o nadpisanie istniejącego zapisu.
@@ -439,7 +482,9 @@ static async Task<bool> RestoreWithFiles(string saveName, LessonState state, Ses
     }
     finally
     {
-        if (!restored) foreach (var f in withFiles.Files ?? []) storage.Delete(f.Id);
+        if (!restored)
+            foreach (var id in (withFiles.Files ?? []).Select(f => f.Id).Concat((withFiles.Images ?? []).Select(i => i.Id)))
+                storage.Delete(id);
     }
 }
 
@@ -472,7 +517,7 @@ static string DecodeCsv(byte[] bytes)
 record LoginRequest(string? Password);
 record StartRequest(int TaskCount, string? ClassName, string? Topic, bool Overwrite);
 record TemplateRequest(string? ClassName, string? Topic, bool Overwrite);
-record TaskRequest(string? Title);
+record TaskRequest(string? Title, string? Description = null);
 record CategoryRequest(string? Category);
 record SurveyStartRequest(string?[]? Questions, bool Named);
 
