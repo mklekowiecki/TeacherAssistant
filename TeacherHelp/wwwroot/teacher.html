@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Lekcja Informatyki – nauczyciel</title>
+  <script src="theme.js"></script>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -25,7 +26,7 @@
   </header>
   <main>
     <section id="login" class="center hidden">
-      <div class="card" style="display:inline-block">
+      <div class="card login-card-inline">
         <h2>Hasło nauczyciela</h2>
         <form id="login-form" class="inline">
           <input id="password" type="password" required autofocus>
@@ -121,6 +122,9 @@
         <div class="card">
           <h2>Pokoje</h2>
           <div id="rooms-error" class="error"></div>
+          <div id="rooms-loading" class="skeleton-rows" aria-label="Wczytuję pokoje…" role="status">
+            <span></span><span></span><span></span>
+          </div>
           <p id="rooms-empty" class="muted hidden">Nie ma jeszcze żadnego pokoju – dodaj swój poniżej.</p>
           <div id="rooms-wrap" class="table-wrap hidden">
             <table class="rooms">
@@ -241,6 +245,17 @@
           <ul id="queue-list" class="queue-list"></ul>
         </div>
         <div id="stats" class="stats"></div>
+        <div class="student-filter">
+          <input id="student-search" type="search" placeholder="Szukaj ucznia…" aria-label="Szukaj ucznia (skrót: /)"
+            title="Skrót: /" autocomplete="off">
+          <div id="student-show" class="category-filter" role="group" aria-label="Pokaż uczniów">
+            <button type="button" data-show="all" aria-pressed="true">Wszyscy</button>
+            <button type="button" data-show="pending" aria-pressed="false">Czekają</button>
+            <button type="button" data-show="needs" aria-pressed="false">Do poprawy</button>
+            <button type="button" data-show="offline" aria-pressed="false">Niepołączeni</button>
+          </div>
+          <span id="student-filter-count" class="muted"></span>
+        </div>
         <div class="table-wrap">
           <table>
             <thead id="lesson-thead"></thead>

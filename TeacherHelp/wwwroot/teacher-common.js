@@ -117,5 +117,19 @@ export function setTileInfo(app, text, live) {
   info.classList.toggle("live", !!live);
 }
 
+// Stan pusty: ikona, tytuł, podpowiedź i (opcjonalnie) adres dla uczniów albo przycisk. Styl: .empty-state w style.css.
+export function emptyState({ icon, title, text, code, action } = {}) {
+  return el("div", { className: "empty-state" },
+    ...(icon ? [el("div", { className: "empty-icon", textContent: icon, ariaHidden: "true" })] : []),
+    el("b", { textContent: title }),
+    ...(text ? [el("span", { className: "muted", textContent: text })] : []),
+    ...(code ? [el("code", { textContent: code })] : []),
+    ...(action ? [action] : []));
+}
+
+// Wiersz tabeli z samym stanem pustym na całą szerokość.
+export const emptyRow = (columns, options) =>
+  el("tr", {}, el("td", { colSpan: columns, className: "empty-cell" }, emptyState(options)));
+
 // Czy sekcja aplikacji jest teraz na ekranie (focus() w ukrytej sekcji nie działa).
 export const isVisible = id => !$(id).closest(".hidden");

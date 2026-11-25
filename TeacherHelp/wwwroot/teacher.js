@@ -60,7 +60,8 @@ async function loadAddresses() {
 async function enter() {
   loggedIn = true;
   route();
-  loadAddresses();
+  // Najpierw adresy dla uczniów – tabele bez uczniów pokazują je w stanie pustym.
+  await loadAddresses();
   await Promise.all([lesson.start(), survey.start(), budget.start()]).catch(e => setStatusError(e.message));
 }
 

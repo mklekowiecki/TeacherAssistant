@@ -1,5 +1,5 @@
 // Panel nauczyciela – gra „Budżet domowy”: start gry, odsłanianie miesięcy każdemu graczowi osobno i klucz do sprawdzania arkuszy.
-import { $, el, api, errorText, unauthorized, dashboardHub, setTileInfo } from "./teacher-common.js";
+import { $, el, api, errorText, unauthorized, dashboardHub, setTileInfo, studentBase, emptyRow } from "./teacher-common.js";
 
 const MONTHS = 3;
 const MONTH_NAMES = ["", "wrzesień", "październik", "listopad"];
@@ -73,7 +73,7 @@ function renderPlayers(d) {
     return open ? [row, el("tr", { className: "budget-key-row" }, el("td", { colSpan: cols }, renderEvents(p, d.state === "Finished" ? MONTHS : p.month)))] : [row];
   });
   $("budget-tbody").replaceChildren(...(rows.length ? rows
-    : [el("tr", {}, el("td", { colSpan: cols, className: "muted", textContent: "Nikt jeszcze nie dołączył." }))]));
+    : [emptyRow(cols, { icon: "👋", title: "Nikt jeszcze nie dołączył", text: "Gracze wchodzą pod adres:", code: `${studentBase()}/budzet` })]));
 }
 
 function render(d) {

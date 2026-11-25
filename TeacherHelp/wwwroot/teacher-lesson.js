@@ -1,6 +1,6 @@
 // Panel nauczyciela – aplikacja „Lekcja”: pokoje, a w pokoju sesja zadań, uczniowie, pliki i zapisy.
 // #lekcja – lista pokoi, #lekcja/<kod> – lekcja w pokoju (każdy pokój ma własną lekcję i własne zapisy).
-import { $, el, api, errorText, unauthorized, dashboardHub, setTileInfo, studentBase, refreshAddress } from "./teacher-common.js";
+import { $, el, api, errorText, unauthorized, dashboardHub, setTileInfo, studentBase, refreshAddress, emptyRow } from "./teacher-common.js";
 import { createEditor } from "./teacher-editor.js";
 
 let lastVersion = -1;
@@ -31,6 +31,7 @@ function show(section) {
 
 function renderRooms(list) {
   rooms = list ?? [];
+  $("rooms-loading").classList.add("hidden");
   resolveRoomsLoaded();
   drawRooms();
 
@@ -301,8 +302,47 @@ function render(d, code) {
 
   renderQueue(d);
   if ($("cell-dialog").open) fillCell();
+  renderStudents(d, groups);
+}
 
-  $("lesson-tbody").replaceChildren(...d.students.map(s => {
+// ---- Tabela uczniów z wyszukiwaniem i filtrem stanu (filtr zostaje przy kolejnych zmianach z serwera) ----
+
+let studentQuery = "";
+let studentShow = "all";
+
+const hasStatus = (s, status) => (s.progress ?? []).some(p => p?.status === status);
+const STUDENT_FILTERS = {
+  all: () => true,
+  pending: s => hasStatus(s, "Submitted"),
+  needs: s => hasStatus(s, "NeedsWork"),
+  offline: s => !s.connected,
+};
+const FILTER_LABELS = { all: "Wszyscy", pending: "Czekają", needs: "Do poprawy", offline: "Niepołączeni" };
+
+// Porównanie bez wielkości liter i polskich znaków („zolc” znajdzie „Żółć”).
+const fold = text => text.toLocaleLowerCase("pl-PL").normalize("NFD").replace(/\p{M}/gu, "").replace(/ł/g, "l");
+
+function renderStudents(d, groups) {
+  for (const btn of $("student-show").querySelectorAll("button")) {
+    const key = btn.dataset.show;
+    const count = key === "all" ? d.students.length : d.students.filter(STUDENT_FILTERS[key]).length;
+    btn.textContent = key === "all" ? FILTER_LABELS[key] : `${FILTER_LABELS[key]} (${count})`;
+    btn.setAttribute("aria-pressed", String(key === studentShow));
+  }
+  const query = fold(studentQuery.trim());
+  const visible = d.students.filter(s => STUDENT_FILTERS[studentShow](s) && (!query || fold(s.name).includes(query)));
+  const filtered = visible.length !== d.students.length;
+  $("student-filter-count").textContent = filtered ? `Widać ${visible.length} z ${d.students.length}` : "";
+
+  const columns = 2 + (groups ? 1 : 0) + d.tasks.length;
+  if (!visible.length) {
+    $("lesson-tbody").replaceChildren(d.students.length === 0
+      ? emptyRow(columns, { icon: "👋", title: "Nikt jeszcze nie dołączył", text: "Uczniowie wchodzą pod adres:", code: roomLink(room) })
+      : emptyRow(columns, { icon: "🔍", title: "Nikt nie pasuje do filtra", action: clearFilterButton() }));
+    return;
+  }
+
+  $("lesson-tbody").replaceChildren(...visible.map(s => {
     const remove = el("button", { type: "button", className: "danger", textContent: "Usuń" });
     remove.addEventListener("click", () => removeStudent(s));
     const actions = el("td", { className: "actions" });
@@ -313,8 +353,13 @@ function render(d, code) {
       actions.append(disconnect);
     }
     actions.append(remove);
-    const name = el("td", { textContent: s.name });
-    if (!s.connected) name.append(el("span", { className: "badge", textContent: "niepołączony" }));
+    const done = (s.progress ?? []).filter(p => p?.status === "Approved").length;
+    const who = el("div", { className: "student-name" },
+      el("span", { textContent: s.name }),
+      el("span", { className: "row-done" + (done && done === d.tasks.length ? " all" : ""), textContent: `${done}/${d.tasks.length}`,
+        title: `Zatwierdzone zadania: ${done} z ${d.tasks.length}` }));
+    if (!s.connected) who.append(el("span", { className: "badge", textContent: "niepołączony" }));
+    const name = el("td", {}, who);
     return el("tr", {},
       name,
       ...(groups ? [categoryCell(s)] : []),
@@ -322,6 +367,42 @@ function render(d, code) {
       actions);
   }));
 }
+
+function clearFilterButton() {
+  const btn = el("button", { type: "button", className: "secondary", textContent: "Pokaż wszystkich" });
+  btn.addEventListener("click", () => {
+    studentQuery = "";
+    studentShow = "all";
+    $("student-search").value = "";
+    rerenderStudents();
+  });
+  return btn;
+}
+
+function rerenderStudents() {
+  const d = lastDashboard;
+  if (!d?.active) return;
+  renderStudents(d, d.rosterOnly || d.students.some(s => s.category));
+}
+
+$("student-search").addEventListener("input", () => { studentQuery = $("student-search").value; rerenderStudents(); });
+$("student-search").addEventListener("keydown", ev => {
+  if (ev.key === "Escape" && studentQuery) { ev.preventDefault(); $("student-search").value = ""; studentQuery = ""; rerenderStudents(); }
+});
+$("student-show").addEventListener("click", ev => {
+  const btn = ev.target.closest("button[data-show]");
+  if (!btn) return;
+  studentShow = btn.dataset.show;
+  rerenderStudents();
+});
+// „/” – szukaj ucznia (gdy lekcja jest na ekranie, nic nie jest edytowane i nie ma otwartego okna).
+document.addEventListener("keydown", ev => {
+  if (ev.key !== "/" || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  if (ev.target.closest?.("input, textarea, select, [contenteditable]") || document.querySelector("dialog[open]")) return;
+  if ($("session").closest(".hidden") || $("session").classList.contains("hidden")) return;
+  ev.preventDefault();
+  $("student-search").focus();
+});
 
 function categoryCell(s) {
   const select = el("select", { title: `Grupa: ${s.name}` },

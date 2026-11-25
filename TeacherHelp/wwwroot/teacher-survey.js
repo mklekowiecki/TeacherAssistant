@@ -1,5 +1,5 @@
 // Panel nauczyciela – aplikacja „Co kumam?”: ankieta na koniec lekcji.
-import { $, el, api, dashboardHub, setTileInfo, isVisible } from "./teacher-common.js";
+import { $, el, api, dashboardHub, setTileInfo, isVisible, studentBase, emptyRow } from "./teacher-common.js";
 
 const MAX_QUESTIONS = 10;
 const EMOJI = ["😵", "😕", "😐", "🙂", "😎"];
@@ -105,7 +105,7 @@ function renderResults(d) {
           el("td", { textContent: r.name }),
           ...r.ratings.map(v => el("td", { className: `rating r${v}`, textContent: v })),
           el("td", { className: "comment", textContent: r.comment ?? "" })))
-      : [el("tr", {}, el("td", { colSpan: d.questions.length + 2, className: "muted", textContent: "Brak odpowiedzi." }))]));
+      : [emptyRow(d.questions.length + 2, { icon: "🐸", title: "Brak odpowiedzi", text: "Uczniowie odpowiadają pod adresem:", code: `${studentBase()}/ankieta` })]));
   }
 }
 

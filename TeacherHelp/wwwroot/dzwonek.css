@@ -1,8 +1,6 @@
 /* Dzwonek – zegar lekcji/przerw dla nauczyciela. Kolory z tokenów style.css. */
 .bell-page { --warn: #d97706; --warn-bg: #fff4e0; --duty: #7c3aed; --duty-bg: #f1eafe; }
-@media (prefers-color-scheme: dark) {
-  .bell-page { --warn: #f5a524; --warn-bg: #3a2a10; --duty: #b392f5; --duty-bg: #2c2140; }
-}
+:root[data-theme="dark"] .bell-page { --warn: #f5a524; --warn-bg: #3a2a10; --duty: #b392f5; --duty-bg: #2c2140; }
 .bell-main { max-width: 900px; }
 
 .bell-unlock {

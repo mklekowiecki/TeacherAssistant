@@ -34,23 +34,21 @@
     var(--bg);
   background-attachment: fixed;
 }
-@media (prefers-color-scheme: dark) {
-  .race-page {
-    --bg: #0c1020;
-    --surface: #161b2e;
-    --surface-2: #1d2338;
-    --text: #eef1fb;
-    --muted: #9aa4c0;
-    --border: #2a3250;
-    --accent: #7590ff;
-    --done: #34d27b;
-    --done-bg: #143424;
-    --danger: #f87171;
-    --bar-bg: #262d47;
-    --tile-s: 40%; --tile-l: 20%; --tile-bs: 40%; --tile-bl: 30%;
-    --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 10px 28px rgba(0, 0, 0, .35);
-    --shadow-lg: 0 28px 80px rgba(0, 0, 0, .65);
-  }
+:root[data-theme="dark"] .race-page {
+  --bg: #0c1020;
+  --surface: #161b2e;
+  --surface-2: #1d2338;
+  --text: #eef1fb;
+  --muted: #9aa4c0;
+  --border: #2a3250;
+  --accent: #7590ff;
+  --done: #34d27b;
+  --done-bg: #143424;
+  --danger: #f87171;
+  --bar-bg: #262d47;
+  --tile-s: 40%; --tile-l: 20%; --tile-bs: 40%; --tile-bl: 30%;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 10px 28px rgba(0, 0, 0, .35);
+  --shadow-lg: 0 28px 80px rgba(0, 0, 0, .65);
 }
 
 /* ---------- Nagłówek ---------- */
@@ -624,3 +622,4 @@
   animation-duration: .01ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important;
   transition-duration: .01ms !important;
 }
+.race-tools .icon-button { width: 38px; padding: 0; }
