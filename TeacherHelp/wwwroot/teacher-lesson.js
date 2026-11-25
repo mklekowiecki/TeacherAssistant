@@ -26,6 +26,13 @@ function formatDate(iso) {
   return d ? `${d}.${m}.${y}` : "";
 }
 
+// „ · 📖 treść (+A, C)” na kafelku statystyk – czy zadanie ma treść i dla których grup są warianty.
+function contentLabel(t) {
+  const groups = Object.keys(t.groupDescriptions ?? {});
+  if (!t.description && !groups.length) return "";
+  return " · 📖 treść" + (groups.length ? ` (+${groups.join(", ")})` : "");
+}
+
 function groupsLabel(categories) {
   return categories.length ? `grupa ${categories.join(", ")}` : "wszyscy";
 }
@@ -102,7 +109,7 @@ function render(d) {
         el("span", { className: "label", textContent: taskLabel(t) }),
         el("span", { className: "pct", textContent: n ? `${s.percent}%` : "—" })),
       el("div", { className: "bar" }, bar),
-      el("div", { className: "count", textContent: `${s.doneCount} / ${n}` + (t.description ? " · 📖 treść" : "") }));
+      el("div", { className: "count", textContent: `${s.doneCount} / ${n}` + contentLabel(t) }));
     card.addEventListener("click", () => openTask(t));
     card.addEventListener("keydown", ev => { if (ev.key === "Enter") openTask(t); });
     return card;
@@ -171,12 +178,63 @@ const taskEditor = createEditor({
   onError: message => { $("task-error").textContent = message; },
 });
 let editedTask = null;
+// Treść wspólna ("") i warianty dla grup A/B/C – jeden edytor, zakładki przełączają, który fragment edytujemy.
+let drafts = {};
+let currentTab = "";
+
+const TAB_HINTS = {
+  "": "Widzą wszyscy uczniowie. Uczeń z grupą widzi pod spodem także wariant swojej grupy.",
+  A: "Dodatkowa treść tylko dla grupy A – uczeń widzi ją pod treścią wspólną (nazwy grupy nie widzi).",
+  B: "Dodatkowa treść tylko dla grupy B – uczeń widzi ją pod treścią wspólną (nazwy grupy nie widzi).",
+  C: "Dodatkowa treść tylko dla grupy C – uczeń widzi ją pod treścią wspólną (nazwy grupy nie widzi).",
+};
+
+// Czy fragment treści coś zawiera (pusty edytor zostawia <p><br></p>).
+function hasContent(html) {
+  const probe = document.createElement("div");
+  probe.innerHTML = RichText.sanitize(html ?? "");
+  return probe.textContent.trim() !== "" || probe.querySelector("img, table, hr") !== null;
+}
+
+function renderTabs() {
+  for (const tab of $("task-tabs").querySelectorAll("button")) {
+    const group = tab.dataset.group;
+    tab.classList.toggle("active", group === currentTab);
+    tab.setAttribute("aria-selected", String(group === currentTab));
+    tab.classList.toggle("filled", hasContent(drafts[group]));
+  }
+  $("task-tab-hint").textContent = TAB_HINTS[currentTab];
+}
+
+function switchTab(group) {
+  if (group === currentTab) return;
+  if (taskEditor.busy) {
+    $("task-error").textContent = "Poczekaj, aż obrazki się wyślą.";
+    return;
+  }
+  drafts[currentTab] = taskEditor.html;
+  currentTab = group;
+  taskEditor.html = drafts[group] ?? "";
+  renderTabs();
+}
+
+$("task-tabs").addEventListener("click", ev => {
+  const tab = ev.target.closest("button[data-group]");
+  if (tab) switchTab(tab.dataset.group);
+});
+$("task-editor").addEventListener("input", () => {
+  drafts[currentTab] = $("task-editor").innerHTML;
+  renderTabs();
+});
 
 function openTask(t) {
   editedTask = t.number;
+  drafts = { "": t.description ?? "", ...(t.groupDescriptions ?? {}) };
+  currentTab = "";
   $("task-dialog-title").textContent = `Zadanie ${t.number}`;
   $("task-title").value = t.title ?? "";
-  taskEditor.html = t.description ?? "";
+  taskEditor.html = drafts[""];
+  renderTabs();
   $("task-error").textContent = "";
   $("task-dialog").showModal();
   $("task-title").focus();
@@ -190,11 +248,17 @@ $("task-form").addEventListener("submit", async ev => {
     $("task-error").textContent = "Poczekaj, aż obrazki się wyślą.";
     return;
   }
+  drafts[currentTab] = taskEditor.html;
+  const groupDescriptions = Object.fromEntries(["A", "B", "C"].map(g => [g, RichText.sanitize(drafts[g] ?? "")]));
   $("task-error").textContent = "";
   const save = $("task-save");
   save.disabled = true;
   try {
-    await api("PUT", `api/teacher/tasks/${editedTask}`, { title: $("task-title").value, description: taskEditor.html });
+    await api("PUT", `api/teacher/tasks/${editedTask}`, {
+      title: $("task-title").value,
+      description: RichText.sanitize(drafts[""] ?? ""),
+      groupDescriptions,
+    });
     $("task-dialog").close();
   } catch (e) {
     $("task-error").textContent = e.message;

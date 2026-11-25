@@ -97,8 +97,8 @@ public sealed record LessonState(
     }
 }
 
-/// <summary>Description: treść zadania w HTML (null = bez opisu).</summary>
-public sealed record LessonStateTask(int Number, string? Title, string? Description = null);
+/// <summary>Description: treść zadania w HTML (null = bez opisu). GroupDescriptions: warianty dla grup A/B/C.</summary>
+public sealed record LessonStateTask(int Number, string? Title, string? Description = null, IReadOnlyDictionary<string, string>? GroupDescriptions = null);
 
 /// <summary>Obrazek z opisu zadania: Id = nazwa w katalogu <c>obrazy/</c>, ContentType = image/png, image/jpeg…</summary>
 public sealed record LessonStateImage(string Id, string ContentType);

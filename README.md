@@ -106,7 +106,10 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   w treści jest adres `api/images/{id}`. Obrazki z Worda wklejone razem z tekstem zwykle nie przechodzą
   (Word podaje ścieżki do swoich plików tymczasowych) – wtedy pomaga przycisk „Obrazek”.
   W zapisie lekcji są w `obrazy/`; obrazki usunięte z treści znikają z zapisu przy najbliższym autozapisie.
-- Zadanie = numer + opcjonalny tytuł + opcjonalna treść (HTML).
+- **Treść dla grup**: zakładki „Dla wszystkich / Grupa A / B / C” w panelu zadania. Uczeń widzi treść wspólną,
+  a pod nią (za kreską) wariant swojej grupy – bez nazwy grupy; uczeń bez grupy widzi tylko treść wspólną.
+  Kropka ● na zakładce = jest treść; kafelek statystyk pokazuje „📖 treść (+A, C)”. Puste warianty są pomijane.
+- Zadanie = numer + opcjonalny tytuł + opcjonalna treść (HTML) + warianty treści dla grup.
 - **Autozapis**: po każdej zmianie (także gdy uczeń zaznaczy zadanie) lekcja zapisuje się na serwerze w katalogu
   `klasa_RRRR-MM-DD_temat` (data = dzień rozpoczęcia): `lekcja.json` (pełny stan: zadania, uczniowie, grupy, postęp)
   i `wyniki.csv` (do Excela) oraz `pliki/` (zawartość udostępnionych plików pod losowym Id; oryginalne nazwy,
@@ -333,7 +336,7 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 | GET    | `/api/teacher/saves/{nazwa}/zip` | zapis jako ZIP (trwająca lekcja – po zapisaniu) |
 | POST   | `/api/teacher/saves/import?overwrite=` (treść: plik ZIP) | wczytanie lekcji z ZIP-a (409 `{exists}`) |
 | POST   | `/api/teacher/tasks` `{title?}` | dodaj zadanie |
-| PUT    | `/api/teacher/tasks/{n}` `{title?, description?}` | tytuł i treść zadania (HTML) |
+| PUT    | `/api/teacher/tasks/{n}` `{title?, description?, groupDescriptions?: {A?, B?, C?}}` | tytuł, treść wspólna i warianty dla grup (HTML) |
 | POST   | `/api/teacher/images` (treść: obrazek, `Content-Type` image/png…) | obrazek do treści → `{id, url}` |
 | POST   | `/api/teacher/students/{id}/disconnect` | odłącz ucznia (postęp zostaje) |
 | DELETE | `/api/teacher/students/{id}` | usuń ucznia |

@@ -607,3 +607,11 @@ th.comment, td.comment { text-align: left; white-space: normal; min-width: 240px
 .task-info { min-height: 32px; padding: 4px 10px; font-size: .85rem; }
 .stat.editable { cursor: pointer; transition: border-color .15s; }
 .stat.editable:hover, .stat.editable:focus-visible { border-color: var(--accent); outline: none; }
+.task-tabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--border); }
+.task-tabs button {
+  min-height: 34px; padding: 4px 14px; font-size: .9rem; border-radius: 8px 8px 0 0; margin-bottom: -1px;
+  background: transparent; color: var(--muted); border: 1px solid transparent; font-weight: 600;
+}
+.task-tabs button.active { color: var(--accent); background: var(--surface); border-color: var(--border); border-bottom-color: var(--surface); }
+.task-tabs button.filled::after { content: " ●"; color: var(--done); }
+#task-view-group.separated { border-top: 1px dashed var(--border); padding-top: 10px; margin-top: 4px; }

@@ -343,6 +343,42 @@ public class LessonSaveTests : IDisposable
     }
 
     [Fact]
+    public void Group_variants_reach_only_their_group_and_survive_save()
+    {
+        var s = new SessionService();
+        s.Start(1, Lesson());
+        s.LoadRoster("Ala Nowak;A\nJan Kowalski;C\nOla Lis");
+        var image = Guid.NewGuid().ToString("N");
+        s.AddImage(image, "image/png");
+        Assert.True(s.UpdateTask(1, null, "<p>wspólna</p>", new Dictionary<string, string?>
+        {
+            ["a"] = $"<p>trudniej</p><img src=\"api/images/{image}\">", ["B"] = "<p><br></p>", ["C"] = "<p>łatwiej</p>",
+        }));
+        Assert.Throws<FormatException>(() => s.UpdateTask(1, null, null, new Dictionary<string, string?> { ["D"] = "x" }));
+
+        var task = s.GetDashboard().Tasks[0];
+        Assert.Equal(["A", "C"], task.GroupDescriptions!.Keys); // pusty wariant B pominięty
+
+        string? Variant(string name)
+        {
+            var id = s.GetDashboard().Students.Single(x => x.Name == name).Id;
+            var token = s.Claim(id, $"conn-{name}").Token;
+            var view = s.GetStudentView(token).Tasks[0];
+            Assert.Equal("<p>wspólna</p>", view.Description);
+            return view.GroupDescription;
+        }
+        Assert.Contains("trudniej", Variant("Ala Nowak"));
+        Assert.Equal("<p>łatwiej</p>", Variant("Jan Kowalski"));
+        Assert.Null(Variant("Ola Lis")); // bez grupy – tylko treść wspólna
+
+        var snapshot = s.Snapshot()!;
+        Assert.Equal([image], snapshot.State.Images!.Select(i => i.Id)); // obrazek z wariantu też się zapisuje
+        var restored = new SessionService();
+        restored.Restore(LessonState.FromJson(snapshot.State.ToJson()));
+        Assert.Equal("<p>łatwiej</p>", restored.GetDashboard().Tasks[0].GroupDescriptions!["C"]);
+    }
+
+    [Fact]
     public void Too_long_description_is_rejected()
     {
         var s = new SessionService();

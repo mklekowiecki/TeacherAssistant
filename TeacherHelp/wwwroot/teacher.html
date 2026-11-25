@@ -216,6 +216,13 @@
         <h2 id="task-dialog-title"></h2>
         <label class="task-field">Tytuł <input id="task-title" maxlength="100" autocomplete="off" placeholder="np. Dodawanie ułamków"></label>
         <span class="task-field">Treść dla ucznia</span>
+        <div id="task-tabs" class="task-tabs" role="tablist" aria-label="Dla kogo jest treść">
+          <button type="button" role="tab" data-group="" class="active">Dla wszystkich</button>
+          <button type="button" role="tab" data-group="A">Grupa A</button>
+          <button type="button" role="tab" data-group="B">Grupa B</button>
+          <button type="button" role="tab" data-group="C">Grupa C</button>
+        </div>
+        <p id="task-tab-hint" class="muted task-hint"></p>
         <div id="editor-toolbar" class="editor-toolbar" role="toolbar" aria-label="Formatowanie">
           <button type="button" class="secondary" data-cmd="bold" title="Pogrubienie (Ctrl+B)"><b>B</b></button>
           <button type="button" class="secondary" data-cmd="italic" title="Kursywa (Ctrl+I)"><i>I</i></button>

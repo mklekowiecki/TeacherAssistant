@@ -278,7 +278,7 @@ secured.MapPost("/tasks", (TaskRequest req, SessionService session) =>
 // Panel zadania: tytuł i treść (HTML z edytora; oczyszczana przy wyświetlaniu u nauczyciela i ucznia).
 secured.MapPut("/tasks/{number:int}", (int number, TaskRequest req, SessionService session) =>
 {
-    try { return session.UpdateTask(number, req.Title, req.Description) ? Results.NoContent() : Results.NotFound(); }
+    try { return session.UpdateTask(number, req.Title, req.Description, req.GroupDescriptions) ? Results.NoContent() : Results.NotFound(); }
     catch (FormatException e) { return Results.BadRequest(e.Message); }
 });
 
@@ -513,7 +513,7 @@ static string DecodeCsv(byte[] bytes)
 record LoginRequest(string? Password);
 record StartRequest(int TaskCount, string? ClassName, string? Topic, bool Overwrite);
 record TemplateRequest(string? ClassName, string? Topic, bool Overwrite);
-record TaskRequest(string? Title, string? Description = null);
+record TaskRequest(string? Title, string? Description = null, Dictionary<string, string?>? GroupDescriptions = null);
 record CategoryRequest(string? Category);
 record SurveyStartRequest(string?[]? Questions, bool Named);
 

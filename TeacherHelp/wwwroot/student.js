@@ -124,7 +124,7 @@ function render(view, sentToken) {
     const card = document.createElement("div");
     card.className = "tile-card";
     card.append(btn);
-    if (t.description) {
+    if (t.description || t.groupDescription) {
       const info = document.createElement("button");
       info.type = "button";
       info.className = "secondary task-info";
@@ -154,7 +154,11 @@ function fillTaskView() {
   const t = lastTasks.find(x => x.number === viewedTask);
   if (!t) { $("task-view").close(); return; }
   $("task-view-title").textContent = t.title ? `${t.number}. ${t.title}` : `Zadanie ${t.number}`;
+  // Treść wspólna, a pod nią wariant dla grupy ucznia (bez podpisu z nazwą grupy).
   RichText.render(t.description ?? "", $("task-view-body"));
+  RichText.render(t.groupDescription ?? "", $("task-view-group"));
+  $("task-view-group").classList.toggle("hidden", !t.groupDescription);
+  $("task-view-group").classList.toggle("separated", !!(t.description && t.groupDescription));
   $("task-view-files").replaceChildren(...fileLinks(t.files));
 }
 
