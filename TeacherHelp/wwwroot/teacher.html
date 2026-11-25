@@ -148,7 +148,7 @@
             <input id="import-input" type="file" accept=".csv,text/csv" required>
             <button type="submit">Wznów</button>
           </form>
-          <p class="muted">Plik z „Eksport CSV”. Uczniowie po wejściu wybiorą siebie z listy.</p>
+          <p class="muted">Plik z dawnego „Eksport CSV” (albo <code>wyniki.csv</code> z zapisu lekcji). Uczniowie po wejściu wybiorą siebie z listy.</p>
           <div id="import-error" class="error"></div>
         </details>
       </section>
@@ -166,7 +166,6 @@
           <span class="spacer"></span>
           <span id="lesson-summary" class="muted"></span>
           <button id="lesson-zip" type="button" class="secondary" title="Lekcja razem z plikami – do wczytania na tym lub innym serwerze">Pobierz ZIP</button>
-          <button id="lesson-export" type="button" class="secondary">Eksport CSV</button>
           <button id="end" type="button" class="danger">Zakończ lekcję</button>
         </div>
         <details id="files-panel" class="files-panel">

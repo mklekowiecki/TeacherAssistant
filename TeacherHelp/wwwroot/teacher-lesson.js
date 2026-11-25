@@ -474,7 +474,6 @@ $("roster-form").addEventListener("submit", async ev => {
   }
 });
 
-$("lesson-export").addEventListener("click", () => { location.href = "api/teacher/export.csv"; });
 $("lesson-zip").addEventListener("click", () => { if (currentSave) location.href = saveUrl(currentSave, "/zip"); });
 
 $("end").addEventListener("click", async () => {

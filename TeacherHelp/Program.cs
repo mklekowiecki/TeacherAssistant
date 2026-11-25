@@ -172,7 +172,8 @@ secured.MapPost("/session/start", async (StartRequest req, SessionService sessio
         lesson => Task.FromResult(session.Start(req.TaskCount, lesson)));
 });
 
-// Wznowienie sesji ze starego pliku z „Eksport CSV” (teraz też z klasą i tematem – od nich zależy autozapis).
+// Wznowienie lekcji ze starego pliku CSV (dawny „Eksport CSV” albo wyniki.csv z zapisu) – z klasą i tematem,
+// od których zależy autozapis.
 // Formularz czytamy ręcznie, jak przy plikach (bez antiforgery).
 secured.MapPost("/session/import", async (HttpRequest request, SessionService session, LessonStore store, CancellationToken ct) =>
 {
@@ -366,11 +367,6 @@ secured.MapDelete("/files/{id}", (string id, SessionService session, FileStorage
     return Results.NoContent();
 });
 
-secured.MapGet("/export.csv", (SessionService session) =>
-{
-    var bytes = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(session.ExportCsv())).ToArray();
-    return Results.File(bytes, "text/csv; charset=utf-8", $"teacher-help-{DateTime.Now:yyyy-MM-dd-HHmm}.csv");
-});
 
 secured.MapPost("/survey/start", (SurveyStartRequest req, SurveyService survey) =>
     survey.Start(req.Questions, req.Named)

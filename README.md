@@ -121,10 +121,10 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 - Katalog zapisów: `TeacherHelp:SavesPath` w `appsettings.json`, domyślnie `%LOCALAPPDATA%/TeacherHelp/zapisy`
   (na Linuksie `~/.local/share/TeacherHelp/zapisy` użytkownika usługi); ścieżka jest widoczna w oknie startowym.
 - „Zakończ lekcję” zapisuje ostatni stan (z plikami) i czyści pamięć serwera.
-  Przed zakończeniem można też pobrać wyniki jako CSV (separator `;`, UTF-8 – otwiera się w polskim Excelu;
-  kolumny `Imię;Nazwisko;<zadania…>`, ostatni wiersz „Procent”).
+- Wyniki do Excela to `wyniki.csv` w zapisie lekcji i w ZIP-ie (osobny przycisk „Eksport CSV” został usunięty):
+  separator `;`, UTF-8 – otwiera się w polskim Excelu; kolumny `Imię;Nazwisko;<zadania…>`, ostatni wiersz „Procent”.
 - **Wznowienie ze starego pliku CSV** (zgodność wstecz): w oknie startowym nauczyciel podaje klasę i temat
-  i wczytuje plik z „Eksport CSV” – wracają zadania
+  i wczytuje plik z dawnego „Eksport CSV” (albo `wyniki.csv`) – wracają zadania
   (z tytułami), uczniowie i ich postęp. Wszyscy uczniowie są wtedy *niepołączeni*, dopóki nie wrócą (patrz Uczeń).
   Akceptowany jest też plik po zapisaniu w Excelu (separator `;`, `,` lub tabulator, UTF-8 lub Windows-1250)
   oraz starszy format z jedną kolumną „Uczeń”. Pliki dla uczniów nie są w CSV – trzeba je udostępnić ponownie.
@@ -149,7 +149,8 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   Uczeń widzi tylko pliki dla wszystkich i dla swojej grupy, a swojej grupy nie widzi wcale.
 - Pobranie pliku wymaga tokenu ucznia i sprawdza grupę – link przesłany koledze z innej grupy nie zadziała
   (zalogowany nauczyciel pobiera wszystko). Grupę ucznia można zmienić w tabeli (kolumna „Grupa”).
-- „Eksport CSV” dodaje wtedy kolumnę `Kategoria`; wznowienie z takiego pliku przywraca grupy i tryb listy.
+- `wyniki.csv` ma wtedy kolumnę `Kategoria`; wznowienie z takiego pliku CSV przywraca grupy i tryb listy
+  (zapis lekcji w `lekcja.json` przywraca je zawsze).
 
 **Uczeń**
 - Przed rozpoczęciem sesji widzi ekran „Poczekaj, aż nauczyciel rozpocznie lekcję”; strona sama się przełącza.
@@ -339,7 +340,6 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 | PUT    | `/api/teacher/students/{id}/category` `{category}` | grupa ucznia (A/B/C, `null` = bez grupy) |
 | POST   | `/api/teacher/roster` (multipart: `file`) | lista klasy z grupami (CSV `Dane ucznia;Kategoria`) |
 | GET    | `/api/teacher/addresses` | adresy tego komputera w sieci (dla uczniów); `TeacherHelp:PublicUrl`, jeśli ustawiony |
-| GET    | `/api/teacher/export.csv` | eksport wyników |
 | POST   | `/api/teacher/files` (multipart: `files`, `task?`, `categories*`) | udostępnij pliki (bez `task` = materiały ogólne, bez `categories` = wszyscy) |
 | DELETE | `/api/teacher/files/{id}` | usuń plik |
 | POST   | `/api/teacher/survey/start` `{questions[], named}` | nowa ankieta (zastępuje poprzednią) |
