@@ -84,6 +84,8 @@ sudo deploy/install-linux.sh --domain lekcja.szkola.pl    # internet: HTTPS z Le
 - Pliki: aplikacja w `/opt/teacherhelp`, hasło w `/opt/teacherhelp/appsettings.Production.json`,
   usługa `teacherhelp` (`journalctl -u teacherhelp -f`), nginx w `/etc/nginx/sites-available/teacherhelp`.
   Ponowne uruchomienie skryptu aktualizuje aplikację i zachowuje hasło.
+- **Aktualizacja bez zmiany ustawień**: `sudo ./upgrade-linux.sh` (obok folderu `paczka`) tylko podmienia pliki
+  w `/opt/teacherhelp` (zostaje `appsettings.Production.json`) i restartuje usługę – nie rusza nginx, usługi systemd ani zapisów.
 - Aplikacja słucha tylko na `127.0.0.1:5000`; nginx przekazuje WebSockets (SignalR), przyjmuje pliki do 200 MB (ZIP lekcji do 1 GB)
   i podaje nagłówki `X-Forwarded-*` – aplikacja ufa im tylko od proxy na tym samym komputerze.
 - Przy `--domain` panel pokazuje uczniom adres `https://<domena>` (ustawienie `TeacherHelp:PublicUrl`)
