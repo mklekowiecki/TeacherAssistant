@@ -181,7 +181,8 @@ cat > "$SETTINGS" <<EOF
   "Urls": "${URLS}",
   "TeacherHelp": {
     "TeacherPassword": "${PASSWORD}",
-    "PublicUrl": "${PUBLIC_URL}"
+    "PublicUrl": "${PUBLIC_URL}",
+    "SavesPath": "/var/lib/${NAME}/zapisy"
   }
 }
 EOF
@@ -209,6 +210,8 @@ WorkingDirectory=${INSTALL_DIR}
 ExecStart=${INSTALL_DIR}/TeacherHelp
 Environment=ASPNETCORE_ENVIRONMENT=Production
 Environment=DOTNET_NOLOGO=1
+# Zapisy lekcji i pokoje w /var/lib/teacherhelp/zapisy (SavesPath w appsettings.Production.json) – reszta
+# systemu jest tylko do odczytu (ProtectSystem=strict).
 # Klucze ciasteczka logowania (ASP.NET Data Protection) w /var/lib/teacherhelp/.aspnet – nauczyciel
 # pozostaje zalogowany po restarcie usługi, a w logach nie ma ostrzeżeń o kluczach tylko w pamięci.
 StateDirectory=${NAME}

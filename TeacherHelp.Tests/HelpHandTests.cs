@@ -1,0 +1,189 @@
+using TeacherHelp.Session;
+
+namespace TeacherHelp.Tests;
+
+/// <summary>Rączka: prośby o pomoc w lekcji.</summary>
+public class HelpHandTests
+{
+    private static int _connections;
+    private static string C() => $"hand-conn-{Interlocked.Increment(ref _connections)}";
+
+    private static (SessionService S, string Ania, string Bartek, string AniaId) Lesson(int tasks = 3, bool helpVisible = true)
+    {
+        var s = new SessionService();
+        s.Start(tasks, helpVisible: helpVisible);
+        var ania = s.Join("Ania", "Kowalska", C()).Token!;
+        var bartek = s.Join("Bartek", "Nowak", C()).Token!;
+        var aniaId = s.GetDashboard().Students.Single(x => x.FirstName == "Ania").Id;
+        return (s, ania, bartek, aniaId);
+    }
+
+    [Fact]
+    public void Raised_hand_is_visible_to_teacher_and_class_with_waiting_time_and_current_task()
+    {
+        var (s, ania, bartek, aniaId) = Lesson();
+        var now = new DateTime(2026, 11, 26, 10, 0, 0, DateTimeKind.Utc);
+        s.Now = () => now;
+        Assert.True(s.RaiseHand(ania));
+        Assert.False(s.RaiseHand(ania)); // już podniesiona
+        now = now.AddSeconds(95);
+
+        var hand = Assert.Single(s.GetDashboard().Hands!);
+        Assert.Equal(new HandView(aniaId, "Ania Kowalska", 1, 95), hand);
+
+        var bartekView = s.GetStudentView(bartek);
+        Assert.True(bartekView.HelpVisible);
+        Assert.Equal(aniaId, Assert.Single(bartekView.Hands!).StudentId);
+        Assert.Null(bartekView.MyHand);
+
+        var aniaView = s.GetStudentView(ania);
+        Assert.Equal(95, aniaView.MyHand!.WaitingSeconds);
+        Assert.Empty(aniaView.Hands!); // własnej prośby nie ma na pasku
+    }
+
+    [Fact]
+    public void Hands_are_sorted_from_longest_waiting()
+    {
+        var (s, ania, bartek, aniaId) = Lesson();
+        var now = DateTime.UtcNow;
+        s.Now = () => now;
+        s.RaiseHand(bartek);
+        now = now.AddSeconds(10);
+        s.RaiseHand(ania);
+        Assert.Equal(["Bartek Nowak", "Ania Kowalska"], s.GetDashboard().Hands!.Select(h => h.Name));
+    }
+
+    [Fact]
+    public void Task_number_follows_first_unapproved_task_and_is_null_when_all_done()
+    {
+        var (s, ania, _, aniaId) = Lesson(tasks: 2);
+        s.RaiseHand(ania);
+        Assert.True(s.Approve(aniaId, 1));
+        Assert.Equal(2, s.GetDashboard().Hands![0].TaskNumber);
+        Assert.True(s.Approve(aniaId, 2));
+        Assert.Null(s.GetDashboard().Hands![0].TaskNumber);
+    }
+
+    [Fact]
+    public void Student_and_teacher_can_lower_the_hand()
+    {
+        var (s, ania, _, aniaId) = Lesson();
+        s.RaiseHand(ania);
+        Assert.True(s.LowerHand(ania));
+        Assert.False(s.LowerHand(ania));
+        Assert.Empty(s.GetDashboard().Hands!);
+
+        s.RaiseHand(ania);
+        Assert.True(s.LowerHandByTeacher(aniaId));
+        Assert.False(s.LowerHandByTeacher(aniaId));
+        Assert.Empty(s.GetDashboard().Hands!);
+    }
+
+    [Fact]
+    public void Hand_survives_lost_connection_but_not_end_of_lesson()
+    {
+        var s = new SessionService();
+        s.Start(2);
+        var connection = C();
+        var ania = s.Join("Ania", "Kowalska", connection).Token!;
+        s.RaiseHand(ania);
+
+        s.Disconnect(connection);
+        Assert.Single(s.GetDashboard().Hands!);
+        s.Connect(C(), ania);
+        Assert.NotNull(s.GetStudentView(ania).MyHand);
+
+        s.End();
+        s.Start(2);
+        Assert.Empty(s.GetDashboard().Hands!);
+    }
+
+    [Fact]
+    public void Teacher_disconnecting_student_lowers_the_hand()
+    {
+        var (s, ania, _, aniaId) = Lesson();
+        s.RaiseHand(ania);
+        Assert.True(s.DisconnectStudent(aniaId));
+        Assert.Empty(s.GetDashboard().Hands!);
+    }
+
+    [Fact]
+    public void Going_to_help_lowers_the_hand_and_tells_the_asker_who_is_coming()
+    {
+        var s = new SessionService();
+        s.Start(2);
+        var aniaConnection = C();
+        var ania = s.Join("Ania", "Kowalska", aniaConnection).Token!;
+        var bartek = s.Join("Bartek", "Nowak", C()).Token!;
+        var cela = s.Join("Cela", "Wiśniewska", C()).Token!;
+        var aniaId = s.GetDashboard().Students.Single(x => x.FirstName == "Ania").Id;
+        s.RaiseHand(ania);
+
+        var result = s.HelpWith(bartek, aniaId);
+        Assert.Null(result.Error);
+        Assert.Equal("Bartek Nowak", result.HelperName);
+        Assert.Equal([aniaConnection], result.AskerConnections);
+        Assert.Empty(s.GetDashboard().Hands!);
+        Assert.Null(s.GetStudentView(ania).MyHand);
+
+        // Drugi pomocnik spóźnił się o chwilę.
+        Assert.NotNull(s.HelpWith(cela, aniaId).Error);
+    }
+
+    [Fact]
+    public void Student_with_raised_hand_cannot_help_and_nobody_helps_himself()
+    {
+        var (s, ania, bartek, aniaId) = Lesson();
+        s.RaiseHand(ania);
+        s.RaiseHand(bartek);
+        Assert.Contains("opuść swoją rękę", s.HelpWith(bartek, aniaId).Error);
+        Assert.NotNull(s.HelpWith(ania, aniaId).Error);
+        Assert.Equal(2, s.GetDashboard().Hands!.Count);
+    }
+
+    [Fact]
+    public void When_class_does_not_see_hands_only_teacher_gets_them()
+    {
+        var (s, ania, bartek, aniaId) = Lesson(helpVisible: false);
+        s.RaiseHand(ania);
+        Assert.False(s.GetDashboard().HelpVisible);
+        Assert.Single(s.GetDashboard().Hands!);
+        var view = s.GetStudentView(bartek);
+        Assert.False(view.HelpVisible);
+        Assert.Empty(view.Hands!);
+        Assert.Equal(SessionService.HelpHidden, s.HelpWith(bartek, aniaId).Error);
+
+        // Nauczyciel włącza widoczność w trakcie lekcji.
+        Assert.True(s.SetHelpVisible(true));
+        Assert.Single(s.GetStudentView(bartek).Hands!);
+        Assert.Null(s.HelpWith(bartek, aniaId).Error);
+    }
+
+    [Fact]
+    public void Help_is_visible_by_default_and_after_restore()
+    {
+        var s = new SessionService();
+        s.Start(1);
+        Assert.True(s.GetDashboard().HelpVisible);
+        s.SetHelpVisible(false);
+        s.End();
+        s.Start(1);
+        Assert.True(s.GetDashboard().HelpVisible);
+    }
+
+    [Fact]
+    public void Hands_do_not_trigger_autosave_but_dashboard_version_grows()
+    {
+        var s = new SessionService();
+        s.Start(2, LessonInfo.Create("7b", "Ułamki", new DateOnly(2026, 11, 26)));
+        var ania = s.Join("Ania", "Kowalska", C()).Token!;
+        var saved = s.Snapshot()!.Version;
+        var dashboard = s.GetDashboard().Version;
+
+        s.RaiseHand(ania);
+        s.SetHelpVisible(false);
+        Assert.Equal(saved, s.Snapshot()!.Version);
+        Assert.True(s.GetDashboard().Version > dashboard);
+        Assert.DoesNotContain("hand", s.Snapshot()!.State.ToJson(), StringComparison.OrdinalIgnoreCase);
+    }
+}

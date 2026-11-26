@@ -300,6 +300,8 @@ function render(d, code) {
     }),
     el("th")));
 
+  $("help-visible").checked = d.helpVisible;
+  renderHands(d);
   renderQueue(d);
   if ($("cell-dialog").open) fillCell();
   renderStudents(d, groups);
@@ -358,6 +360,8 @@ function renderStudents(d, groups) {
       el("span", { textContent: s.name }),
       el("span", { className: "row-done" + (done && done === d.tasks.length ? " all" : ""), textContent: `${done}/${d.tasks.length}`,
         title: `Zatwierdzone zadania: ${done} z ${d.tasks.length}` }));
+    const hand = handsByStudent.get(s.id);
+    if (hand) who.append(el("span", { className: "hand-badge", textContent: "✋", title: `Prosi o pomoc – ${handTask(hand)}` }));
     if (!s.connected) who.append(el("span", { className: "badge", textContent: "niepołączony" }));
     const name = el("td", {}, who);
     return el("tr", {},
@@ -559,6 +563,60 @@ function cellFor(s, t) {
   td.addEventListener("click", () => openCell(s.id, t.number));
   return td;
 }
+
+// ---- Rączka: prośby o pomoc – najdłużej czekający na górze; liczniki odlicza klient od chwili odebrania dashboardu ----
+
+let handsByStudent = new Map();
+let handsReceivedAt = 0;
+
+const handTask = h => h.taskNumber ? `zadanie ${h.taskNumber}` : "wszystkie zrobione";
+
+function formatWait(seconds) {
+  const s = Math.max(0, Math.floor(seconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+function tickHands() {
+  const elapsed = (performance.now() - handsReceivedAt) / 1000;
+  for (const span of $("hands-list").querySelectorAll("[data-wait]"))
+    span.textContent = formatWait(Number(span.dataset.wait) + elapsed);
+}
+setInterval(tickHands, 1000);
+
+function renderHands(d) {
+  const hands = d.hands ?? [];
+  handsByStudent = new Map(hands.map(h => [h.studentId, h]));
+  handsReceivedAt = performance.now();
+  $("hands").classList.toggle("hidden", hands.length === 0);
+  $("hands-count").textContent = hands.length;
+  $("hands-list").replaceChildren(...hands.map(h => {
+    const lower = el("button", { type: "button", className: "secondary", textContent: "Opuść rękę",
+      title: "Podszedłeś albo prośba jest nieaktualna – uczeń zobaczy opuszczoną rękę" });
+    lower.addEventListener("click", () => lowerHand(h, lower));
+    const time = el("span", { className: "muted hand-time", textContent: formatWait(h.waitingSeconds) });
+    time.dataset.wait = h.waitingSeconds;
+    const main = el("div", { className: "queue-main" },
+      el("div", {}, el("b", { textContent: h.name }), el("span", { className: "muted", textContent: ` · ${handTask(h)} · czeka ` }), time));
+    return el("li", { className: "queue-item" }, main, el("div", { className: "queue-actions" }, lower));
+  }));
+}
+
+async function lowerHand(h, btn) {
+  btn.disabled = true;
+  try { await api("DELETE", `${roomApi()}/students/${encodeURIComponent(h.studentId)}/hand`); }
+  catch (e) { ui.toast(e.message, "error"); btn.disabled = false; }
+}
+
+$("help-visible").addEventListener("change", async () => {
+  const visible = $("help-visible").checked;
+  try {
+    await api("PUT", `${roomApi()}/help-visible`, { visible });
+    ui.toast(visible ? "Klasa widzi prośby o pomoc" : "Prośby o pomoc widzi tylko nauczyciel", "success");
+  } catch (e) {
+    $("help-visible").checked = !visible;
+    ui.toast(e.message, "error");
+  }
+});
 
 // Zgłoszenia czekające na nauczyciela – najstarsze na górze (uczniowie czekają na odblokowanie).
 function renderQueue(d) {
@@ -773,6 +831,7 @@ $("start-form").addEventListener("submit", async ev => {
       className: $("start-class").value,
       topic: $("start-topic").value,
       overwrite,
+      helpVisible: $("start-help-visible").checked,
     }));
     if (started) $("start-topic").value = "";
   } catch (e) {

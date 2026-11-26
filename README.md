@@ -158,7 +158,8 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   (`lekcja.json`, `wyniki.csv`, `pliki/`). „Wczytaj z ZIP-a” rozpakowuje go jako zapis na serwerze (nazwa z `lekcja.json`,
   przy istniejącej pyta jak przy starcie) i od razu wznawia lekcję. Limit 1 GB; z ZIP-a brane są tylko pliki lekcji.
 - Katalog zapisów: `TeacherHelp:SavesPath` w `appsettings.json`, domyślnie `%LOCALAPPDATA%/TeacherHelp/zapisy`
-  (na Linuksie `~/.local/share/TeacherHelp/zapisy` użytkownika usługi); zapisy pokoju są w `pokoje/<kod>/`,
+  (na Linuksie `~/.local/share/TeacherHelp/zapisy` użytkownika usługi, a po `install-linux.sh`
+  `/var/lib/teacherhelp/zapisy`); zapisy pokoju są w `pokoje/<kod>/`,
   a ścieżka jest widoczna w oknie startowym pokoju.
 - „Zakończ lekcję” zapisuje ostatni stan (z plikami) i czyści pamięć serwera.
 - Wyniki do Excela to `wyniki.csv` w zapisie lekcji i w ZIP-ie (osobny przycisk „Eksport CSV” został usunięty):

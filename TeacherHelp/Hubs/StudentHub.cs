@@ -48,4 +48,22 @@ public sealed class StudentHub(RoomRegistry rooms) : Hub
 
     /// <summary>Cofnięcie zgłoszenia, którego nauczyciel jeszcze nie rozpatrzył.</summary>
     public bool Withdraw(string? room, string? token, int number) => rooms.Get(room)?.Session.Withdraw(token, number) ?? false;
+
+    /// <summary>Prośba o pomoc (Rączka). False, gdy ręka już jest podniesiona albo lekcja się skończyła.</summary>
+    public bool RaiseHand(string? room, string? token) => rooms.Get(room)?.Session.RaiseHand(token) ?? false;
+
+    public bool LowerHand(string? room, string? token) => rooms.Get(room)?.Session.LowerHand(token) ?? false;
+
+    /// <summary>
+    /// „Idę pomóc”. Null = OK, inaczej komunikat dla pomocnika. Proszący dostaje "helpComing" z imieniem pomocnika
+    /// (tylko jego karty – reszta klasy widzi po "changed", że prośba zniknęła).
+    /// </summary>
+    public async Task<string?> HelpWith(string? room, string? token, string? studentId)
+    {
+        if (rooms.Get(room) is not { } r) return "Ta lekcja już się skończyła.";
+        var result = r.Session.HelpWith(token, studentId);
+        if (result.Error is null && result.AskerConnections.Count > 0)
+            await Clients.Clients(result.AskerConnections).SendAsync("helpComing", result.HelperName);
+        return result.Error;
+    }
 }

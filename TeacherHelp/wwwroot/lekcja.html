@@ -14,6 +14,9 @@
       <span id="room-chip" class="chip hidden"></span>
       <button id="change-room" type="button" class="secondary hidden">Zmień pokój</button>
       <span id="who" class="chip"></span>
+      <span id="hand-wait" class="hand-wait hidden" aria-live="polite"></span>
+      <button id="hand" type="button" class="secondary hand-button hidden" aria-pressed="false"
+        title="Poproś o pomoc – zobaczy to nauczyciel (i klasa, jeśli nauczyciel na to pozwala)">✋ Pomóż</button>
       <span id="status" class="status">Łączenie…</span>
     </div>
   </header>
@@ -54,6 +57,9 @@
     </section>
 
     <section id="tasks" class="hidden">
+      <div id="hands-bar" class="hands-bar hidden">
+        <h3>✋ Proszą o pomoc:</h3>
+      </div>
       <div id="materials" class="materials hidden">
         <h3>Materiały do lekcji</h3>
         <ul id="materials-list" class="files"></ul>
@@ -124,6 +130,7 @@
   </dialog>
 
   <script src="lib/signalr.min.js"></script>
+  <script src="ui.js"></script>
   <script src="celebrate.js"></script>
   <script src="rich-text.js"></script>
   <script src="student.js"></script>

@@ -35,9 +35,21 @@ const long maxZipBytes = 1024L * 1024 * 1024; // eksport lekcji z materiałami (
 // Zapisy lekcji: domyślnie w danych aplikacji użytkownika, na którym działa serwer (katalog programu bywa tylko do odczytu – IIS, /opt).
 var savesPath = builder.Configuration["TeacherHelp:SavesPath"] is { Length: > 0 } configured
     ? configured
-    : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) is { Length: > 0 } appData
-        ? Path.Combine(appData, "TeacherHelp", "zapisy")
-        : Path.Combine(AppContext.BaseDirectory, "zapisy");
+    : DefaultSavesPath();
+
+// Na Linuksie GetFolderPath zwraca pusty napis, gdy ~/.local/share jeszcze nie istnieje (np. świeży użytkownik
+// usługi) – stąd Create. Katalog programu to ostateczność: pod systemd (ProtectSystem) i IIS bywa tylko do odczytu.
+static string DefaultSavesPath()
+{
+    try
+    {
+        if (Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
+                Environment.SpecialFolderOption.Create) is { Length: > 0 } appData)
+            return Path.Combine(appData, "TeacherHelp", "zapisy");
+    }
+    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    return Path.Combine(AppContext.BaseDirectory, "zapisy");
+}
 // Pokoje lekcji: pokoje.json w katalogu zapisów, każdy pokój ma własną lekcję, zapisy (pokoje/<kod>/) i pliki.
 builder.Services.AddSingleton(sp => new RoomRegistry(savesPath, Path.Combine(Path.GetTempPath(), "TeacherHelp", "files"),
     sp.GetRequiredService<ILoggerFactory>()));
@@ -200,7 +212,7 @@ lessonApi.MapPost("/session/start", async (StartRequest req, Room room) =>
     if (req.TaskCount < 1 || req.TaskCount > SessionService.MaxTasks)
         return Results.BadRequest($"Liczba zadań musi być od 1 do {SessionService.MaxTasks}.");
     return await WithNewLesson(req.ClassName, req.Topic, req.Overwrite, room,
-        lesson => Task.FromResult(room.Session.Start(req.TaskCount, lesson, requireApproval: true)));
+        lesson => Task.FromResult(room.Session.Start(req.TaskCount, lesson, requireApproval: true, helpVisible: req.HelpVisible)));
 });
 
 // Wznowienie lekcji ze starego pliku CSV (dawny „Eksport CSV” albo wyniki.csv z zapisu) – z klasą i tematem,
@@ -358,6 +370,13 @@ lessonApi.MapPost("/students/{id}/tasks/{number:int}/reject", (string id, int nu
 
 lessonApi.MapPost("/students/{id}/tasks/{number:int}/unlock", (string id, int number, Room room) =>
     room.Session.Unlock(id, number) ? Results.NoContent() : Results.Conflict("Zadanie jest już odsłonięte albo nie ma takiego ucznia."));
+
+// Rączka: nauczyciel opuszcza prośbę ucznia o pomoc i decyduje, czy klasa widzi prośby (można zmienić w trakcie lekcji).
+lessonApi.MapDelete("/students/{id}/hand", (string id, Room room) =>
+    room.Session.LowerHandByTeacher(id) ? Results.NoContent() : Results.NotFound("Ten uczeń nie prosi już o pomoc."));
+
+lessonApi.MapPut("/help-visible", (HelpVisibleRequest req, Room room) =>
+    room.Session.SetHelpVisible(req.Visible) ? Results.NoContent() : Results.Conflict("Brak aktywnej sesji."));
 
 lessonApi.MapPut("/students/{id}/category", (string id, CategoryRequest req, Room room) =>
     room.Session.SetCategory(id, req.Category) ? Results.NoContent() : Results.NotFound());
@@ -626,11 +645,12 @@ static string DecodeCsv(byte[] bytes)
 
 record LoginRequest(string? Password);
 record RoomRequest(string? Name);
-record StartRequest(int TaskCount, string? ClassName, string? Topic, bool Overwrite);
+record StartRequest(int TaskCount, string? ClassName, string? Topic, bool Overwrite, bool HelpVisible = true);
 record TemplateRequest(string? ClassName, string? Topic, bool Overwrite);
 record TaskRequest(string? Title, string? Description = null, Dictionary<string, string?>? GroupDescriptions = null, bool? RequiresApproval = null);
 record RejectRequest(string? Comment);
 record CategoryRequest(string? Category);
+record HelpVisibleRequest(bool Visible);
 record SurveyStartRequest(string?[]? Questions, bool Named);
 
 public partial class Program;

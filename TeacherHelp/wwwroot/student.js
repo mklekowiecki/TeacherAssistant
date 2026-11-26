@@ -64,6 +64,8 @@ const connection = new signalR.HubConnectionBuilder()
 function show(section) {
   for (const id of ["waiting", "rooms", "login", "tasks"]) $(id).classList.toggle("hidden", id !== section);
   $("change-room").classList.toggle("hidden", !!pinned || !room || section === "tasks" || section === "rooms");
+  $("hand").classList.toggle("hidden", section !== "tasks");
+  if (section !== "tasks") $("hand-wait").classList.add("hidden");
 }
 
 function showWaiting(title, hint, spinner = true) {
@@ -206,12 +208,113 @@ function render(view, sentToken) {
     }
     return card;
   }));
+  renderHands(view);
   renderProgress(view.tasks);
   celebrateApproved(view.tasks);
   lastTasks = view.tasks;
   if ($("task-view").open) fillTaskView(); // nauczyciel zmienił treść albo status, gdy uczeń czyta zadanie
   show("tasks");
 }
+
+// ---- Rączka: własna prośba o pomoc (przycisk w nagłówku) i prośby innych (pasek nad zadaniami) ----
+// Serwer podaje, ile kto już czeka; dalej odliczamy sami od chwili odebrania widoku.
+
+let myHand = null;
+let handsReceivedAt = 0;
+const handTask = h => h.taskNumber ? `zad. ${h.taskNumber}` : "wszystko zrobione";
+
+function formatWait(seconds) {
+  const s = Math.max(0, Math.floor(seconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+function waitSpan(seconds, prefix = "") {
+  const span = document.createElement("span");
+  span.className = "hand-wait";
+  span.dataset.wait = seconds;
+  span.dataset.prefix = prefix;
+  span.textContent = prefix + formatWait(seconds);
+  return span;
+}
+
+function tickHands() {
+  const elapsed = (performance.now() - handsReceivedAt) / 1000;
+  for (const span of document.querySelectorAll("[data-wait]"))
+    span.textContent = (span.dataset.prefix ?? "") + formatWait(Number(span.dataset.wait) + elapsed);
+}
+setInterval(tickHands, 1000);
+
+function renderHands(view) {
+  handsReceivedAt = performance.now();
+  myHand = view.myHand ?? null;
+  const btn = $("hand");
+  btn.setAttribute("aria-pressed", String(!!myHand));
+  btn.textContent = myHand ? "✋ Opuść rękę" : "✋ Pomóż";
+  btn.title = myHand ? "Już nie potrzebujesz pomocy? Opuść rękę." : "Poproś o pomoc – zobaczy to nauczyciel"
+    + (view.helpVisible ? " i klasa" : "");
+  const wait = $("hand-wait");
+  wait.classList.toggle("hidden", !myHand);
+  if (myHand) {
+    wait.dataset.wait = myHand.waitingSeconds;
+    wait.dataset.prefix = "Czekasz ";
+    wait.textContent = "Czekasz " + formatWait(myHand.waitingSeconds);
+  } else delete wait.dataset.wait;
+
+  const hands = view.helpVisible ? view.hands ?? [] : [];
+  const bar = $("hands-bar");
+  bar.classList.toggle("hidden", hands.length === 0);
+  bar.replaceChildren(bar.querySelector("h3"), ...hands.map(h => {
+    const chip = document.createElement("span");
+    chip.className = "hand-chip";
+    const name = document.createElement("b");
+    name.textContent = h.name;
+    const task = document.createElement("span");
+    task.className = "muted";
+    task.textContent = handTask(h);
+    const go = document.createElement("button");
+    go.type = "button";
+    go.className = "success";
+    go.textContent = "Idę pomóc";
+    go.addEventListener("click", () => helpWith(h, go));
+    chip.append(name, task, waitSpan(h.waitingSeconds), go);
+    return chip;
+  }));
+}
+
+$("hand").addEventListener("click", async () => {
+  const btn = $("hand");
+  btn.disabled = true;
+  try {
+    await connection.invoke(myHand ? "LowerHand" : "RaiseHand", room, storageGet(tokenKey()));
+  } catch (e) {
+    console.error(e);
+    ui.toast("Brak połączenia z serwerem – spróbuj jeszcze raz.", "error");
+  } finally {
+    btn.disabled = false;
+    await refresh();
+  }
+});
+
+async function helpWith(h, btn) {
+  if (myHand) { // serwer też to sprawdza – tu tylko szybsza podpowiedź
+    ui.toast("Najpierw opuść swoją rękę – dopiero wtedy możesz pomagać innym.", "error");
+    return;
+  }
+  btn.disabled = true;
+  try {
+    const error = await connection.invoke("HelpWith", room, storageGet(tokenKey()), h.studentId);
+    if (error) ui.toast(error, "error");
+    else ui.toast(`Idź do: ${h.name} (${handTask(h)})`, "success");
+  } catch (e) {
+    console.error(e);
+    ui.toast("Brak połączenia z serwerem – spróbuj jeszcze raz.", "error");
+  } finally {
+    await refresh();
+  }
+}
+
+// Ktoś kliknął „Idę pomóc” przy mojej prośbie – ręka znika, a ja widzę przez chwilę, kto idzie.
+connection.on("helpComing", name => ui.toast(`✋ ${name} idzie Ci pomóc`, "success", 6000));
 
 // Animacja przy każdym nowo zatwierdzonym zadaniu (zgłoszenie bez zatwierdzania albo decyzja nauczyciela).
 function celebrateApproved(tasks) {

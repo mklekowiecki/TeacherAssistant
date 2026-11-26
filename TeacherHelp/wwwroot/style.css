@@ -780,3 +780,22 @@ table.rooms .room-live { color: var(--done); font-weight: 600; }
 .room-bar code { user-select: all; }
 .room-choices .room-choice { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .room-choices .room-choice .muted { font-size: .8rem; font-family: ui-monospace, monospace; }
+
+/* ---- Rączka: prośby o pomoc ---- */
+.help-toggle, .lesson-form label.help-toggle { display: inline-flex; flex-direction: row; align-items: center; gap: 6px;
+  font-size: .85rem; color: var(--muted); font-weight: 600; cursor: pointer; }
+.lesson-form label.help-toggle { align-self: center; }
+.hands { border-color: var(--accent); }
+.hands .queue-item { align-items: center; }
+.hand-time { font-variant-numeric: tabular-nums; }
+.hand-badge { font-size: 1rem; line-height: 1; cursor: default; }
+/* Uczeń: przycisk w nagłówku i pasek cudzych próśb nad zadaniami */
+.hand-button { white-space: nowrap; }
+.hand-button[aria-pressed="true"] { background: var(--warn-bg); border-color: var(--warn); color: var(--text); }
+.hand-wait { font-size: .85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.hands-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; padding: 8px 12px;
+  background: var(--surface); border: 1px solid var(--accent); border-radius: 8px; }
+.hands-bar h3 { margin: 0 6px 0 0; font-size: .95rem; }
+.hand-chip { display: inline-flex; align-items: center; gap: 8px; padding: 4px 6px 4px 12px; border: 1px solid var(--border);
+  border-radius: 999px; background: var(--bg); }
+.hand-chip button { padding: 3px 10px; font-size: .85rem; }

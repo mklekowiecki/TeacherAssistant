@@ -155,6 +155,8 @@
             <label>Klasa <input id="start-class" maxlength="10" placeholder="7b" required autocomplete="off"></label>
             <label class="grow">Temat <input id="start-topic" maxlength="100" placeholder="np. Ułamki zwykłe" required autocomplete="off"></label>
             <label>Liczba zadań <input id="task-count" type="number" min="1" max="200" value="5" required></label>
+            <label class="help-toggle" title="Uczniowie widzą, kto prosi o pomoc, i mogą kliknąć „Idę pomóc”. Można zmienić w trakcie lekcji.">
+              <input id="start-help-visible" type="checkbox" checked> Klasa widzi prośby o pomoc</label>
             <button type="submit">Rozpocznij</button>
           </form>
           <div id="start-error" class="error"></div>
@@ -205,6 +207,8 @@
             <button type="submit">Dodaj zadanie</button>
           </form>
           <span class="spacer"></span>
+          <label class="help-toggle" title="Uczniowie widzą, kto prosi o pomoc, i mogą kliknąć „Idę pomóc”">
+            <input id="help-visible" type="checkbox"> Klasa widzi prośby o pomoc</label>
           <span id="lesson-summary" class="muted"></span>
           <button id="lesson-zip" type="button" class="secondary" title="Lekcja razem z plikami – do wczytania na tym lub innym serwerze">Pobierz ZIP</button>
           <button id="end" type="button" class="danger">Zakończ lekcję</button>
@@ -240,6 +244,10 @@
             Kto już jest na lekcji, dostanie grupę (kolejność imienia i nazwiska nie ma znaczenia).
             Grupę ucznia można zmienić w tabeli poniżej.</p>
         </details>
+        <div id="hands" class="queue hands hidden">
+          <h3>✋ Prośby o pomoc (<span id="hands-count">0</span>)</h3>
+          <ul id="hands-list" class="queue-list"></ul>
+        </div>
         <div id="queue" class="queue hidden">
           <h3>⏳ Czeka na zatwierdzenie (<span id="queue-count">0</span>)</h3>
           <ul id="queue-list" class="queue-list"></ul>

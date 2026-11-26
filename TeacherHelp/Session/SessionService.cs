@@ -60,7 +60,19 @@ public sealed record StudentView(
     IReadOnlyList<StudentTaskView> Tasks,
     IReadOnlyList<SharedFile> Files,
     IReadOnlyList<StudentChoice> Disconnected,
-    bool RosterOnly = false);
+    bool RosterOnly = false,
+    HandView? MyHand = null,
+    bool HelpVisible = false,
+    IReadOnlyList<HandView>? Hands = null);
+
+/// <summary>
+/// Prośba o pomoc (podniesiona ręka). TaskNumber: pierwsze niezatwierdzone zadanie (null = wszystkie zatwierdzone).
+/// WaitingSeconds: ile uczeń już czeka – klient odlicza dalej od chwili odebrania (bez porównywania zegarów).
+/// </summary>
+public sealed record HandView(string StudentId, string Name, int? TaskNumber, int WaitingSeconds);
+
+/// <summary>Wynik „Idę pomóc”: Error = komunikat dla pomocnika; przy sukcesie połączenia proszącego i imię pomocnika.</summary>
+public sealed record HelpResult(string? Error, IReadOnlyList<string> AskerConnections, string? HelperName = null);
 
 /// <summary>
 /// Connected == false: uczeń jest w sesji, ale nie ma otwartej przeglądarki (zamknął ją albo jest z importu CSV).
@@ -81,7 +93,9 @@ public sealed record Dashboard(
     IReadOnlyList<TaskStat> Stats,
     IReadOnlyList<SharedFile> Files,
     bool RosterOnly = false,
-    LessonInfo? Lesson = null);
+    LessonInfo? Lesson = null,
+    IReadOnlyList<HandView>? Hands = null,
+    bool HelpVisible = true);
 
 /// <summary>RosterOnly: wczytano listę klasy, więc nie można dopisać się ręcznie – tylko wybrać siebie z listy.</summary>
 public enum JoinStatus { Ok, NoSession, InvalidName, NameTaken, NotAvailable, RosterOnly }
@@ -116,6 +130,8 @@ public sealed class SessionService
         public string Name => $"{FirstName} {LastName}".Trim();
         public Dictionary<int, Progress> Tasks { get; } = [];
         public string? Category { get; set; }
+        /// <summary>Prośba o pomoc (null = ręka opuszczona). Tylko w pamięci – nie trafia do zapisu lekcji.</summary>
+        public DateTime? HandRaisedAt { get; set; }
 
         public Progress Get(int number) => Tasks.TryGetValue(number, out var p) ? p : Tasks[number] = new Progress();
         public WorkStatus StatusOf(int number) => Tasks.TryGetValue(number, out var p) ? p.Status : WorkStatus.New;
@@ -165,6 +181,16 @@ public sealed class SessionService
     /// <summary>Klasa, temat i data – null w lekcji bez opisu (wtedy nie ma autozapisu).</summary>
     private LessonInfo? _lesson;
     private long _version;
+    /// <summary>Klasa widzi prośby o pomoc (i może kliknąć „Idę pomóc”); inaczej widzi je tylko nauczyciel.</summary>
+    private bool _helpVisible = true;
+    /// <summary>
+    /// Zmiany rąk liczone osobno: dashboard dostaje <c>_version + _helpVersion</c> (suma też rośnie), a zapis lekcji
+    /// tylko <c>_version</c> – rączki nie są zapisywane, więc nie powinny wywoływać autozapisu.
+    /// </summary>
+    private long _helpVersion;
+
+    /// <summary>Zegar do liczenia czasu oczekiwania (w testach można go podmienić).</summary>
+    public Func<DateTime> Now { get; set; } = () => DateTime.UtcNow;
 
     public event Action? Changed;
 
@@ -185,7 +211,7 @@ public sealed class SessionService
         get { lock (_lock) return _active ? _lesson : null; }
     }
 
-    public bool Start(int taskCount, LessonInfo? lesson = null, bool requireApproval = false)
+    public bool Start(int taskCount, LessonInfo? lesson = null, bool requireApproval = false, bool helpVisible = true)
     {
         if (taskCount < 1 || taskCount > MaxTasks) throw new ArgumentOutOfRangeException(nameof(taskCount));
         lock (_lock)
@@ -193,6 +219,7 @@ public sealed class SessionService
             if (_active) return false;
             _active = true;
             _rosterOnly = false;
+            _helpVisible = helpVisible;
             _lesson = lesson;
             _tasks.Clear();
             _students.Clear();
@@ -215,6 +242,7 @@ public sealed class SessionService
             if (beforeClear is not null && Snapshot() is { } last) beforeClear(last);
             _active = false;
             _rosterOnly = false;
+            _helpVisible = true;
             _lesson = null;
             _tasks.Clear();
             _students.Clear();
@@ -518,6 +546,7 @@ public sealed class SessionService
             if (student is null || student.Token is null && !student.Online) return false;
             student.Token = null;
             student.Connections.Clear();
+            student.HandRaisedAt = null; // za ucznia może wrócić ktoś inny
             _version++;
         }
         Changed?.Invoke();
@@ -700,6 +729,80 @@ public sealed class SessionService
         }
     }
 
+    public const string HelpHidden = "Nauczyciel wyłączył prośby o pomoc widoczne dla klasy.";
+
+    /// <summary>Uczeń podnosi rękę. False, gdy nie ma ucznia albo ręka już jest podniesiona.</summary>
+    public bool RaiseHand(string? token) => Hand(() => FindByToken(token), raise: true);
+
+    /// <summary>Uczeń opuszcza swoją rękę.</summary>
+    public bool LowerHand(string? token) => Hand(() => FindByToken(token), raise: false);
+
+    /// <summary>Nauczyciel opuszcza rękę ucznia (podszedł albo prośba jest nieaktualna).</summary>
+    public bool LowerHandByTeacher(string studentId) => Hand(() => _students.FirstOrDefault(s => s.Id == studentId), raise: false);
+
+    private bool Hand(Func<Student?> find, bool raise)
+    {
+        lock (_lock)
+        {
+            if (!_active || find() is not { } student || student.HandRaisedAt.HasValue == raise) return false;
+            student.HandRaisedAt = raise ? Now() : null;
+            _helpVersion++;
+        }
+        Changed?.Invoke();
+        return true;
+    }
+
+    /// <summary>
+    /// „Idę pomóc”: uczeń o tokenie <paramref name="token"/> idzie do ucznia <paramref name="studentId"/>.
+    /// Prośba znika od razu, więc drugi pomocnik dostanie komunikat. Pomagać może tylko uczeń bez własnej podniesionej ręki
+    /// i tylko wtedy, gdy klasa widzi prośby.
+    /// </summary>
+    public HelpResult HelpWith(string? token, string? studentId)
+    {
+        HelpResult result;
+        lock (_lock)
+        {
+            var helper = FindByToken(token);
+            if (!_active || helper is null) return new HelpResult("Ta lekcja już się skończyła.", []);
+            if (!_helpVisible) return new HelpResult(HelpHidden, []);
+            var asker = _students.FirstOrDefault(s => s.Id == studentId);
+            if (asker == helper) return new HelpResult("Nie możesz pomóc samemu sobie.", []);
+            if (helper.HandRaisedAt.HasValue) return new HelpResult("Najpierw opuść swoją rękę – dopiero wtedy możesz pomagać innym.", []);
+            if (asker is not { HandRaisedAt: not null })
+                return new HelpResult("Ta prośba jest już nieaktualna – ktoś inny idzie z pomocą albo została wycofana.", []);
+            asker.HandRaisedAt = null;
+            _helpVersion++;
+            result = new HelpResult(null, asker.Connections.ToList(), helper.Name);
+        }
+        Changed?.Invoke();
+        return result;
+    }
+
+    /// <summary>Nauczyciel włącza lub wyłącza widoczność próśb o pomoc dla klasy (działa od razu).</summary>
+    public bool SetHelpVisible(bool visible)
+    {
+        lock (_lock)
+        {
+            if (!_active) return false;
+            if (_helpVisible == visible) return true;
+            _helpVisible = visible;
+            _helpVersion++;
+        }
+        Changed?.Invoke();
+        return true;
+    }
+
+    /// <summary>Pierwsze niezatwierdzone zadanie ucznia (null = wszystkie zatwierdzone) – przy nim zwykle utknął.</summary>
+    private int? CurrentTask(Student student) =>
+        _tasks.FirstOrDefault(t => !student.Approved(t.Number))?.Number;
+
+    private HandView ToHand(Student s, DateTime now) =>
+        new(s.Id, s.Name, CurrentTask(s), (int)Math.Max(0, (now - s.HandRaisedAt!.Value).TotalSeconds));
+
+    /// <summary>Podniesione ręce, od najdłużej czekającego.</summary>
+    private List<HandView> Hands(DateTime now) =>
+        _students.Where(s => s.HandRaisedAt.HasValue).OrderBy(s => s.HandRaisedAt).Select(s => ToHand(s, now)).ToList();
+
     public bool RemoveStudent(string id)
     {
         lock (_lock)
@@ -743,7 +846,12 @@ public sealed class SessionService
                     status, false, t.RequiresApproval, comment,
                     showResult ? p!.Text : null, showResult ? p!.Images.ToList() : [], p is not null && CanWithdraw(p));
             }).ToList();
-            return new StudentView("active", student.Name, tasks, files.Where(f => f.TaskNumber is null).ToList(), [], _rosterOnly);
+            var now = Now();
+            var myHand = student.HandRaisedAt.HasValue ? ToHand(student, now) : null;
+            // Przy wyłączonej widoczności nie wysyłamy cudzych próśb wcale (nie tylko ich nie pokazujemy).
+            var hands = _helpVisible ? Hands(now).Where(h => h.StudentId != student.Id).ToList() : [];
+            return new StudentView("active", student.Name, tasks, files.Where(f => f.TaskNumber is null).ToList(), [], _rosterOnly,
+                myHand, _helpVisible, hands);
         }
     }
 
@@ -761,7 +869,8 @@ public sealed class SessionService
                 var percent = _students.Count == 0 ? 0 : (int)Math.Round(100.0 * done / _students.Count);
                 return new TaskStat(t.Number, done, percent, _students.Count(s => s.StatusOf(t.Number) == WorkStatus.Submitted));
             }).ToList();
-            return new Dashboard(_version, _active, _tasks.ToList(), students, stats, _files.ToList(), _rosterOnly, _active ? _lesson : null);
+            return new Dashboard(_version + _helpVersion, _active, _tasks.ToList(), students, stats, _files.ToList(), _rosterOnly,
+                _active ? _lesson : null, Hands(Now()), _helpVisible);
         }
     }
 
@@ -810,6 +919,7 @@ public sealed class SessionService
             if (_active) return false;
             _active = true;
             _rosterOnly = rosterOnly;
+            _helpVisible = true;
             _lesson = lesson;
             _tasks.Clear();
             _tasks.AddRange(tasks);
@@ -922,6 +1032,7 @@ public sealed class SessionService
             if (_active) return false;
             _active = true;
             _rosterOnly = state.RosterOnly;
+            _helpVisible = true;
             _lesson = lesson;
             _tasks.Clear();
             _tasks.AddRange(tasks);
