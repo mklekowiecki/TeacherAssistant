@@ -190,6 +190,14 @@ function render(view, sentToken) {
       title.textContent = t.title;
       btn.append(title);
     }
+    if (t.files.length && !t.locked) {
+      // Same pliki są w oknie zadania – na kafelku tylko znak, że coś jest do pobrania.
+      const clip = document.createElement("span");
+      clip.className = "tile-files";
+      clip.textContent = `📎 ${t.files.length}`;
+      clip.title = `Pliki do pobrania: ${t.files.length} – w oknie zadania`;
+      btn.append(clip);
+    }
     if (info.label) {
       const status = document.createElement("span");
       status.className = "tile-status";
@@ -200,12 +208,6 @@ function render(view, sentToken) {
     const card = document.createElement("div");
     card.className = "tile-card";
     card.append(btn);
-    if (t.files.length) {
-      const list = document.createElement("ul");
-      list.className = "files";
-      list.append(...fileLinks(t.files));
-      card.append(list);
-    }
     return card;
   }));
   renderHands(view);
@@ -356,6 +358,7 @@ function fillTaskView() {
   $("task-view-group").classList.toggle("hidden", !t.groupDescription);
   $("task-view-group").classList.toggle("separated", !!(t.description && t.groupDescription));
   $("task-view-files").replaceChildren(...fileLinks(t.files));
+  $("task-view-files-box").classList.toggle("hidden", t.files.length === 0);
 
   const info = statusInfo(t);
   $("task-view-status").textContent = info.label;
