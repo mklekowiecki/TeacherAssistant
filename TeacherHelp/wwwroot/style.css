@@ -285,12 +285,20 @@ main > section, .app-category { animation: section-in .22s ease-out; }
   color: var(--accent-text); text-decoration: none; font-weight: 600;
 }
 .button-link:hover { filter: brightness(1.08); }
+/* body.motion-on – strona z przełącznikiem „Animacje” (lekcja ucznia): włączone wygrywa z ustawieniem systemu. */
 @media (prefers-reduced-motion: reduce) {
   .app-tile, .app-icon { transition: none; }
   .app-tile:hover .app-icon { transform: none; }
   .app-info.live::before { animation: none; }
-  main > section, .app-category, .toast, .skeleton-rows span { animation: none; }
+  body:not(.motion-on) :is(main > section, .app-category, .toast, .skeleton-rows span) { animation: none; }
 }
+body.no-motion *, body.no-motion *::before, body.no-motion *::after {
+  animation-duration: .01ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important;
+  transition-duration: .01ms !important;
+}
+.motion-button { white-space: nowrap; }
+.motion-button.off { opacity: .55; }
+@media (max-width: 640px) { .motion-label { display: none; } }
 
 /* Nauczyciel */
 .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 16px; }
@@ -401,9 +409,9 @@ select { font: inherit; padding: 8px 10px; border: 1px solid var(--border); bord
   100% { opacity: 0; transform: translate(-50%, -10px); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .celebrate-toast { animation: none; }
-  .spinner, .status.offline::before, .confirm[open], .confirm[open]::backdrop { animation: none; }
-  .tile, .tile .check, .progress-bar span { transition: none; }
+  body:not(.motion-on) :is(.celebrate-toast, .spinner, .confirm[open]) { animation: none; }
+  body:not(.motion-on) .status.offline::before, body:not(.motion-on) .confirm[open]::backdrop { animation: none; }
+  body:not(.motion-on) :is(.tile, .tile .check, .progress-bar span) { transition: none; }
 }
 
 /* Ankieta „Co kumam” – uczeń */

@@ -14,6 +14,24 @@ function storageSet(key, value) {
 
 const $ = id => document.getElementById(id);
 
+// Przełącznik „Animacje” w nagłówku – domyślnie włączone, niezależnie od ustawień Windows
+// (na szkolnych komputerach efekty animacji bywają wyłączone, a wtedy uczeń nie widzi nagród za zadania).
+const MOTION_KEY = "teacherHelp.motion";
+let motion = storageGet(MOTION_KEY) !== "off";
+function showMotion() {
+  $("motion").setAttribute("aria-pressed", String(motion));
+  $("motion").classList.toggle("off", !motion);
+  document.body.classList.toggle("motion-on", motion);
+  document.body.classList.toggle("no-motion", !motion);
+  Celebrate.setMotion(motion);
+}
+$("motion").addEventListener("click", () => {
+  motion = !motion;
+  storageSet(MOTION_KEY, motion ? null : "off");
+  showMotion();
+});
+showMotion();
+
 // Pokój: z linku ?pokoj=<kod> (przypięty – bez wyboru) albo ostatnio wybrany w tej przeglądarce.
 const pinned = new URLSearchParams(location.search).get("pokoj")?.trim().toLowerCase() || null;
 let room = pinned ?? storageGet(ROOM_KEY);
