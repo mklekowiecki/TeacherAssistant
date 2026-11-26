@@ -16,6 +16,12 @@
     <symbol id="i-wyscig" viewBox="0 0 24 24"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/></symbol>
     <symbol id="i-statki" viewBox="0 0 24 24"><path d="M12 22V8"/><path d="M5 12H2a10 10 0 0 0 20 0h-3"/><circle cx="12" cy="5" r="3"/></symbol>
     <symbol id="i-obwod" viewBox="0 0 24 24"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+    <symbol id="i-hand" viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-4 0"/><path d="M14 10V4a2 2 0 0 0-4 0v2"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-6-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></symbol>
   </svg>
   <header>
     <h1>Lekcja Informatyki – panel nauczyciela</h1>
@@ -197,84 +203,129 @@
       </section>
 
       <section id="session" class="hidden">
-        <div class="lesson-head">
-          <h2 id="lesson-title"></h2>
-          <span id="lesson-save" class="muted"></span>
-        </div>
-        <div class="toolbar">
-          <form id="add-form" class="inline">
-            <input id="add-title" maxlength="100" placeholder="Tytuł nowego zadania (opcjonalnie)">
-            <button type="submit">Dodaj zadanie</button>
-          </form>
-          <span class="spacer"></span>
-          <label class="help-toggle" title="Uczniowie widzą, kto prosi o pomoc, i mogą kliknąć „Idę pomóc”">
-            <input id="help-visible" type="checkbox"> Klasa widzi prośby o pomoc</label>
-          <span id="lesson-summary" class="muted"></span>
-          <button id="lesson-zip" type="button" class="secondary" title="Lekcja razem z plikami – do wczytania na tym lub innym serwerze">Pobierz ZIP</button>
-          <button id="end" type="button" class="danger">Zakończ lekcję</button>
-        </div>
-        <details id="files-panel" class="files-panel">
-          <summary>Pliki dla uczniów (<span id="files-count">0</span>)</summary>
-          <form id="upload-form" class="inline upload">
-            <input id="upload-input" type="file" multiple required>
-            <label for="upload-task">do</label>
-            <select id="upload-task"></select>
-            <span class="groups" title="Bez zaznaczenia plik widzą wszyscy uczniowie">dla grup:
-              <label><input type="checkbox" name="upload-category" value="A"> A</label>
-              <label><input type="checkbox" name="upload-category" value="B"> B</label>
-              <label><input type="checkbox" name="upload-category" value="C"> C</label>
-            </span>
-            <button type="submit">Udostępnij</button>
-          </form>
-          <div id="upload-error" class="error"></div>
-          <ul id="files-list" class="files teacher-files"></ul>
-          <p class="muted">Bez zaznaczonej grupy plik widzą wszyscy. Plik dla grup A/B/C widzą tylko uczniowie tych grup
-            (uczeń nie widzi, do której grupy należy).</p>
-        </details>
-        <details id="roster-panel" class="files-panel">
-          <summary>Lista klasy i grupy <span id="roster-state" class="muted"></span></summary>
-          <form id="roster-form" class="inline upload">
-            <input id="roster-input" type="file" accept=".csv,.txt,text/csv" required>
-            <button type="submit">Wczytaj listę</button>
-          </form>
-          <div id="roster-error" class="error"></div>
-          <div id="roster-result" class="muted"></div>
-          <p class="muted">Plik CSV z dwiema kolumnami: <b>Dane ucznia</b> i <b>Kategoria</b> (A, B lub C), np.
-            <code>Kowalski Jan;A</code>. Uczniowie wybiorą siebie z listy – po wczytaniu nie da się już wpisać nazwiska ręcznie.
-            Kto już jest na lekcji, dostanie grupę (kolejność imienia i nazwiska nie ma znaczenia).
-            Grupę ucznia można zmienić w tabeli poniżej.</p>
-        </details>
-        <div id="hands" class="queue hands hidden">
-          <h3>✋ Prośby o pomoc (<span id="hands-count">0</span>)</h3>
-          <ul id="hands-list" class="queue-list"></ul>
-        </div>
-        <div id="queue" class="queue hidden">
-          <h3>⏳ Czeka na zatwierdzenie (<span id="queue-count">0</span>)</h3>
-          <ul id="queue-list" class="queue-list"></ul>
-        </div>
-        <div id="stats" class="stats"></div>
-        <div class="student-filter">
-          <input id="student-search" type="search" placeholder="Szukaj ucznia…" aria-label="Szukaj ucznia (skrót: /)"
-            title="Skrót: /" autocomplete="off">
-          <div id="student-show" class="category-filter" role="group" aria-label="Pokaż uczniów">
-            <button type="button" data-show="all" aria-pressed="true">Wszyscy</button>
-            <button type="button" data-show="pending" aria-pressed="false">Czekają</button>
-            <button type="button" data-show="needs" aria-pressed="false">Do poprawy</button>
-            <button type="button" data-show="offline" aria-pressed="false">Niepołączeni</button>
+        <div class="lesson-top">
+          <nav class="crumbs" aria-label="Ścieżka">
+            <a href="#">Aplikacje</a><span class="crumb-sep" aria-hidden="true">›</span>
+            <a href="#lekcja" id="crumb-room" title="Lista pokoi"></a><span class="crumb-sep" aria-hidden="true">›</span>
+            <h2 id="lesson-title"></h2>
+            <span id="lesson-live" class="live-pill"></span>
+            <span id="lesson-save" class="muted"></span>
+          </nav>
+          <div class="lesson-actions">
+            <button id="code-show" type="button" class="btn-ghost code-btn" title="Pokaż kod i link dla uczniów (np. na projektorze)">
+              Kod <code id="session-code"></code> <span class="code-link">· pokaż</span></button>
+            <button id="lesson-zip" type="button" class="btn-ghost" title="Lekcja razem z plikami – do wczytania na tym lub innym serwerze">
+              <svg class="ic" aria-hidden="true"><use href="#i-download"/></svg> Pobierz ZIP</button>
+            <button id="lesson-menu" type="button" class="btn-ghost icon-only" aria-haspopup="menu" aria-label="Więcej: zadania, pliki, lista klasy, zakończenie lekcji" title="Więcej">
+              <svg class="ic" aria-hidden="true"><use href="#i-more"/></svg></button>
           </div>
-          <span id="student-filter-count" class="muted"></span>
         </div>
-        <div class="table-wrap">
-          <table>
-            <thead id="lesson-thead"></thead>
-            <tbody id="lesson-tbody"></tbody>
-          </table>
+
+        <div id="hands" class="banner banner-help hidden">
+          <div class="banner-row">
+            <svg class="ic banner-icon" aria-hidden="true"><use href="#i-hand"/></svg>
+            <span class="banner-text"><b id="hands-head"></b> <span id="hands-names"></span></span>
+            <button id="hands-toggle" type="button" class="link-btn" aria-expanded="false" aria-controls="hands-list">Pokaż</button>
+          </div>
+          <ul id="hands-list" class="queue-list banner-list hidden"></ul>
         </div>
-        <p class="muted">Kliknij zadanie (kafelek albo nagłówek kolumny), aby zmienić tytuł, treść i zatwierdzanie. Kliknij komórkę ucznia,
-          aby zobaczyć odpowiedź, zatwierdzić, odesłać do poprawy albo odsłonić zablokowane zadanie (🔒). Procent liczony od wszystkich uczniów sesji.
-          „Odłącz” zwalnia ucznia od komputera (postęp zostaje) – może wtedy wybrać siebie z listy na innym.</p>
+        <div id="queue" class="banner banner-queue hidden">
+          <div class="banner-row">
+            <svg class="ic banner-icon" aria-hidden="true"><use href="#i-clock"/></svg>
+            <span class="banner-text"><b id="queue-head"></b> <span id="queue-names"></span></span>
+            <button id="queue-toggle" type="button" class="link-btn" aria-expanded="false" aria-controls="queue-list">Pokaż</button>
+          </div>
+          <ul id="queue-list" class="queue-list banner-list hidden"></ul>
+        </div>
+
+        <div id="stats" class="task-cards"></div>
+
+        <div class="card students-card">
+          <div class="student-filter">
+            <label class="search-box">
+              <svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>
+              <input id="student-search" type="search" placeholder="Szukaj ucznia" aria-label="Szukaj ucznia (skrót: /)"
+                title="Skrót: /" autocomplete="off">
+            </label>
+            <div id="student-show" class="filter-pills" role="group" aria-label="Pokaż uczniów">
+              <button type="button" data-show="all" aria-pressed="true">Wszyscy <span class="pill-count"></span></button>
+              <button type="button" data-show="pending" aria-pressed="false">Czekają <span class="pill-count"></span></button>
+              <button type="button" data-show="needs" aria-pressed="false">Do poprawy <span class="pill-count"></span></button>
+              <button type="button" data-show="help" aria-pressed="false">Pomoc <span class="pill-count"></span></button>
+              <button type="button" data-show="offline" aria-pressed="false">Niepołączeni <span class="pill-count"></span></button>
+            </div>
+            <span id="student-filter-count" class="muted"></span>
+          </div>
+          <div class="table-wrap plain">
+            <table class="students">
+              <thead id="lesson-thead"></thead>
+              <tbody id="lesson-tbody"></tbody>
+            </table>
+          </div>
+          <div class="legend">
+            <span class="legend-item"><i class="sw yes"></i>Zatwierdzone</span>
+            <span class="legend-item"><i class="sw pending"></i>Czeka na sprawdzenie</span>
+            <span class="legend-item"><i class="sw needs"></i>Do poprawy</span>
+            <span class="legend-item"><i class="sw doing"></i>W toku</span>
+            <span class="legend-item"><i class="sw locked"></i>Zablokowane</span>
+            <span class="spacer"></span>
+            <span class="legend-hint">Kliknij komórkę, by zobaczyć odpowiedź</span>
+          </div>
+        </div>
       </section>
     </section>
+
+    <dialog id="code-dialog" class="confirm">
+      <form method="dialog" class="confirm-body">
+        <p class="muted">Kod pokoju</p>
+        <div id="code-big" class="code-big"></div>
+        <p class="muted">Uczniowie wchodzą pod adres:</p>
+        <ul id="code-links" class="code-links"></ul>
+        <div class="confirm-actions">
+          <button type="submit" value="close" class="secondary">Zamknij</button>
+          <button type="button" id="code-copy">Kopiuj link</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="files-dialog" class="task-dialog">
+      <div class="task-form">
+        <h2>Pliki dla uczniów (<span id="files-count">0</span>)</h2>
+        <form id="upload-form" class="inline upload">
+          <input id="upload-input" type="file" multiple required>
+          <label for="upload-task">do</label>
+          <select id="upload-task"></select>
+          <span class="groups" title="Bez zaznaczenia plik widzą wszyscy uczniowie">dla grup:
+            <label><input type="checkbox" name="upload-category" value="A"> A</label>
+            <label><input type="checkbox" name="upload-category" value="B"> B</label>
+            <label><input type="checkbox" name="upload-category" value="C"> C</label>
+          </span>
+          <button type="submit">Udostępnij</button>
+        </form>
+        <div id="upload-error" class="error"></div>
+        <ul id="files-list" class="files teacher-files"></ul>
+        <p class="muted task-hint">Bez zaznaczonej grupy plik widzą wszyscy. Plik dla grup A/B/C widzą tylko uczniowie tych grup
+          (uczeń nie widzi, do której grupy należy).</p>
+        <div class="confirm-actions"><button type="button" class="secondary" data-close>Zamknij</button></div>
+      </div>
+    </dialog>
+
+    <dialog id="roster-dialog" class="task-dialog">
+      <div class="task-form">
+        <h2>Lista klasy i grupy <span id="roster-state" class="muted"></span></h2>
+        <form id="roster-form" class="inline upload">
+          <input id="roster-input" type="file" accept=".csv,.txt,text/csv" required>
+          <button type="submit">Wczytaj listę</button>
+        </form>
+        <div id="roster-error" class="error"></div>
+        <div id="roster-result" class="muted"></div>
+        <p class="muted task-hint">Plik CSV z dwiema kolumnami: <b>Dane ucznia</b> i <b>Kategoria</b> (A, B lub C), np.
+          <code>Kowalski Jan;A</code>. Uczniowie wybiorą siebie z listy – po wczytaniu nie da się już wpisać nazwiska ręcznie.
+          Kto już jest na lekcji, dostanie grupę (kolejność imienia i nazwiska nie ma znaczenia).
+          Grupę ucznia można zmienić w tabeli uczniów.</p>
+        <div class="confirm-actions"><button type="button" class="secondary" data-close>Zamknij</button></div>
+      </div>
+    </dialog>
 
     <dialog id="task-dialog" class="task-dialog">
       <form id="task-form" class="task-form">

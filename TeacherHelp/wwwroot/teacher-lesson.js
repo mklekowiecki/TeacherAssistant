@@ -24,7 +24,8 @@ const roomLink = code => `${studentBase()}/lekcja?pokoj=${encodeURIComponent(cod
 
 function show(section) {
   for (const id of ["rooms", "idle", "session"]) $(id).classList.toggle("hidden", id !== section);
-  $("room-bar").classList.toggle("hidden", section === "rooms" || !room);
+  // W trwającej lekcji pokój i kod są w nagłówku lekcji (ścieżka „Aplikacje › pokój › lekcja”).
+  $("room-bar").classList.toggle("hidden", section !== "idle" || !room);
 }
 
 // ---- Pokoje ----
@@ -78,6 +79,8 @@ function drawRooms() {
 function renderRoomBar(r) {
   $("room-name").textContent = r.name;
   $("room-code").textContent = r.code;
+  $("crumb-room").textContent = r.name;
+  $("session-code").textContent = r.code;
 }
 
 async function loadRooms() {
@@ -257,7 +260,9 @@ function render(d, code) {
   const lesson = d.lesson;
   currentSave = lesson?.saveName ?? null;
   $("lesson-zip").classList.toggle("hidden", !lesson);
-  $("lesson-title").textContent = lesson ? `${lesson.className} · ${lesson.topic} · ${formatDate(lesson.date)}` : "Lekcja";
+  $("lesson-title").textContent = lesson ? `${lesson.className} · ${lesson.topic}` : "Lekcja";
+  $("lesson-live").textContent = lesson ? `Trwa · ${formatDate(lesson.date).slice(0, 5)}` : "Trwa";
+  $("lesson-live").title = lesson ? `Lekcja z ${formatDate(lesson.date)}` : "";
   renderSaveStatus();
 
   renderFiles(d);
@@ -271,20 +276,25 @@ function render(d, code) {
     : "(nie wczytano)";
 
   const n = d.students.length;
-  const disconnected = d.students.filter(s => !s.connected).length;
-  $("lesson-summary").textContent = `Uczniów: ${n}` + (disconnected ? ` (niepołączonych: ${disconnected})` : "");
 
+  // Kafelki zadań: numer, tytuł, „N czeka” albo kłódka (zadanie zablokowane u wszystkich), pasek zatwierdzonych.
   const statsByNumber = new Map(d.stats.map(s => [s.number, s]));
   $("stats").replaceChildren(...d.tasks.map(t => {
     const s = statsByNumber.get(t.number);
     const bar = el("span");
     bar.style.width = `${n ? s.percent : 0}%`;
-    const card = el("div", { className: "stat editable", title: `${taskLabel(t)} – kliknij, aby edytować`, tabIndex: 0 },
-      el("div", { className: "head" },
-        el("span", { className: "label", textContent: taskLabel(t) }),
-        el("span", { className: "pct", textContent: n ? `${s.percent}%` : "—" })),
-      el("div", { className: "bar" }, bar),
-      el("div", { className: "count", textContent: `${s.doneCount} / ${n}` + (s.pendingCount ? ` · ⏳ ${s.pendingCount}` : "") + contentLabel(t) }));
+    const lockedForAll = n > 0 && d.students.every(st => {
+      const p = st.progress?.[t.number - 1];
+      return p?.locked && p.status !== "Approved";
+    });
+    const head = el("div", { className: "tc-head" }, el("span", { className: "tc-num", textContent: t.number }));
+    if (s.pendingCount) head.append(el("span", { className: "tc-badge", textContent: `${s.pendingCount} czeka` }));
+    else if (lockedForAll) head.append(icon("i-lock", "tc-lock", "Zablokowane u wszystkich – poprzednie zadanie nie jest zatwierdzone"));
+    const card = el("div", { className: "task-card", title: `${taskLabel(t)}${contentLabel(t)} – kliknij, aby edytować`, tabIndex: 0 },
+      head,
+      el("div", { className: "tc-title", textContent: t.title || `Zadanie ${t.number}` }),
+      el("div", { className: "tc-bar" }, bar),
+      el("div", { className: "tc-count" }, el("b", { textContent: s.doneCount }), ` / ${n} zatwierdzone`));
     card.addEventListener("click", () => openTask(t));
     card.addEventListener("keydown", ev => { if (ev.key === "Enter") openTask(t); });
     return card;
@@ -294,13 +304,13 @@ function render(d, code) {
     el("th", { textContent: "Uczeń" }),
     ...(groups ? [el("th", { textContent: "Grupa", title: "Uczeń widzi tylko pliki swojej grupy i pliki dla wszystkich" })] : []),
     ...d.tasks.map(t => {
-      const th = el("th", { className: "task", textContent: `${t.number} ✎`, title: `${taskLabel(t)} – kliknij, aby edytować` });
+      const th = el("th", { className: "task", textContent: `Zad. ${t.number}`, title: `${taskLabel(t)} – kliknij, aby edytować` });
       th.addEventListener("click", () => openTask(t));
       return th;
     }),
-    el("th")));
+    el("th", { className: "progress-col", textContent: "Postęp" }),
+    el("th", { className: "row-menu-col" })));
 
-  $("help-visible").checked = d.helpVisible;
   renderHands(d);
   renderQueue(d);
   if ($("cell-dialog").open) fillCell();
@@ -317,9 +327,35 @@ const STUDENT_FILTERS = {
   all: () => true,
   pending: s => hasStatus(s, "Submitted"),
   needs: s => hasStatus(s, "NeedsWork"),
+  help: s => handsByStudent.has(s.id),
   offline: s => !s.connected,
 };
-const FILTER_LABELS = { all: "Wszyscy", pending: "Czekają", needs: "Do poprawy", offline: "Niepołączeni" };
+
+// Ikona z zestawu <symbol> w teacher.html.
+function icon(id, className = "", title = "") {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("class", `ic ${className}`.trim());
+  if (title) {
+    const t = document.createElementNS("http://www.w3.org/2000/svg", "title");
+    t.textContent = title;
+    svg.append(t);
+  } else svg.setAttribute("aria-hidden", "true");
+  const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+  use.setAttribute("href", `#${id}`);
+  svg.append(use);
+  return svg;
+}
+
+// Inicjały i stały kolor awatara ucznia (z imienia i nazwiska).
+const AVATAR_TONES = ["tone-blue", "tone-green", "tone-amber", "tone-red", "tone-teal", "tone-violet"];
+function avatar(s) {
+  const first = (s.firstName || s.name || "?").trim();
+  const last = (s.lastName || "").trim();
+  const initials = (first[0] ?? "") + (last[0] ?? first[1] ?? "");
+  let hash = 0;
+  for (const ch of s.name ?? "") hash = (hash * 31 + ch.codePointAt(0)) >>> 0;
+  return el("span", { className: `avatar-sm ${AVATAR_TONES[hash % AVATAR_TONES.length]}`, textContent: initials.toLocaleUpperCase("pl-PL"), ariaHidden: "true" });
+}
 
 // Porównanie bez wielkości liter i polskich znaków („zolc” znajdzie „Żółć”).
 const fold = text => text.toLocaleLowerCase("pl-PL").normalize("NFD").replace(/\p{M}/gu, "").replace(/ł/g, "l");
@@ -327,8 +363,7 @@ const fold = text => text.toLocaleLowerCase("pl-PL").normalize("NFD").replace(/\
 function renderStudents(d, groups) {
   for (const btn of $("student-show").querySelectorAll("button")) {
     const key = btn.dataset.show;
-    const count = key === "all" ? d.students.length : d.students.filter(STUDENT_FILTERS[key]).length;
-    btn.textContent = key === "all" ? FILTER_LABELS[key] : `${FILTER_LABELS[key]} (${count})`;
+    btn.querySelector(".pill-count").textContent = d.students.filter(STUDENT_FILTERS[key]).length;
     btn.setAttribute("aria-pressed", String(key === studentShow));
   }
   const query = fold(studentQuery.trim());
@@ -336,7 +371,7 @@ function renderStudents(d, groups) {
   const filtered = visible.length !== d.students.length;
   $("student-filter-count").textContent = filtered ? `Widać ${visible.length} z ${d.students.length}` : "";
 
-  const columns = 2 + (groups ? 1 : 0) + d.tasks.length;
+  const columns = 3 + (groups ? 1 : 0) + d.tasks.length;
   if (!visible.length) {
     $("lesson-tbody").replaceChildren(d.students.length === 0
       ? emptyRow(columns, { icon: "👋", title: "Nikt jeszcze nie dołączył", text: "Uczniowie wchodzą pod adres:", code: roomLink(room) })
@@ -345,32 +380,93 @@ function renderStudents(d, groups) {
   }
 
   $("lesson-tbody").replaceChildren(...visible.map(s => {
-    const remove = el("button", { type: "button", className: "danger", textContent: "Usuń" });
-    remove.addEventListener("click", () => removeStudent(s));
-    const actions = el("td", { className: "actions" });
-    if (s.connected) {
-      const disconnect = el("button", { type: "button", className: "secondary", textContent: "Odłącz",
-        title: "Uczeń wybierze siebie z listy na ekranie logowania – postęp zostaje" });
-      disconnect.addEventListener("click", () => disconnectStudent(s));
-      actions.append(disconnect);
-    }
-    actions.append(remove);
-    const done = (s.progress ?? []).filter(p => p?.status === "Approved").length;
-    const who = el("div", { className: "student-name" },
-      el("span", { textContent: s.name }),
-      el("span", { className: "row-done" + (done && done === d.tasks.length ? " all" : ""), textContent: `${done}/${d.tasks.length}`,
-        title: `Zatwierdzone zadania: ${done} z ${d.tasks.length}` }));
+    const progress = s.progress ?? [];
+    const done = progress.filter(p => p?.status === "Approved").length;
+    const percent = d.tasks.length ? Math.round(done * 100 / d.tasks.length) : 0;
+    // „W toku” – pierwsze odblokowane, jeszcze niezgłoszone zadanie ucznia z otwartą przeglądarką.
+    const current = s.connected ? progress.findIndex(p => p?.status === "New" && !p.locked) + 1 : 0;
+
     const hand = handsByStudent.get(s.id);
-    if (hand) who.append(el("span", { className: "hand-badge", textContent: "✋", title: `Prosi o pomoc – ${handTask(hand)}` }));
-    if (!s.connected) who.append(el("span", { className: "badge", textContent: "niepołączony" }));
-    const name = el("td", {}, who);
-    return el("tr", {},
-      name,
+    const sub = hand ? el("span", { className: "student-sub help", textContent: "Prosi o pomoc", title: `Prosi o pomoc – ${handTask(hand)}` })
+      : !s.connected ? el("span", { className: "student-sub offline", textContent: "Niepołączony" })
+      : null;
+    const who = el("div", { className: "student-cell" }, avatar(s),
+      el("div", { className: "student-text" }, el("span", { className: "student-name", textContent: s.name }), ...(sub ? [sub] : [])));
+
+    const bar = el("span");
+    bar.style.width = `${percent}%`;
+    const progressCell = el("td", { className: "progress-cell", title: `Zatwierdzone zadania: ${done} z ${d.tasks.length}` },
+      el("div", { className: "row-progress" }, el("span", { className: "row-bar" }, bar), el("span", { className: "row-pct", textContent: `${percent}%` })));
+
+    const menu = el("button", { type: "button", className: "row-menu", title: "Odłącz albo usuń ucznia", ariaLabel: `Więcej: ${s.name}`, ariaHasPopup: "menu" },
+      icon("i-more"));
+    menu.addEventListener("click", () => openMenu(menu, [
+      ...(s.connected ? [{ label: "Odłącz od komputera", title: "Uczeń wybierze siebie z listy na ekranie logowania – postęp zostaje",
+        onClick: () => disconnectStudent(s) }] : []),
+      ...(hand ? [{ label: "Opuść rękę", onClick: () => lowerHand(hand) }] : []),
+      { label: "Usuń z lekcji", danger: true, onClick: () => removeStudent(s) },
+    ]));
+
+    return el("tr", { className: s.connected ? "" : "offline" },
+      el("td", { className: "student-col" }, who),
       ...(groups ? [categoryCell(s)] : []),
-      ...d.tasks.map(t => cellFor(s, t)),
-      actions);
+      ...d.tasks.map(t => cellFor(s, t, t.number === current)),
+      progressCell,
+      el("td", { className: "row-menu-col" }, menu));
   }));
 }
+
+// ---- Menu rozwijane (nagłówek lekcji, wiersz ucznia): items = [{ label, onClick, danger, checked, title }] ----
+
+let openedMenu = null;
+
+function closeMenu() {
+  if (!openedMenu) return;
+  openedMenu.menu.remove();
+  openedMenu.anchor.setAttribute("aria-expanded", "false");
+  openedMenu = null;
+}
+
+function openMenu(anchor, items) {
+  const again = openedMenu?.anchor === anchor;
+  closeMenu();
+  if (again) return;
+  const menu = el("div", { className: "menu", role: "menu" });
+  for (const item of items) {
+    if (item === "-") { menu.append(el("div", { className: "menu-sep", role: "separator" })); continue; }
+    const btn = el("button", { type: "button", role: item.checked === undefined ? "menuitem" : "menuitemcheckbox",
+      className: "menu-item" + (item.danger ? " danger" : ""), title: item.title ?? "" },
+      el("span", { className: "menu-check", textContent: item.checked ? "✓" : "" }),
+      el("span", { textContent: item.label }));
+    if (item.checked !== undefined) btn.setAttribute("aria-checked", String(!!item.checked));
+    btn.addEventListener("click", () => { closeMenu(); item.onClick(); });
+    menu.append(btn);
+  }
+  document.body.append(menu);
+  const r = anchor.getBoundingClientRect();
+  const width = menu.offsetWidth;
+  menu.style.top = `${r.bottom + scrollY + 6}px`;
+  menu.style.left = `${Math.max(8, Math.min(r.right - width, innerWidth - width - 8)) + scrollX}px`;
+  anchor.setAttribute("aria-expanded", "true");
+  openedMenu = { menu, anchor };
+  menu.querySelector("button")?.focus();
+}
+
+document.addEventListener("pointerdown", ev => {
+  if (openedMenu && !openedMenu.menu.contains(ev.target) && !openedMenu.anchor.contains(ev.target)) closeMenu();
+});
+document.addEventListener("keydown", ev => {
+  if (!openedMenu) return;
+  if (ev.key === "Escape") { const a = openedMenu.anchor; closeMenu(); a.focus(); return; }
+  if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+    const buttons = [...openedMenu.menu.querySelectorAll("button")];
+    const i = buttons.indexOf(document.activeElement);
+    buttons[(i + (ev.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length]?.focus();
+    ev.preventDefault();
+  }
+});
+addEventListener("resize", closeMenu);
+addEventListener("hashchange", closeMenu);
 
 function clearFilterButton() {
   const btn = el("button", { type: "button", className: "secondary", textContent: "Pokaż wszystkich" });
@@ -552,16 +648,18 @@ function resultImages(ids) {
     el("img", { src: resultImageUrl(id), alt: "Obrazek z odpowiedzi ucznia" })));
 }
 
-function cellFor(s, t) {
+// Komórka ucznia × zadanie: przycisk w kolorze stanu (legenda pod tabelą).
+function cellFor(s, t, current) {
   const p = s.progress?.[t.number - 1];
-  const td = p?.status === "Approved" ? el("td", { className: "cell yes", textContent: "✓" })
-    : p?.status === "Submitted" ? el("td", { className: "cell pending", textContent: "⏳" })
-    : p?.status === "NeedsWork" ? el("td", { className: "cell needs", textContent: "↺" })
-    : p?.locked ? el("td", { className: "cell locked", textContent: "🔒" })
-    : el("td", { className: "cell" });
-  td.title = `${s.name} · ${taskLabel(t)}: ${p?.locked && p.status !== "Approved" ? "zablokowane" : STATUS_LABELS[p?.status ?? "New"]}`;
-  td.addEventListener("click", () => openCell(s.id, t.number));
-  return td;
+  const [kind, text, label] = p?.status === "Approved" ? ["yes", "✓", STATUS_LABELS.Approved]
+    : p?.status === "Submitted" ? ["pending", "Sprawdź", STATUS_LABELS.Submitted]
+    : p?.status === "NeedsWork" ? ["needs", "Popraw", STATUS_LABELS.NeedsWork]
+    : p?.locked ? ["locked", "Zablok.", "zablokowane"]
+    : current ? ["doing", "W toku", "w toku"]
+    : ["todo", "—", "jeszcze nie zaczęte"];
+  const btn = el("button", { type: "button", className: `cell-pill ${kind}`, textContent: text, title: `${s.name} · ${taskLabel(t)}: ${label}` });
+  btn.addEventListener("click", () => openCell(s.id, t.number));
+  return el("td", { className: "cell" }, btn);
 }
 
 // ---- Rączka: prośby o pomoc – najdłużej czekający na górze; liczniki odlicza klient od chwili odebrania dashboardu ----
@@ -583,12 +681,35 @@ function tickHands() {
 }
 setInterval(tickHands, 1000);
 
+// 1 prośba, 2–4 prośby, 5+ próśb (12–14 jak 5+).
+function plural(n, one, few, many) {
+  if (n === 1) return one;
+  const d = n % 10, dd = n % 100;
+  return d >= 2 && d <= 4 && !(dd >= 12 && dd <= 14) ? few : many;
+}
+
+// Paski nad kafelkami (prośby o pomoc, zgłoszenia do sprawdzenia): „Pokaż” rozwija listę, stan zostaje przy odświeżeniu.
+const expanded = { hands: false, queue: false };
+for (const key of ["hands", "queue"]) {
+  $(`${key}-toggle`).addEventListener("click", () => {
+    expanded[key] = !expanded[key];
+    renderExpanded(key);
+  });
+}
+function renderExpanded(key) {
+  $(`${key}-list`).classList.toggle("hidden", !expanded[key]);
+  $(`${key}-toggle`).textContent = expanded[key] ? "Ukryj" : "Pokaż";
+  $(`${key}-toggle`).setAttribute("aria-expanded", String(expanded[key]));
+}
+
 function renderHands(d) {
   const hands = d.hands ?? [];
   handsByStudent = new Map(hands.map(h => [h.studentId, h]));
   handsReceivedAt = performance.now();
   $("hands").classList.toggle("hidden", hands.length === 0);
-  $("hands-count").textContent = hands.length;
+  $("hands-head").textContent = `${hands.length} ${plural(hands.length, "prośba", "prośby", "próśb")} o pomoc:`;
+  $("hands-names").textContent = hands.map(h => `${h.name} (${h.taskNumber ? `zad. ${h.taskNumber}` : "wszystko zrobione"})`).join(", ");
+  renderExpanded("hands");
   $("hands-list").replaceChildren(...hands.map(h => {
     const lower = el("button", { type: "button", className: "secondary", textContent: "Opuść rękę",
       title: "Podszedłeś albo prośba jest nieaktualna – uczeń zobaczy opuszczoną rękę" });
@@ -602,21 +723,63 @@ function renderHands(d) {
 }
 
 async function lowerHand(h, btn) {
-  btn.disabled = true;
+  if (btn) btn.disabled = true;
   try { await api("DELETE", `${roomApi()}/students/${encodeURIComponent(h.studentId)}/hand`); }
-  catch (e) { ui.toast(e.message, "error"); btn.disabled = false; }
+  catch (e) { ui.toast(e.message, "error"); if (btn) btn.disabled = false; }
 }
 
-$("help-visible").addEventListener("change", async () => {
-  const visible = $("help-visible").checked;
+async function setHelpVisible(visible) {
   try {
     await api("PUT", `${roomApi()}/help-visible`, { visible });
     ui.toast(visible ? "Klasa widzi prośby o pomoc" : "Prośby o pomoc widzi tylko nauczyciel", "success");
   } catch (e) {
-    $("help-visible").checked = !visible;
     ui.toast(e.message, "error");
   }
+}
+
+// ---- Nagłówek lekcji: kod pokoju, menu „⋯”, okna plików i listy klasy ----
+
+$("lesson-menu").addEventListener("click", () => {
+  const d = lastDashboard;
+  openMenu($("lesson-menu"), [
+    { label: "Dodaj zadanie", onClick: addTask },
+    { label: `Pliki dla uczniów (${d?.files.length ?? 0})`, onClick: () => $("files-dialog").showModal() },
+    { label: "Lista klasy i grupy", onClick: () => $("roster-dialog").showModal() },
+    { label: "Klasa widzi prośby o pomoc", checked: !!d?.helpVisible,
+      title: "Uczniowie widzą, kto prosi o pomoc, i mogą kliknąć „Idę pomóc”", onClick: () => setHelpVisible(!d?.helpVisible) },
+    "-",
+    { label: "Zakończ lekcję", danger: true, onClick: endLesson },
+  ]);
 });
+
+for (const btn of document.querySelectorAll("dialog [data-close]"))
+  btn.addEventListener("click", () => btn.closest("dialog").close());
+
+$("code-show").addEventListener("click", () => {
+  $("code-big").textContent = room;
+  $("code-links").replaceChildren(el("li", {}, el("code", { textContent: roomLink(room) })));
+  $("code-dialog").showModal();
+});
+
+$("code-copy").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(roomLink(room));
+    ui.toast("Skopiowano link dla uczniów", "success");
+  } catch {
+    ui.toast("Nie udało się skopiować – zaznacz link i skopiuj ręcznie.", "error");
+  }
+});
+
+async function addTask() {
+  const title = await ui.prompt("Nowe zadanie\nTytuł (można zostawić pusty i uzupełnić później).", "", { yes: "Dodaj" });
+  if (title === null) return;
+  try { await api("POST", `${roomApi()}/tasks`, { title }); } catch (e) { ui.toast(e.message, "error"); }
+}
+
+async function endLesson() {
+  if (!await ui.confirm("Zakończyć lekcję?\nStan i udostępnione pliki są zapisane na serwerze – wczytasz je z listy „Zapisane lekcje”.", { yes: "Zakończ" })) return;
+  try { await api("POST", `${roomApi()}/session/end`); } catch (e) { ui.toast(e.message, "error"); }
+}
 
 // Zgłoszenia czekające na nauczyciela – najstarsze na górze (uczniowie czekają na odblokowanie).
 function renderQueue(d) {
@@ -626,7 +789,10 @@ function renderQueue(d) {
     .map(p => ({ s, p, t: tasksByNumber.get(p.number) })))
     .sort((a, b) => (a.p.submittedAt ?? "").localeCompare(b.p.submittedAt ?? ""));
   $("queue").classList.toggle("hidden", items.length === 0);
-  $("queue-count").textContent = items.length;
+  $("queue-head").textContent = `${items.length} ${plural(items.length, "zgłoszenie czeka", "zgłoszenia czekają", "zgłoszeń czeka")} na sprawdzenie:`;
+  const names = items.map(({ s, p }) => `${s.name} (zad. ${p.number})`);
+  $("queue-names").textContent = names.length > 4 ? `${names.slice(0, 4).join(", ")} i ${names.length - 4} więcej` : names.join(", ");
+  renderExpanded("queue");
   $("queue-list").replaceChildren(...items.map(({ s, p, t }) => {
     const approve = el("button", { type: "button", className: "success", textContent: "✓ Zatwierdź" });
     approve.addEventListener("click", () => approveTask(s.id, p.number));
@@ -974,16 +1140,6 @@ $("import-form").addEventListener("submit", async ev => {
   }
 });
 
-$("add-form").addEventListener("submit", async ev => {
-  ev.preventDefault();
-  try {
-    await api("POST", `${roomApi()}/tasks`, { title: $("add-title").value });
-    $("add-title").value = "";
-  } catch (e) {
-    ui.toast(e.message, "error");
-  }
-});
-
 $("upload-form").addEventListener("submit", async ev => {
   ev.preventDefault();
   $("upload-error").textContent = "";
@@ -1031,8 +1187,3 @@ $("roster-form").addEventListener("submit", async ev => {
 });
 
 $("lesson-zip").addEventListener("click", () => { if (currentSave) location.href = saveUrl(currentSave, "/zip"); });
-
-$("end").addEventListener("click", async () => {
-  if (!await ui.confirm("Zakończyć lekcję?\nStan i udostępnione pliki są zapisane na serwerze – wczytasz je z listy „Zapisane lekcje”.", { yes: "Zakończ" })) return;
-  try { await api("POST", `${roomApi()}/session/end`); } catch (e) { ui.toast(e.message, "error"); }
-});
