@@ -293,8 +293,7 @@
         <h2>Pliki dla uczniów (<span id="files-count">0</span>)</h2>
         <form id="upload-form" class="inline upload">
           <input id="upload-input" type="file" multiple required>
-          <label for="upload-task">do</label>
-          <select id="upload-task"></select>
+          <span class="muted">materiały ogólne</span>
           <span class="groups" title="Bez zaznaczenia plik widzą wszyscy uczniowie">dla grup:
             <label><input type="checkbox" name="upload-category" value="A"> A</label>
             <label><input type="checkbox" name="upload-category" value="B"> B</label>
@@ -304,7 +303,8 @@
         </form>
         <div id="upload-error" class="error"></div>
         <ul id="files-list" class="files teacher-files"></ul>
-        <p class="muted task-hint">Bez zaznaczonej grupy plik widzą wszyscy. Plik dla grup A/B/C widzą tylko uczniowie tych grup
+        <p class="muted task-hint">Tu dodajesz materiały ogólne. Pliki do konkretnego zadania dodaj w oknie zadania (kliknij kafelek zadania).
+          Bez zaznaczonej grupy plik widzą wszyscy. Plik dla grup A/B/C widzą tylko uczniowie tych grup
           (uczeń nie widzi, do której grupy należy).</p>
         <div class="confirm-actions"><button type="button" class="secondary" data-close>Zamknij</button></div>
       </div>
@@ -362,6 +362,14 @@
         <div id="task-editor" class="rich editor" contenteditable="true" aria-label="Treść zadania"></div>
         <p class="muted task-hint">Wklejaj z Worda lub ze strony – pogrubienia, nagłówki, listy, tabele i linki zostają.
           Zrzut ekranu wklej Ctrl+V albo przeciągnij; duże obrazki są zmniejszane do 1600 px.</p>
+        <div class="task-files-head">
+          <span class="task-field">Pliki do zadania</span>
+          <button type="button" id="task-file-add" class="secondary">📎 Dodaj pliki</button>
+          <input id="task-file-input" type="file" multiple class="hidden">
+        </div>
+        <ul id="task-files" class="files teacher-files task-files"></ul>
+        <p class="muted task-hint">Uczeń pobiera je przy zadaniu. Bez zaznaczonej grupy plik widzą wszyscy;
+          nowe pliki wyślą się po kliknięciu „Zapisz”.</p>
         <div id="task-error" class="error"></div>
         <div class="confirm-actions">
           <button type="button" id="task-cancel" class="secondary">Anuluj</button>

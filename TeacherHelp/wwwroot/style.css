@@ -375,6 +375,11 @@ table.saves td.broken { color: var(--danger); text-align: left; }
 td.category select { padding: 2px 4px; font-size: .85rem; }
 .teacher-files li { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .teacher-files button { padding: 2px 8px; font-size: .8rem; }
+.task-files-head { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+.task-files-head button { padding: 4px 10px; font-size: .85rem; }
+.task-files { margin-top: 0; font-size: .9rem; }
+.task-files li.removed a { text-decoration: line-through; opacity: .6; }
+.task-files li.pending { border-left: 3px solid var(--accent); padding-left: 6px; }
 select { font: inherit; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); }
 
 /* Animacje „zadanie zrobione” */

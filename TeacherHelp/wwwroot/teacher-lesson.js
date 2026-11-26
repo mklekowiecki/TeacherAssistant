@@ -216,13 +216,7 @@ function groupsLabel(categories) {
 
 function renderFiles(d) {
   $("files-count").textContent = d.files.length;
-
-  const select = $("upload-task");
-  const selected = select.value;
-  select.replaceChildren(
-    el("option", { value: "", textContent: "materiały ogólne" }),
-    ...d.tasks.map(t => el("option", { value: String(t.number), textContent: taskLabel(t) })));
-  if ([...select.options].some(o => o.value === selected)) select.value = selected;
+  if ($("task-dialog").open) renderTaskFiles();
 
   const tasksByNumber = new Map(d.tasks.map(t => [t.number, t]));
   $("files-list").replaceChildren(...d.files.map(f => {
@@ -583,8 +577,94 @@ $("task-editor").addEventListener("input", () => {
   renderTabs();
 });
 
+// Pliki zadania: nowe czekają w przeglądarce, usunięte są tylko zaznaczone – serwer dostaje zmiany po „Zapisz”.
+let newFiles = []; // { file, categories: Set }
+let removedFiles = new Set(); // id plików już udostępnionych, które usuwamy
+
+function groupBoxes(categories, onChange) {
+  return el("span", { className: "groups", title: "Bez zaznaczenia plik widzą wszyscy uczniowie" }, "dla grup:",
+    ...["A", "B", "C"].map(g => {
+      const box = el("input", { type: "checkbox", checked: categories.has(g) });
+      box.addEventListener("change", () => { box.checked ? categories.add(g) : categories.delete(g); onChange?.(); });
+      return el("label", {}, box, ` ${g}`);
+    }));
+}
+
+function renderTaskFiles() {
+  const existing = (lastDashboard?.files ?? []).filter(f => f.taskNumber === editedTask);
+  const rows = existing.map(f => {
+    const removed = removedFiles.has(f.id);
+    const toggle = el("button", { type: "button", className: removed ? "secondary" : "danger", textContent: removed ? "Przywróć" : "Usuń" });
+    toggle.addEventListener("click", () => {
+      removed ? removedFiles.delete(f.id) : removedFiles.add(f.id);
+      renderTaskFiles();
+    });
+    return el("li", { className: removed ? "removed" : "" },
+      el("a", { href: `api/files/${encodeURIComponent(f.id)}`, download: f.name, textContent: f.name }),
+      el("span", { className: "muted", textContent: ` ${formatSize(f.size)} · ${removed ? "zostanie usunięty" : groupsLabel(f.categories)} ` }),
+      toggle);
+  });
+  rows.push(...newFiles.map(item => {
+    const remove = el("button", { type: "button", className: "secondary", textContent: "Usuń" });
+    remove.addEventListener("click", () => {
+      newFiles = newFiles.filter(x => x !== item);
+      renderTaskFiles();
+    });
+    return el("li", { className: "pending" },
+      el("span", { textContent: item.file.name }),
+      el("span", { className: "muted", textContent: ` ${formatSize(item.file.size)} · nowy ` }),
+      groupBoxes(item.categories), remove);
+  }));
+  if (!rows.length) rows.push(el("li", { className: "muted", textContent: "Brak plików." }));
+  $("task-files").replaceChildren(...rows);
+}
+
+$("task-file-add").addEventListener("click", () => $("task-file-input").click());
+$("task-file-input").addEventListener("change", () => {
+  // Nowy plik dostaje grupę z otwartej zakładki treści (np. „Grupa A”) – zwykle o to chodzi.
+  for (const file of $("task-file-input").files)
+    newFiles.push({ file, categories: new Set(currentTab ? [currentTab] : []) });
+  $("task-file-input").value = "";
+  renderTaskFiles();
+});
+
+async function uploadFiles(files, task, categories) {
+  const form = new FormData();
+  for (const file of files) form.append("files", file);
+  form.append("task", task == null ? "" : String(task));
+  for (const c of categories) form.append("categories", c);
+  const res = await fetch(`${roomApi()}/files`, { method: "POST", body: form });
+  if (res.status === 401) { await unauthorized(); throw new Error("Zaloguj się ponownie."); }
+  if (res.status === 413) throw new Error("Plik jest za duży (limit 200 MB).");
+  if (!res.ok) throw new Error(await errorText(res));
+}
+
+// Zmiany plików zadania; co się udało, znika z kolejki (ponowne „Zapisz” wyśle tylko resztę).
+async function saveTaskFiles(number, save) {
+  for (const id of [...removedFiles]) {
+    try { await api("DELETE", `${roomApi()}/files/${encodeURIComponent(id)}`); }
+    catch (e) { if (!/not found/i.test(e.message)) throw e; } // już usunięty (np. w oknie „Pliki dla uczniów”)
+    removedFiles.delete(id);
+  }
+  const batches = new Map();
+  for (const item of newFiles) {
+    const key = [...item.categories].sort().join("");
+    if (!batches.has(key)) batches.set(key, []);
+    batches.get(key).push(item);
+  }
+  let i = 0;
+  for (const [key, items] of batches) {
+    save.textContent = `Wysyłanie plików… (${++i}/${batches.size})`;
+    await uploadFiles(items.map(x => x.file), number, [...key]);
+    newFiles = newFiles.filter(x => !items.includes(x));
+  }
+}
+
 function openTask(t) {
   editedTask = t.number;
+  newFiles = [];
+  removedFiles = new Set();
+  renderTaskFiles();
   drafts = { "": t.description ?? "", ...(t.groupDescriptions ?? {}) };
   currentTab = "";
   $("task-dialog-title").textContent = `Zadanie ${t.number}`;
@@ -617,11 +697,14 @@ $("task-form").addEventListener("submit", async ev => {
       groupDescriptions,
       requiresApproval: $("task-approval").checked,
     });
+    await saveTaskFiles(editedTask, save);
     $("task-dialog").close();
   } catch (e) {
     $("task-error").textContent = e.message;
+    renderTaskFiles();
   } finally {
     save.disabled = false;
+    save.textContent = "Zapisz";
   }
 });
 
@@ -1146,7 +1229,7 @@ $("upload-form").addEventListener("submit", async ev => {
   const input = $("upload-input");
   const form = new FormData();
   for (const file of input.files) form.append("files", file);
-  form.append("task", $("upload-task").value);
+  form.append("task", "");
   const checked = [...document.querySelectorAll('input[name="upload-category"]:checked')];
   for (const box of checked) form.append("categories", box.value);
   const button = ev.submitter;
