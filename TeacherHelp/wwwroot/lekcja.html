@@ -84,15 +84,18 @@
       <div id="task-view-comment" class="teacher-comment hidden">
         <b>Nauczyciel:</b> <span id="task-view-comment-text"></span>
       </div>
-      <div class="task-view-content">
+      <div id="task-view-tabs" class="task-tabs" role="tablist" aria-label="Zadanie">
+        <button type="button" role="tab" data-tab="content" class="active">📖 Treść zadania</button>
+        <button type="button" role="tab" data-tab="answer">✏️ Twoja odpowiedź</button>
+      </div>
+      <div id="tab-content" class="task-panel task-view-content" role="tabpanel">
         <div id="task-view-body" class="rich"></div>
         <div id="task-view-group" class="rich hidden"></div>
         <ul id="task-view-files" class="files"></ul>
       </div>
-      <section class="result-box" aria-label="Twoja odpowiedź">
-        <h3>Twoja odpowiedź</h3>
+      <section id="tab-answer" class="task-panel result-box hidden" role="tabpanel" aria-label="Twoja odpowiedź">
         <div id="result-edit">
-          <textarea id="result-text" maxlength="5000" rows="4"
+          <textarea id="result-text" maxlength="5000" rows="8"
             placeholder="Wpisz odpowiedź albo wklej zrzut ekranu (Ctrl+V)…"></textarea>
           <div id="result-images" class="result-images"></div>
           <div class="result-tools">
@@ -112,6 +115,7 @@
       <div class="confirm-actions">
         <button type="submit" value="close" class="secondary">Zamknij</button>
         <button type="button" id="result-withdraw" class="secondary hidden">Cofnij zgłoszenie</button>
+        <button type="button" id="go-answer">Przejdź do odpowiedzi →</button>
         <button type="button" id="result-submit" class="success">Zakończ zadanie ✓</button>
       </div>
     </form>

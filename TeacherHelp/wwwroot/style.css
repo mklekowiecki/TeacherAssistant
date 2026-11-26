@@ -724,8 +724,13 @@ th.comment, td.comment { text-align: left; white-space: normal; min-width: 240px
 }
 .teacher-comment span { white-space: pre-wrap; }
 .task-view-content { overflow: auto; min-height: 0; }
-#task-view .task-form { max-height: 92vh; overflow: auto; }
-.result-box { border-top: 1px solid var(--border); padding-top: 10px; margin-top: 4px; display: flex; flex-direction: column; gap: 6px; }
+/* Okno zadania ucznia: nagłówek i przyciski stoją, przewija się tylko aktywna zakładka. */
+#task-view .task-form { max-height: 92vh; box-sizing: border-box; overflow: hidden; }
+#task-view .task-panel { flex: 1 1 auto; min-height: min(45vh, 380px); overflow: auto; padding: 6px 2px 2px; }
+#task-view .task-panel.hidden { display: none; }
+#task-view-body { overflow: visible; font-size: 1.05rem; }
+#task-view .confirm-actions { flex: 0 0 auto; padding-top: 6px; }
+.result-box { display: flex; flex-direction: column; gap: 6px; }
 .result-box h3 { margin: 0; font-size: 1rem; }
 .result-box textarea {
   width: 100%; box-sizing: border-box; resize: vertical; font: inherit; padding: 8px 10px;

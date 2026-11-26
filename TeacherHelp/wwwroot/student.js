@@ -338,6 +338,7 @@ function celebrateApproved(tasks) {
 // Okno zadania: treść, pliki, status, komentarz nauczyciela i odpowiedź ucznia.
 let lastTasks = [];
 let viewedTask = null;
+let taskTab = "content"; // aktywna zakładka okna zadania: "content" albo "answer"
 // Szkice odpowiedzi (tekst i Id wysłanych obrazków) – nie giną, gdy uczeń zamknie okno albo przyjdzie zmiana z serwera.
 const drafts = new Map();
 let formFor = null; // numer zadania, którego szkic jest teraz w polach formularza
@@ -366,7 +367,6 @@ function fillTaskView() {
   const canEdit = editable(t);
   $("result-edit").classList.toggle("hidden", !canEdit);
   $("result-view").classList.toggle("hidden", canEdit);
-  $("result-submit").classList.toggle("hidden", !canEdit);
   $("result-withdraw").classList.toggle("hidden", !t.canWithdraw);
   $("result-submit").textContent = t.requiresApproval ? "Wyślij do sprawdzenia" : "Zakończ zadanie ✓";
   $("result-hint").textContent = t.requiresApproval
@@ -389,7 +389,41 @@ function fillTaskView() {
     $("result-view-images").replaceChildren(...(t.resultImages ?? []).map(id => imageThumb(id)));
     $("result-view-empty").classList.toggle("hidden", !!t.resultText || (t.resultImages ?? []).length > 0);
   }
+  showTaskTab(taskTab);
 }
+
+// Zakładki okna zadania: treść zajmuje całe okno, odpowiedź jest obok.
+function showTaskTab(tab) {
+  taskTab = tab;
+  const t = lastTasks.find(x => x.number === viewedTask);
+  const canEdit = !!t && editable(t);
+  const onAnswer = tab === "answer";
+  for (const b of $("task-view-tabs").querySelectorAll("button")) {
+    const active = b.dataset.tab === tab;
+    b.classList.toggle("active", active);
+    b.setAttribute("aria-selected", String(active));
+  }
+  $("tab-content").classList.toggle("hidden", onAnswer);
+  $("tab-answer").classList.toggle("hidden", !onAnswer);
+  $("go-answer").classList.toggle("hidden", onAnswer || !canEdit);
+  $("result-submit").classList.toggle("hidden", !onAnswer || !canEdit);
+  markAnswerTab();
+}
+function markAnswerTab() {
+  const t = lastTasks.find(x => x.number === viewedTask);
+  const d = drafts.get(formFor);
+  const filled = d ? (d.text.trim() !== "" || d.images.length > 0)
+    : !!t && !editable(t) && (!!t.resultText || (t.resultImages ?? []).length > 0);
+  $("task-view-tabs").querySelector('[data-tab="answer"]').classList.toggle("filled", filled);
+}
+$("task-view-tabs").addEventListener("click", ev => {
+  const b = ev.target.closest("button[data-tab]");
+  if (b) showTaskTab(b.dataset.tab);
+});
+$("go-answer").addEventListener("click", () => {
+  showTaskTab("answer");
+  $("result-text").focus();
+});
 
 function imageThumb(id, onRemove) {
   const wrap = document.createElement("span");
@@ -423,11 +457,13 @@ function renderDraftImages() {
   })));
   $("result-busy").classList.toggle("hidden", uploading === 0);
   $("result-submit").disabled = uploading > 0;
+  markAnswerTab();
 }
 
 function openTaskView(number) {
   viewedTask = number;
   formFor = null;
+  taskTab = "content";
   fillTaskView();
   if (!$("task-view").open) $("task-view").showModal();
 }
@@ -569,11 +605,14 @@ async function addImages(files) {
 $("result-text").addEventListener("input", () => {
   const d = drafts.get(formFor);
   if (d) d.text = $("result-text").value;
+  markAnswerTab();
 });
-$("result-edit").addEventListener("paste", ev => {
+// Ctrl+V ze zrzutem ekranu działa w całym oknie – na zakładce treści przenosi do odpowiedzi.
+$("task-view").addEventListener("paste", ev => {
   const files = [...(ev.clipboardData?.files ?? [])];
-  if (files.length === 0) return; // zwykły tekst wkleja się sam
+  if (files.length === 0 || !drafts.get(formFor)) return; // zwykły tekst wkleja się sam
   ev.preventDefault();
+  if (taskTab !== "answer") showTaskTab("answer");
   addImages(files);
 });
 $("result-edit").addEventListener("dragover", ev => { ev.preventDefault(); });
