@@ -87,6 +87,7 @@ export function fillCell() {
 async function approveTask(studentId, number) {
   try {
     await api("POST", studentApi(studentId, number, "approve"));
+    $("cell-dialog").close(); // po akcji okno znika – żeby nie kliknąć przypadkiem czegoś jeszcze
   } catch (e) {
     if ($("cell-dialog").open) $("cell-error").textContent = e.message; else ui.toast(e.message, "error");
   }
@@ -96,6 +97,7 @@ $("cell-approve").addEventListener("click", () => approveTask(openedCell.student
 $("cell-unlock").addEventListener("click", async () => {
   try {
     await api("POST", studentApi(openedCell.studentId, openedCell.number, "unlock"));
+    $("cell-dialog").close();
   } catch (e) {
     $("cell-error").textContent = e.message;
   }
@@ -127,6 +129,7 @@ $("reject-form").addEventListener("submit", async ev => {
   try {
     await api("POST", studentApi(rejected.studentId, rejected.number, "reject"), { comment: $("reject-comment").value });
     $("reject-dialog").close();
+    $("cell-dialog").close(); // jeśli „do poprawy” otwarto z okna ucznia × zadanie
   } catch (e) {
     $("reject-error").textContent = e.message;
   }

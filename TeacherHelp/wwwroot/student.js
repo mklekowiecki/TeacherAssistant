@@ -671,7 +671,7 @@ $("result-submit").addEventListener("click", async () => {
     }
     drafts.delete(t.number);
     formFor = null;
-    if (!t.requiresApproval) $("task-view").close(); // animacja na kafelku
+    $("task-view").close(); // po wysłaniu okno znika (animacja / status widać na kafelku)
   } catch (e) {
     console.error(e);
     $("result-error").textContent = "Brak połączenia z serwerem.";
