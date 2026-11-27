@@ -2,8 +2,7 @@
 // Liczniki czasu odlicza klient od chwili odebrania dashboardu.
 import { $, el, api } from "./teacher-common.js";
 import { roomApi } from "./lesson-state.js";
-import { formatWait, plural } from "./lesson-format.js";
-import { renderExpanded } from "./lesson-ui.js";
+import { formatWait } from "./lesson-format.js";
 
 let handsByStudent = new Map();
 let handsReceivedAt = 0;
@@ -25,9 +24,7 @@ export function renderHands(d) {
   handsByStudent = new Map(hands.map(h => [h.studentId, h]));
   handsReceivedAt = performance.now();
   $("hands").classList.toggle("hidden", hands.length === 0);
-  $("hands-head").textContent = `${hands.length} ${plural(hands.length, "prośba", "prośby", "próśb")} o pomoc:`;
-  $("hands-names").textContent = hands.map(h => `${h.name} (${h.taskNumber ? `zad. ${h.taskNumber}` : "wszystko zrobione"})`).join(", ");
-  renderExpanded("hands");
+  $("hands-head").textContent = `Prośby o pomoc · ${hands.length}`;
   $("hands-list").replaceChildren(...hands.map(h => {
     const lower = el("button", { type: "button", className: "secondary", textContent: "Opuść rękę",
       title: "Podszedłeś albo prośba jest nieaktualna – uczeń zobaczy opuszczoną rękę" });
@@ -35,7 +32,7 @@ export function renderHands(d) {
     const time = el("span", { className: "muted hand-time", textContent: formatWait(h.waitingSeconds) });
     time.dataset.wait = h.waitingSeconds;
     const main = el("div", { className: "queue-main" },
-      el("div", {}, el("b", { textContent: h.name }), el("span", { className: "muted", textContent: ` · ${handTask(h)} · czeka ` }), time));
+      el("div", {}, el("b", { textContent: h.name }), el("span", { className: "muted", textContent: ` · ${handTask(h)} · ` }), time));
     return el("li", { className: "queue-item" }, main, el("div", { className: "queue-actions" }, lower));
   }));
 }

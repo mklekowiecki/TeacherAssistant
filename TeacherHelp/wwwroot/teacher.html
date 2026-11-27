@@ -213,6 +213,9 @@
       </section>
 
       <section id="session" class="hidden">
+        <!-- Trwająca lekcja jako tablica misji (jak u ucznia): wizytówka lekcji, kartki misji, dziennik uczniów,
+             z boku karteczki „Do sprawdzenia” i „Prośby o pomoc”. -->
+        <div class="board teacher-board">
         <div class="lesson-top">
           <nav class="crumbs" aria-label="Ścieżka">
             <a href="#">Aplikacje</a><span class="crumb-sep" aria-hidden="true">›</span>
@@ -231,28 +234,27 @@
           </div>
         </div>
 
-        <div id="hands" class="banner banner-help hidden">
-          <div class="banner-row">
-            <svg class="ic banner-icon" aria-hidden="true"><use href="#i-hand"/></svg>
-            <span class="banner-text"><b id="hands-head"></b> <span id="hands-names"></span></span>
-            <button id="hands-toggle" type="button" class="link-btn" aria-expanded="false" aria-controls="hands-list">Pokaż</button>
-          </div>
-          <ul id="hands-list" class="queue-list banner-list hidden"></ul>
-        </div>
-        <div id="queue" class="banner banner-queue hidden">
-          <div class="banner-row">
-            <svg class="ic banner-icon" aria-hidden="true"><use href="#i-clock"/></svg>
-            <span class="banner-text"><b id="queue-head"></b> <span id="queue-names"></span></span>
-            <button id="queue-toggle" type="button" class="link-btn" aria-expanded="false" aria-controls="queue-list">Pokaż</button>
-          </div>
-          <ul id="queue-list" class="queue-list banner-list hidden"></ul>
-        </div>
-
-        <p id="reorder-hint" class="muted hint reorder-hint hidden">↔ Przeciągnij kafelek, aby zmienić kolejność zadań – można do pierwszego zgłoszenia ucznia.</p>
+        <div class="tboard-body">
+        <div class="tboard-main">
+        <p id="reorder-hint" class="muted hint reorder-hint hidden">↔ Przeciągnij kartkę, aby zmienić kolejność misji – można do pierwszego zgłoszenia ucznia.</p>
         <div id="stats" class="task-cards"></div>
 
+        </div>
+        <aside class="tboard-side" aria-label="Zgłoszenia do sprawdzenia i prośby o pomoc">
+          <div id="queue" class="banner banner-queue hidden">
+            <h3 class="banner-row"><svg class="ic banner-icon" aria-hidden="true"><use href="#i-clock"/></svg>
+              <span id="queue-head"></span></h3>
+            <ul id="queue-list" class="queue-list banner-list"></ul>
+          </div>
+          <div id="hands" class="banner banner-help hidden">
+            <h3 class="banner-row"><svg class="ic banner-icon" aria-hidden="true"><use href="#i-hand"/></svg>
+              <span id="hands-head"></span></h3>
+            <ul id="hands-list" class="queue-list banner-list"></ul>
+          </div>
+        </aside>
         <div class="card students-card">
           <div class="student-filter">
+            <h3 class="journal-title">📒 Dziennik misji</h3>
             <label class="search-box">
               <svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>
               <input id="student-search" type="search" placeholder="Szukaj ucznia" aria-label="Szukaj ucznia (skrót: /)"
@@ -282,6 +284,8 @@
             <span class="spacer"></span>
             <span class="legend-hint">Kliknij komórkę, by zobaczyć odpowiedź</span>
           </div>
+        </div>
+        </div>
         </div>
       </section>
     </section>

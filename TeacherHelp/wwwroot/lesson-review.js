@@ -2,8 +2,7 @@
 // i okno „do poprawy” z komentarzem.
 import { $, el, api } from "./teacher-common.js";
 import { state, roomApi } from "./lesson-state.js";
-import { taskLabel, formatTime, plural } from "./lesson-format.js";
-import { renderExpanded } from "./lesson-ui.js";
+import { taskLabel, formatTime } from "./lesson-format.js";
 
 export const STATUS_LABELS = {
   New: "Nowe",
@@ -30,10 +29,7 @@ export function renderQueue(d) {
     .map(p => ({ s, p, t: tasksByNumber.get(p.number) })))
     .sort((a, b) => (a.p.submittedAt ?? "").localeCompare(b.p.submittedAt ?? ""));
   $("queue").classList.toggle("hidden", items.length === 0);
-  $("queue-head").textContent = `${items.length} ${plural(items.length, "zgłoszenie czeka", "zgłoszenia czekają", "zgłoszeń czeka")} na sprawdzenie:`;
-  const names = items.map(({ s, p }) => `${s.name} (zad. ${p.number})`);
-  $("queue-names").textContent = names.length > 4 ? `${names.slice(0, 4).join(", ")} i ${names.length - 4} więcej` : names.join(", ");
-  renderExpanded("queue");
+  $("queue-head").textContent = `Do sprawdzenia · ${items.length}`;
   $("queue-list").replaceChildren(...items.map(({ s, p, t }) => {
     const approve = el("button", { type: "button", className: "success", textContent: "✓ Zatwierdź" });
     approve.addEventListener("click", () => approveTask(s.id, p.number));

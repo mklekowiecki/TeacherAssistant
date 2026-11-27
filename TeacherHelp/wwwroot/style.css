@@ -1323,3 +1323,141 @@ button.menu-item.danger { color: var(--danger); }
   .paper-dialog .task-tabs button { padding: 4px 10px; font-size: .85rem; }
   .paper-dialog .teacher-comment { align-self: stretch; max-width: none; transform: none; }
 }
+
+/* ---- Nauczyciel: trwająca lekcja jako tablica misji (wizytówka, kartki misji, dziennik, karteczki z boku) ---- */
+/* Papier jest jasny także w trybie ciemnym – zmienne motywu nadpisujemy wartościami „na papierze”. */
+.teacher-board :is(.lesson-top, .task-card, .students-card, .reorder-hint) {
+  --surface: var(--paper); --text: var(--paper-text); --muted: var(--paper-muted); --bg: #f4efe2;
+  --border: rgba(70, 52, 20, .25); --bar-bg: rgba(70, 52, 20, .09); --accent: #2f6fdf;
+  --done: #1f8a4c; --done-bg: #e3f5ea; --danger: #c93030; --danger-bg: #fdecec; --warn: #a86512; --warn-bg: #fdf1df;
+  --info: #2f5fd0; --info-bg: #eef3fd; --line: rgba(47, 111, 223, .2); --margin-line: rgba(224, 68, 62, .5);
+  color: var(--paper-text); color-scheme: light;
+}
+.teacher-board .banner {
+  --text: #2c2a25; --muted: #5d5546; --border: rgba(70, 52, 20, .22); --surface: rgba(255, 255, 255, .6);
+  --done: #1f8a4c; --danger: #c93030; --warn: #8a5208; color-scheme: light;
+}
+.teacher-board { padding: 18px 18px 24px; }
+
+/* Wizytówka lekcji */
+.teacher-board .lesson-top {
+  margin: 0 0 26px; border: 0; border-radius: 3px; background: var(--paper); transform: rotate(-.3deg);
+  box-shadow: 0 2px 3px rgba(0, 0, 0, .25), 0 6px 14px rgba(0, 0, 0, .15);
+}
+.teacher-board button.btn-ghost { background: transparent; }
+.teacher-board .reorder-hint {
+  display: inline-block; margin: 0 0 14px; padding: 4px 12px; border-radius: 2px; background: var(--paper); color: var(--muted);
+}
+
+.tboard-body { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 26px; align-items: start; }
+.tboard-body:not(:has(.tboard-side > :not(.hidden))) { grid-template-columns: minmax(0, 1fr); }
+.tboard-body:not(:has(.tboard-side > :not(.hidden))) .tboard-side { display: none; }
+.tboard-main { min-width: 0; }
+/* Dziennik pod spodem na całą szerokość – tabela z wieloma misjami potrzebuje miejsca */
+.tboard-body > .students-card { grid-column: 1 / -1; }
+.tboard-side { display: flex; flex-direction: column; gap: 28px; padding-top: 10px; }
+
+/* Kartki misji */
+.teacher-board .task-cards { gap: 30px 22px; margin-bottom: 30px; padding-top: 10px; }
+.teacher-board .task-card { --tilt: -1.6deg; }
+.teacher-board .task-card:nth-child(4n+2) { --tilt: 1.3deg; }
+.teacher-board .task-card:nth-child(4n+3) { --tilt: -.8deg; }
+.teacher-board .task-card:nth-child(4n) { --tilt: 1.9deg; }
+.teacher-board .task-card {
+  position: relative; padding: 20px 14px 12px; border: 0; border-radius: 2px; background: var(--paper);
+  transform: rotate(var(--tilt)); box-shadow: 0 2px 3px rgba(0, 0, 0, .28), 0 10px 18px rgba(0, 0, 0, .16);
+}
+.teacher-board .task-card::before {
+  content: ""; position: absolute; top: -7px; left: 50%; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #ff9b92, var(--pin) 55%, #7d1914); box-shadow: 0 2px 2px rgba(0, 0, 0, .4);
+}
+.teacher-board .task-card:hover, .teacher-board .task-card:focus-visible {
+  transform: rotate(0deg) scale(1.04); z-index: 2; outline: none;
+  box-shadow: 0 4px 6px rgba(0, 0, 0, .3), 0 18px 30px rgba(0, 0, 0, .25);
+}
+.teacher-board .task-card:focus-visible { outline: 3px dashed #2f6fdf; outline-offset: 4px; }
+.teacher-board .task-card.dragging { opacity: .45; border: 0; transform: rotate(var(--tilt)); }
+.teacher-board .task-card.hidden-task { background: var(--secret); box-shadow: 0 2px 3px rgba(0, 0, 0, .2); }
+.teacher-board .task-card.hidden-task::before { background: radial-gradient(circle at 35% 35%, #d0d0d0, #8a8a8a 55%, #444); }
+.teacher-board .tc-num { display: inline; min-width: 0; height: auto; padding: 0; background: none; color: var(--muted); font-size: .8rem; }
+.teacher-board .tc-title { font-size: 1rem; }
+.teacher-board .tc-badge, .teacher-board .tc-hidden-tag {
+  padding: 1px 7px; border: 2px solid currentColor; border-radius: 4px; background: transparent;
+  font-size: .72rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; transform: rotate(-6deg);
+}
+.teacher-board .tc-badge { color: var(--stamp-pending); }
+.teacher-board .tc-hidden-tag { color: var(--muted); }
+.teacher-board .tc-bar span { background: var(--stamp-done); }
+
+/* Dziennik misji: kartka w linie z marginesem; tabela zostaje tabelą (czytelna na rzutniku) */
+.teacher-board .students-card {
+  padding-left: 22px; border: 0; border-radius: 2px;
+  background: linear-gradient(90deg, transparent 11px, var(--margin-line) 11px 13px, transparent 13px), var(--paper);
+  box-shadow: 0 3px 4px rgba(0, 0, 0, .28), 0 14px 28px rgba(0, 0, 0, .18);
+}
+.teacher-board .students-card::before {
+  content: ""; position: absolute; top: -8px; left: 50%; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; z-index: 1;
+  background: radial-gradient(circle at 35% 35%, #9cc4ff, #2f6fdf 55%, #0c3a8a); box-shadow: 0 2px 2px rgba(0, 0, 0, .4);
+}
+.teacher-board .students-card { position: relative; overflow: visible; }
+.teacher-board .students-card .table-wrap { overflow-x: auto; }
+.journal-title { margin: 0 8px 0 0; font-size: 1.1rem; white-space: nowrap; }
+.teacher-board .students-card .student-filter { border-bottom-color: var(--margin-line); }
+.teacher-board table.students :is(th, td) { border-bottom: 1px solid var(--line); }
+.teacher-board table.students tbody tr:hover { background: rgba(47, 111, 223, .05); }
+.teacher-board .search-box { background: rgba(255, 255, 255, .6); }
+
+/* Statusy w dzienniku i legendzie: pieczątki jak na tablicy ucznia */
+.teacher-board button.cell-pill {
+  min-height: 28px; background: transparent; border: 2px solid currentColor; border-radius: 4px;
+  font-size: .72rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase;
+}
+.teacher-board button.cell-pill:is(.yes, .pending, .needs) { transform: rotate(-3deg); }
+.teacher-board button.cell-pill.yes { color: var(--stamp-done); }
+.teacher-board button.cell-pill.pending { color: var(--stamp-pending); }
+.teacher-board button.cell-pill.needs { color: var(--stamp-needs); }
+.teacher-board button.cell-pill.doing { color: var(--info); border-style: dashed; }
+.teacher-board button.cell-pill:is(.locked, .todo) { color: var(--muted); border-color: transparent; text-transform: none; letter-spacing: 0; font-weight: 600; }
+.teacher-board button.cell-pill:hover:not(:disabled) { filter: none; transform: none; background: rgba(70, 52, 20, .06); }
+.teacher-board .sw { background: transparent; border: 2px solid currentColor; }
+.teacher-board .sw.yes { color: var(--stamp-done); }
+.teacher-board .sw.pending { color: var(--stamp-pending); }
+.teacher-board .sw.needs { color: var(--stamp-needs); }
+.teacher-board .sw.doing { border-style: dashed; }
+.teacher-board .sw.locked { background: var(--bar-bg); border-color: transparent; }
+
+/* Karteczki z boku: do sprawdzenia (żółta) i prośby o pomoc (różowa), listy zawsze rozwinięte */
+.teacher-board .banner {
+  position: relative; margin: 0; padding: 18px 14px 14px; border: 0; border-radius: 2px; color: var(--text);
+  background: var(--sticky); transform: rotate(1deg); box-shadow: 0 2px 3px rgba(0, 0, 0, .25), 0 8px 16px rgba(0, 0, 0, .15);
+}
+.teacher-board .banner-help { background: #f8d7e2; transform: rotate(-1.2deg); }
+.teacher-board .banner::before {
+  content: ""; position: absolute; top: -7px; left: 50%; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #9cc4ff, #2f6fdf 55%, #0c3a8a); box-shadow: 0 2px 2px rgba(0, 0, 0, .4);
+}
+.teacher-board .banner-row { margin: 0 0 8px; font-size: 1.02rem; }
+.teacher-board .banner .banner-icon { color: inherit; }
+.teacher-board .banner-list { margin: 0; padding: 0; border: 0; gap: 8px; max-height: 46vh; overflow-y: auto; }
+.teacher-board .queue-item { gap: 8px; padding: 8px 10px; border: 0; border-radius: 6px; background: var(--surface); }
+.teacher-board .queue-item:first-child { padding-top: 8px; }
+.teacher-board .queue-main { min-width: 0; flex: 1 1 100%; }
+.teacher-board .queue-main .result-text { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.teacher-board .queue-main .result-images img { max-width: 100%; max-height: 110px; }
+.teacher-board .queue-actions { margin-left: auto; }
+.teacher-board .queue-actions button { min-height: 32px; padding: 3px 10px; font-size: .85rem; }
+.teacher-board .hands .queue-item, .teacher-board .banner-help .queue-item { align-items: center; flex-wrap: nowrap; }
+.teacher-board .banner-help .queue-main { flex: 1 1 auto; }
+
+@media (max-width: 1100px) {
+  .tboard-body { grid-template-columns: minmax(0, 1fr); }
+  .tboard-side { order: -1; flex-direction: row; flex-wrap: wrap; align-items: flex-start; padding-top: 6px; }
+  .tboard-side > .banner { flex: 1 1 300px; }
+}
+@media (max-width: 640px) {
+  .teacher-board { padding: 12px 8px 18px; border-width: 8px; }
+  .teacher-board .task-cards { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 24px 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  body:not(.motion-on) .teacher-board .task-card { transition: none; }
+}

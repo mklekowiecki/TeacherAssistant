@@ -31,7 +31,7 @@ export function renderTaskCards(d) {
       const p = st.progress?.[t.number - 1];
       return p?.locked && p.status !== "Approved";
     });
-    const head = el("div", { className: "tc-head" }, el("span", { className: "tc-num", textContent: t.number }));
+    const head = el("div", { className: "tc-head" }, el("span", { className: "tc-num", textContent: `Misja ${t.number}` }));
     const side = el("div", { className: "tc-side" });
     if (s.pendingCount) side.append(el("span", { className: "tc-badge", textContent: `${s.pendingCount} czeka` }));
     else if (t.hidden) side.append(el("span", { className: "tc-hidden-tag", textContent: "ukryte" }));

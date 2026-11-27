@@ -99,22 +99,6 @@ document.addEventListener("keydown", ev => {
 addEventListener("resize", closeMenu);
 addEventListener("hashchange", closeMenu);
 
-// ---- Paski nad kafelkami (prośby o pomoc, zgłoszenia do sprawdzenia): „Pokaż” rozwija listę, stan zostaje przy odświeżeniu ----
-
-const expanded = { hands: false, queue: false };
-for (const key of Object.keys(expanded)) {
-  $(`${key}-toggle`).addEventListener("click", () => {
-    expanded[key] = !expanded[key];
-    renderExpanded(key);
-  });
-}
-
-export function renderExpanded(key) {
-  $(`${key}-list`).classList.toggle("hidden", !expanded[key]);
-  $(`${key}-toggle`).textContent = expanded[key] ? "Ukryj" : "Pokaż";
-  $(`${key}-toggle`).setAttribute("aria-expanded", String(expanded[key]));
-}
-
 // Okna z przyciskiem data-close (np. „Zamknij”) zamykają się same.
 for (const btn of document.querySelectorAll("dialog [data-close]"))
   btn.addEventListener("click", () => btn.closest("dialog").close());
