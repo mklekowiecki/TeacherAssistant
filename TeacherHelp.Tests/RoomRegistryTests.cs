@@ -149,7 +149,7 @@ public class RoomRegistryTests : IDisposable
 
         a.Session.Start(1);
         Assert.Equal(3, signals);
-        Assert.Equal([new RoomChoice(a.Code, "A")], rooms.WithLesson());
+        Assert.Equal([new RoomChoice(a.Code, "A")], rooms.WithLesson()); // lekcja bez klasy i tematu
 
         a.Session.AddTask("Drugie"); // zmiana w lekcji, ale lista pokoi z lekcją ta sama
         Assert.Equal(3, signals);
@@ -157,5 +157,15 @@ public class RoomRegistryTests : IDisposable
         a.Session.End();
         Assert.Equal(4, signals);
         Assert.Empty(rooms.WithLesson());
+    }
+
+    [Fact]
+    public void Room_choice_carries_class_and_topic_of_the_lesson()
+    {
+        var rooms = Registry();
+        var a = rooms.Create("A");
+        var lesson = new LessonInfo("3b", "Ułamki", DateOnly.FromDateTime(DateTime.Today));
+        a.Session.Start(1, lesson);
+        Assert.Equal([new RoomChoice(a.Code, "A", lesson)], rooms.WithLesson());
     }
 }

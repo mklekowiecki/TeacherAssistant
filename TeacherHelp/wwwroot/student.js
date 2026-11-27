@@ -104,16 +104,18 @@ function renderRoomChip(name) {
 // Wybór pokoju: tylko pokoje, w których trwa lekcja. Jeden taki pokój – wchodzimy bez pytania.
 function renderRoomChoices(list) {
   renderRoomChip(null);
+  // Kafelek jak w panelu nauczyciela: ikona i kod, nazwa pokoju, „klasa · temat” trwającej lekcji.
+  const span = (className, text) => Object.assign(document.createElement("span"), { className, textContent: text });
   $("rooms-list").replaceChildren(...list.map(r => {
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = "secondary room-choice";
-    const name = document.createElement("span");
-    name.textContent = r.name;
-    const code = document.createElement("span");
-    code.className = "muted";
-    code.textContent = r.code;
-    btn.append(name, code);
+    btn.className = "room-tile live room-pick";
+    const head = span("room-tile-head", "");
+    head.append(span("app-icon tone-green", "🏫"), span("room-tile-code", r.code));
+    head.firstChild.setAttribute("aria-hidden", "true");
+    const lesson = r.lesson ? [r.lesson.className, r.lesson.topic].filter(Boolean).join(" · ") : "";
+    btn.append(head, span("room-tile-name", r.name), span("room-tile-state", lesson || "trwa lekcja"),
+      span("room-pick-go", "Wejdź →"));
     btn.addEventListener("click", () => { setRoom(r.code); refresh(); });
     return btn;
   }));

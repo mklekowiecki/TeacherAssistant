@@ -15,8 +15,8 @@ public sealed record RoomEntry(string Code, string Name, RoomStatus Status, Date
 /// <summary>Pokój na liście w panelu nauczyciela. Lesson – opis trwającej lekcji (null, gdy lekcja nie trwa albo nie ma opisu).</summary>
 public sealed record RoomSummary(string Code, string Name, bool LessonActive, LessonInfo? Lesson, DateTime Created);
 
-/// <summary>Pokój z trwającą lekcją na ekranie wyboru ucznia.</summary>
-public sealed record RoomChoice(string Code, string Name);
+/// <summary>Pokój z trwającą lekcją na ekranie wyboru ucznia. Lesson – klasa i temat (null, gdy lekcja nie ma opisu).</summary>
+public sealed record RoomChoice(string Code, string Name, LessonInfo? Lesson = null);
 
 public enum RoomDeleteResult { Ok, NotFound, LessonActive }
 
@@ -176,7 +176,7 @@ public sealed partial class RoomRegistry : IHostedService
 
     /// <summary>Pokoje, w których trwa lekcja – tylko spośród nich wybiera uczeń.</summary>
     public IReadOnlyList<RoomChoice> WithLesson() =>
-        All().Where(r => r.Session.IsActive).Select(r => new RoomChoice(r.Code, r.Name)).ToList();
+        All().Where(r => r.Session.IsActive).Select(r => new RoomChoice(r.Code, r.Name, r.Session.CurrentLesson)).ToList();
 
     /// <exception cref="FormatException">Pusta albo za długa nazwa.</exception>
     public Room Create(string? name)
