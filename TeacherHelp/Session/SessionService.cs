@@ -216,41 +216,50 @@ public sealed class SessionService
     public bool Start(int taskCount, LessonInfo? lesson = null, bool requireApproval = false, bool helpVisible = true)
     {
         if (taskCount < 1 || taskCount > MaxTasks) throw new ArgumentOutOfRangeException(nameof(taskCount));
-        lock (_lock)
+        return Mutate(() =>
         {
             if (_active) return false;
-            _active = true;
-            _rosterOnly = false;
-            _helpVisible = helpVisible;
-            _lesson = lesson;
-            _tasks.Clear();
-            _students.Clear();
-            _files.Clear();
-            _images.Clear();
-            _resultImages.Clear();
+            ResetState(active: true, lesson, helpVisible: helpVisible);
             for (var i = 1; i <= taskCount; i++) _tasks.Add(new TaskItem(i, null, RequiresApproval: requireApproval));
-            _version++;
-        }
-        Changed?.Invoke();
-        return true;
+            return true;
+        });
     }
 
     /// <param name="beforeClear">Dostaje ostatni stan lekcji (pod blokadą, więc żadna zmiana ucznia nie przepadnie) – do końcowego zapisu.</param>
-    public bool End(Action<LessonSnapshot>? beforeClear = null)
+    public bool End(Action<LessonSnapshot>? beforeClear = null) => Mutate(() =>
+    {
+        if (!_active) return false;
+        if (beforeClear is not null && Snapshot() is { } last) beforeClear(last);
+        ResetState(active: false, lesson: null);
+        return true;
+    });
+
+    /// <summary>
+    /// Czyści cały stan lekcji – wspólne dla <see cref="Start"/>, <see cref="End"/>, <see cref="Import"/> i <see cref="Restore"/>.
+    /// Nowe pole stanu lekcji wystarczy dopisać tutaj. Wołać pod blokadą.
+    /// </summary>
+    private void ResetState(bool active, LessonInfo? lesson, bool rosterOnly = false, bool helpVisible = true)
+    {
+        _active = active;
+        _rosterOnly = rosterOnly;
+        _helpVisible = helpVisible;
+        _lesson = lesson;
+        _tasks.Clear();
+        _students.Clear();
+        _files.Clear();
+        _images.Clear();
+        _resultImages.Clear();
+    }
+
+    /// <summary>
+    /// Zmiana stanu pod blokadą. <paramref name="change"/> zwraca false, gdy nic się nie zmieniło (wtedy wersja zostaje);
+    /// po zmianie rośnie wersja (autozapis), a <see cref="Changed"/> idzie już poza blokadą.
+    /// </summary>
+    private bool Mutate(Func<bool> change)
     {
         lock (_lock)
         {
-            if (!_active) return false;
-            if (beforeClear is not null && Snapshot() is { } last) beforeClear(last);
-            _active = false;
-            _rosterOnly = false;
-            _helpVisible = true;
-            _lesson = null;
-            _tasks.Clear();
-            _students.Clear();
-            _files.Clear();
-            _images.Clear();
-            _resultImages.Clear();
+            if (!change()) return false;
             _version++;
         }
         Changed?.Invoke();
@@ -330,17 +339,12 @@ public sealed class SessionService
 
     private bool IsHidden(int number) => number >= 1 && number <= _tasks.Count && _tasks[number - 1].Hidden;
 
-    public bool RenameTask(int number, string? title)
+    public bool RenameTask(int number, string? title) => Mutate(() =>
     {
-        lock (_lock)
-        {
-            if (!_active || number < 1 || number > _tasks.Count) return false;
-            _tasks[number - 1] = _tasks[number - 1] with { Title = NormalizeTitle(title) };
-            _version++;
-        }
-        Changed?.Invoke();
+        if (!_active || number < 1 || number > _tasks.Count) return false;
+        _tasks[number - 1] = _tasks[number - 1] with { Title = NormalizeTitle(title) };
         return true;
-    }
+    });
 
     /// <summary>
     /// Tytuł i treść zadania z panelu edycji: treść wspólna i warianty dla grup (klucz A/B/C → HTML; pusty wariant = brak).
@@ -429,16 +433,7 @@ public sealed class SessionService
         return file;
     }
 
-    public bool RemoveFile(string id)
-    {
-        lock (_lock)
-        {
-            if (_files.RemoveAll(f => f.Id == id) == 0) return false;
-            _version++;
-        }
-        Changed?.Invoke();
-        return true;
-    }
+    public bool RemoveFile(string id) => Mutate(() => _files.RemoveAll(f => f.Id == id) > 0);
 
     /// <summary>Plik dla nauczyciela (bez sprawdzania grup).</summary>
     public SharedFile? GetFile(string id)
@@ -465,14 +460,12 @@ public sealed class SessionService
     {
         var normalized = NormalizeCategory(category);
         if (normalized is null && !string.IsNullOrWhiteSpace(category)) return false;
-        lock (_lock)
+        return Mutate(() =>
         {
             if (!_active || _students.FirstOrDefault(s => s.Id == id) is not { } student) return false;
             student.Category = normalized;
-            _version++;
-        }
-        Changed?.Invoke();
-        return true;
+            return true;
+        });
     }
 
     /// <summary>
@@ -605,20 +598,15 @@ public sealed class SessionService
     /// Nauczyciel odłącza ucznia od przeglądarki (np. komputer się zepsuł albo ktoś wybrał złą osobę z listy).
     /// Postęp zostaje, a uczeń pojawia się na liście do wybrania.
     /// </summary>
-    public bool DisconnectStudent(string id)
+    public bool DisconnectStudent(string id) => Mutate(() =>
     {
-        lock (_lock)
-        {
-            var student = _students.FirstOrDefault(s => s.Id == id);
-            if (student is null || student.Token is null && !student.Online) return false;
-            student.Token = null;
-            student.Connections.Clear();
-            student.HandRaisedAt = null; // za ucznia może wrócić ktoś inny
-            _version++;
-        }
-        Changed?.Invoke();
+        var student = _students.FirstOrDefault(s => s.Id == id);
+        if (student is null || student.Token is null && !student.Online) return false;
+        student.Token = null;
+        student.Connections.Clear();
+        student.HandRaisedAt = null; // za ucznia może wrócić ktoś inny
         return true;
-    }
+    });
 
     /// <summary>
     /// Wiąże połączenie przeglądarki z uczniem o danym tokenie (wołane przy każdym pobraniu widoku,
@@ -695,7 +683,7 @@ public sealed class SessionService
             p.Rejected = false;
             p.Text = t;
             p.Images = ids;
-            p.SubmittedAt = DateTime.UtcNow;
+            p.SubmittedAt = Now();
             _version++;
         }
         Changed?.Invoke();
@@ -703,19 +691,14 @@ public sealed class SessionService
     }
 
     /// <summary>Uczeń cofa zgłoszenie, którego nauczyciel jeszcze nie rozpatrzył (albo zatwierdzone samo). Treść zostaje do poprawienia.</summary>
-    public bool Withdraw(string? token, int number)
+    public bool Withdraw(string? token, int number) => Mutate(() =>
     {
-        lock (_lock)
-        {
-            var student = FindByToken(token);
-            if (!_active || student is null || IsHidden(number) || !student.Tasks.TryGetValue(number, out var p) || !CanWithdraw(p)) return false;
-            p.Status = p.Reopened;
-            p.AutoApproved = false;
-            _version++;
-        }
-        Changed?.Invoke();
+        var student = FindByToken(token);
+        if (!_active || student is null || IsHidden(number) || !student.Tasks.TryGetValue(number, out var p) || !CanWithdraw(p)) return false;
+        p.Status = p.Reopened;
+        p.AutoApproved = false;
         return true;
-    }
+    });
 
     private static bool CanWithdraw(Progress p) => p.Status == WorkStatus.Submitted || p.Status == WorkStatus.Approved && p.AutoApproved;
 
@@ -754,17 +737,9 @@ public sealed class SessionService
         return true;
     });
 
-    private bool Teacher(string studentId, int number, Func<Progress, bool> change)
-    {
-        lock (_lock)
-        {
-            if (!_active || number < 1 || number > _tasks.Count || _students.FirstOrDefault(s => s.Id == studentId) is not { } student) return false;
-            if (!change(student.Get(number))) return false;
-            _version++;
-        }
-        Changed?.Invoke();
-        return true;
-    }
+    private bool Teacher(string studentId, int number, Func<Progress, bool> change) => Mutate(() =>
+        _active && number >= 1 && number <= _tasks.Count && _students.FirstOrDefault(s => s.Id == studentId) is { } student
+        && change(student.Get(number)));
 
     /// <summary>
     /// Rejestruje obrazek rezultatu ucznia (zawartość zapisana już pod <paramref name="id"/>).
@@ -874,16 +849,7 @@ public sealed class SessionService
     private List<HandView> Hands(DateTime now) =>
         _students.Where(s => s.HandRaisedAt.HasValue).OrderBy(s => s.HandRaisedAt).Select(s => ToHand(s, now)).ToList();
 
-    public bool RemoveStudent(string id)
-    {
-        lock (_lock)
-        {
-            if (_students.RemoveAll(s => s.Id == id) == 0) return false;
-            _version++;
-        }
-        Changed?.Invoke();
-        return true;
-    }
+    public bool RemoveStudent(string id) => Mutate(() => _students.RemoveAll(s => s.Id == id) > 0);
 
     public StudentView GetStudentView(string? token)
     {
@@ -986,24 +952,14 @@ public sealed class SessionService
     public bool Import(string csv, LessonInfo? lesson = null)
     {
         var (tasks, students, rosterOnly) = ParseImport(csv);
-        lock (_lock)
+        return Mutate(() =>
         {
             if (_active) return false;
-            _active = true;
-            _rosterOnly = rosterOnly;
-            _helpVisible = true;
-            _lesson = lesson;
-            _tasks.Clear();
+            ResetState(active: true, lesson, rosterOnly);
             _tasks.AddRange(tasks);
-            _students.Clear();
             _students.AddRange(students);
-            _files.Clear();
-            _images.Clear();
-            _resultImages.Clear();
-            _version++;
-        }
-        Changed?.Invoke();
-        return true;
+            return true;
+        });
     }
 
     /// <summary>Stan trwającej lekcji do zapisu; null, gdy nie ma sesji albo lekcja nie ma opisu (klasy i tematu).</summary>
@@ -1100,27 +1056,17 @@ public sealed class SessionService
             files.Add(new SharedFile(f.Id, NormalizeFileName(f.Name), f.Size, f.TaskNumber, groups.ToList()));
         }
 
-        lock (_lock)
+        return Mutate(() =>
         {
             if (_active) return false;
-            _active = true;
-            _rosterOnly = state.RosterOnly;
-            _helpVisible = true;
-            _lesson = lesson;
-            _tasks.Clear();
+            ResetState(active: true, lesson, state.RosterOnly);
             _tasks.AddRange(tasks);
-            _students.Clear();
             _students.AddRange(students);
-            _files.Clear();
             _files.AddRange(files);
-            _images.Clear();
-            _resultImages.Clear();
             foreach (var (id, type) in images) _images[id] = type;
             foreach (var (id, owner) in resultImages) _resultImages[id] = owner;
-            _version++;
-        }
-        Changed?.Invoke();
-        return true;
+            return true;
+        });
     }
 
     private static (List<TaskItem> Tasks, List<Student> Students, bool RosterOnly) ParseImport(string csv)

@@ -28,14 +28,18 @@ public sealed class LessonAutoSaver : IHostedService, IDisposable
     public event Action<SaveStatus>? Saved;
 
     private readonly FileStorage? _files;
+    private readonly TimeProvider _clock;
 
     /// <param name="files">Zawartość udostępnionych plików – dokopiowywana do zapisu (null = zapis bez plików).</param>
-    public LessonAutoSaver(SessionService session, LessonStore store, ILogger<LessonAutoSaver> logger, FileStorage? files = null)
+    /// <param name="clock">Zegar do czasu „Zapisano o …”; domyślnie systemowy.</param>
+    public LessonAutoSaver(SessionService session, LessonStore store, ILogger<LessonAutoSaver> logger, FileStorage? files = null,
+        TimeProvider? clock = null)
     {
         _session = session;
         _store = store;
         _logger = logger;
         _files = files;
+        _clock = clock ?? TimeProvider.System;
         _timer = new Timer(_ => OnTimer());
     }
 
@@ -103,12 +107,12 @@ public sealed class LessonAutoSaver : IHostedService, IDisposable
         {
             _store.Save(snapshot, _files is null ? null : _files.OpenRead);
             _saved = key;
-            status = new SaveStatus(key.SaveName, DateTime.Now);
+            status = new SaveStatus(key.SaveName, _clock.GetLocalNow().DateTime);
         }
         catch (Exception e)
         {
             _logger.LogWarning(e, "Nie udało się zapisać lekcji {Name} w {Root}", key.SaveName, _store.Root);
-            status = new SaveStatus(key.SaveName, DateTime.Now, $"{e.Message} (katalog: {_store.Root})");
+            status = new SaveStatus(key.SaveName, _clock.GetLocalNow().DateTime, $"{e.Message} (katalog: {_store.Root})");
         }
         LastStatus = status;
         try { Saved?.Invoke(status); }

@@ -83,6 +83,7 @@ public sealed partial class RoomRegistry : IHostedService
     private readonly string _filesRoot;
     private readonly ILoggerFactory _loggers;
     private readonly ILogger _logger;
+    private readonly TimeProvider _clock;
 
     /// <summary>Zmiana w lekcji pokoju (dashboard nauczyciela, sygnał dla uczniów).</summary>
     public event Action<Room>? Changed;
@@ -96,8 +97,10 @@ public sealed partial class RoomRegistry : IHostedService
 
     /// <param name="savesRoot">Katalog zapisów (TeacherHelp:SavesPath) – tu leży pokoje.json i podkatalog pokoje/.</param>
     /// <param name="filesRoot">Katalog roboczy plików lekcji (tymczasowy) – każdy pokój ma w nim swój podkatalog.</param>
-    public RoomRegistry(string savesRoot, string filesRoot, ILoggerFactory? loggers = null)
+    /// <param name="clock">Zegar (data utworzenia pokoju, czas zapisów i próśb o pomoc); domyślnie systemowy.</param>
+    public RoomRegistry(string savesRoot, string filesRoot, ILoggerFactory? loggers = null, TimeProvider? clock = null)
     {
+        _clock = clock ?? TimeProvider.System;
         _savesRoot = Path.GetFullPath(savesRoot);
         _filesRoot = Path.GetFullPath(filesRoot);
         _loggers = loggers ?? Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance;
@@ -138,10 +141,10 @@ public sealed partial class RoomRegistry : IHostedService
 
     private Room Open(RoomEntry entry)
     {
-        var session = new SessionService();
+        var session = new SessionService { Now = () => _clock.GetUtcNow().UtcDateTime };
         var store = new LessonStore(Path.Combine(_savesRoot, RoomsDir, entry.Code));
         var files = new FileStorage(Path.Combine(_filesRoot, entry.Code));
-        var saver = new LessonAutoSaver(session, store, _loggers.CreateLogger<LessonAutoSaver>(), files);
+        var saver = new LessonAutoSaver(session, store, _loggers.CreateLogger<LessonAutoSaver>(), files, _clock);
         var room = new Room(entry.Code, entry.Name, entry.Created, session, store, files, saver);
         saver.StartAsync(CancellationToken.None);
         session.Changed += () => OnChanged(room);
@@ -188,7 +191,7 @@ public sealed partial class RoomRegistry : IHostedService
             string code;
             do code = RandomNumberGenerator.GetString(CodeAlphabet, CodeLength);
             while (_entries.Any(e => e.Code == code));
-            var entry = new RoomEntry(code, normalized, RoomStatus.Active, DateTime.Now);
+            var entry = new RoomEntry(code, normalized, RoomStatus.Active, _clock.GetLocalNow().DateTime);
             _entries.Add(entry);
             try { Persist(); }
             catch
