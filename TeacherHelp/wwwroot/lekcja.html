@@ -55,25 +55,37 @@
       </div>
     </section>
 
+    <!-- Panel ucznia jako tablica misji: misje (zadania) to kartki połączone nitką,
+         z boku prośby o pomoc, materiały i odznaka z punktami. -->
     <section id="tasks" class="hidden">
-      <div id="hands-bar" class="hands-bar hidden">
-        <h3>✋ Proszą o pomoc:</h3>
-      </div>
-      <div id="materials" class="materials hidden">
-        <h3>Materiały do lekcji</h3>
-        <ul id="materials-list" class="files"></ul>
-      </div>
-      <div class="progress" id="progress">
-        <div class="progress-head">
-          <span id="progress-text" class="progress-text"></span>
-          <span id="points" class="points-line hidden" aria-live="polite"></span>
-          <span class="muted hint">👆 Kliknij kafelek, aby otworzyć zadanie i zgłosić wynik. Następne odblokuje się po zakończeniu poprzedniego.</span>
+      <div class="board">
+        <div class="board-plaque" id="progress">
+          <div class="plaque-head">
+            <span class="plaque-title">🎯 Misje<span id="case-name"></span></span>
+            <span id="progress-text" class="progress-text"></span>
+          </div>
+          <div class="progress-bar" role="progressbar" id="progress-bar" aria-valuemin="0" aria-valuemax="100" aria-label="Wykonane misje">
+            <span id="progress-fill"></span>
+          </div>
+          <span class="plaque-hint">👆 Kliknij kartkę, aby otworzyć misję i zgłosić wynik. Następna odblokuje się po zakończeniu poprzedniej.</span>
         </div>
-        <div class="progress-bar" role="progressbar" id="progress-bar" aria-valuemin="0" aria-valuemax="100">
-          <span id="progress-fill"></span>
+        <div class="board-body">
+          <div class="board-wall">
+            <svg id="board-string" class="board-string" aria-hidden="true"></svg>
+            <div id="tiles" class="notes"></div>
+          </div>
+          <aside class="board-side" aria-label="Prośby o pomoc, materiały i punkty">
+            <div id="hands-bar" class="hands-bar hidden">
+              <h3>✋ Prośby o pomoc</h3>
+            </div>
+            <div id="materials" class="materials hidden">
+              <h3>📁 Materiały misji</h3>
+              <ul id="materials-list" class="files"></ul>
+            </div>
+            <div id="points" class="mission-badge hidden" aria-live="polite"></div>
+          </aside>
         </div>
       </div>
-      <div id="tiles" class="tiles"></div>
     </section>
   </main>
 

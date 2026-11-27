@@ -98,6 +98,7 @@ function showWaiting(title, hint, spinner = true) {
 function renderRoomChip(name) {
   $("room-chip").textContent = name ? `🏫 ${name}` : "";
   $("room-chip").classList.toggle("hidden", !name);
+  $("case-name").textContent = name ? `: ${name}` : ""; // nagłówek tablicy misji
 }
 
 // Wybór pokoju: tylko pokoje, w których trwa lekcja. Jeden taki pokój – wchodzimy bez pytania.
@@ -140,24 +141,109 @@ function renderProgress(tasks) {
   const done = tasks.filter(t => t.done).length;
   const percent = tasks.length === 0 ? 0 : Math.round(100 * done / tasks.length);
   $("progress").classList.toggle("hidden", tasks.length === 0);
-  $("progress-text").textContent = `Zrobione ${done} z ${tasks.length}`;
+  $("progress-text").textContent = `Wykonane ${done} z ${tasks.length}`;
   $("progress-fill").style.width = `${percent}%`;
   $("progress-bar").setAttribute("aria-valuenow", String(percent));
   $("progress").classList.toggle("complete", tasks.length > 0 && done === tasks.length);
 }
 
-// Punkty ucznia w podziale: za zadania i za pomoc (przy punktacji pomocy 0 – same zadania).
+// Punkty ucznia na odznace, w podziale: za zadania i za pomoc (przy punktacji pomocy 0 – same zadania).
 function renderPoints(view) {
   const p = view.myPoints;
   $("points").classList.toggle("hidden", !p);
   if (!p) return;
   const parts = [`zadania: ${p.taskPoints}`];
   if ((view.scoring?.perHelp ?? 1) > 0 || p.helpPoints > 0) parts.push(`pomoc: ${p.helpPoints}`);
-  const total = document.createElement("b");
-  total.textContent = `⭐ ${p.total} pkt`;
-  $("points").replaceChildren(total, ` (${parts.join(" · ")})`);
+  const el = (tag, className, text) => Object.assign(document.createElement(tag), { className, textContent: text });
+  $("points").replaceChildren(el("span", "mission-badge-star", "⭐"), el("b", "mission-badge-total", `${p.total} pkt`),
+    el("span", "mission-badge-parts", parts.join(" · ")), el("span", "mission-badge-name", "Twoja odznaka"));
   $("points").title = `Zatwierdzone zadania: ${p.taskCount} · pomoc innym: ${p.helpCount}`;
 }
+
+// Kartka misji na tablicy: stan (pieczątka), lekki obrót zależny od numeru – zawsze ten sam dla danej misji.
+const NOTE_TILT = [-2.5, 1.8, -1.4, 2.6, -2, 1.2, -0.8, 2.2];
+
+function noteState(t) {
+  if (t.locked) return "locked";
+  switch (t.status) {
+    case "Approved": return "done";
+    case "Submitted": return "pending";
+    case "NeedsWork": return "needs";
+    default: return "new";
+  }
+}
+
+function stampText(t, state, view) {
+  if (state === "done") {
+    const per = view.scoring?.perTask ?? 0;
+    return per > 0 ? `Wykonana +${per}` : "Wykonana";
+  }
+  if (state === "pending") return "Sprawdzana";
+  if (state === "needs") return "Do poprawy";
+  return "";
+}
+
+function noteFor(t, view, current) {
+  const state = noteState(t);
+  const el = (tag, className, text) => Object.assign(document.createElement(tag), { className, textContent: text });
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = `tile note note-${state}${current ? " note-current" : ""}`;
+  btn.style.setProperty("--tilt", `${NOTE_TILT[t.number % NOTE_TILT.length]}deg`);
+  btn.dataset.number = t.number;
+  btn.disabled = t.locked;
+  btn.title = t.locked ? "Odblokuje się, gdy zakończysz poprzednią misję" : "Otwórz misję";
+  btn.append(el("span", "note-pin", ""));
+  const kicker = el("span", "note-kicker", `Misja ${t.number}`);
+  if (t.files.length && !t.locked) {
+    // Same pliki są w oknie zadania – na kartce tylko znak, że coś jest do pobrania.
+    const clip = el("span", "note-files", ` · 📎 ${t.files.length}`);
+    clip.title = `Pliki do pobrania: ${t.files.length} – w oknie misji`;
+    kicker.append(clip);
+  }
+  btn.append(kicker);
+  if (t.locked) {
+    btn.append(el("span", "note-title", "🔒 Zablokowana"), el("span", "note-sub", "Odblokuje się po poprzedniej misji"));
+  } else {
+    btn.append(el("span", "note-title", t.title || `Zadanie ${t.number}`));
+    if (current) btn.append(el("span", "note-sub note-now", "▶ Bieżąca misja"));
+    if (state === "needs" && t.comment) btn.append(el("span", "note-sub", "💬 Uwaga od nauczyciela"));
+  }
+  const stamp = stampText(t, state, view);
+  if (stamp) {
+    const s = el("span", "stamp", stamp);
+    // Pieczątka „spada” na kartkę, gdy status właśnie się zmienił (nie przy pierwszym widoku).
+    if (previousStatus && previousStatus.has(t.number) && previousStatus.get(t.number) !== t.status) s.classList.add("stamp-drop");
+    btn.append(s);
+  }
+  btn.addEventListener("click", () => openTaskView(t.number));
+  const card = document.createElement("div");
+  card.className = "tile-card";
+  card.append(btn);
+  return card;
+}
+
+// Czerwona nitka łącząca pinezki kolejnych misji. Odcinek za rozwiązaną misją jest pełny, dalej – przerywany.
+function drawString() {
+  const svg = $("board-string");
+  const wall = svg.parentElement.getBoundingClientRect();
+  const notes = [...$("tiles").querySelectorAll(".note")];
+  const pins = notes.map(n => {
+    const r = n.querySelector(".note-pin").getBoundingClientRect();
+    return { x: r.left + r.width / 2 - wall.left, y: r.top + r.height / 2 - wall.top, done: n.classList.contains("note-done") };
+  });
+  svg.setAttribute("viewBox", `0 0 ${Math.max(1, wall.width)} ${Math.max(1, wall.height)}`);
+  const ns = "http://www.w3.org/2000/svg";
+  svg.replaceChildren(...pins.slice(1).map((p, i) => {
+    const a = pins[i];
+    const line = document.createElementNS(ns, "line");
+    line.setAttribute("x1", a.x); line.setAttribute("y1", a.y);
+    line.setAttribute("x2", p.x); line.setAttribute("y2", p.y);
+    line.setAttribute("class", a.done ? "string-done" : "string-todo");
+    return line;
+  }));
+}
+new ResizeObserver(() => requestAnimationFrame(drawString)).observe($("tiles"));
 
 // Status zadania na kafelku i w oknie zadania.
 function statusInfo(t) {
@@ -200,55 +286,16 @@ function render(view, sentToken) {
   renderPoints(view);
   $("materials").classList.toggle("hidden", view.files.length === 0);
   $("materials-list").replaceChildren(...fileLinks(view.files));
-  const tiles = $("tiles");
-  tiles.replaceChildren(...view.tasks.map(t => {
-    const info = statusInfo(t);
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = `tile ${info.cls}`.trim();
-    btn.dataset.number = t.number;
-    btn.disabled = t.locked;
-    btn.title = t.locked ? "Odblokuje się, gdy zakończysz poprzednie zadanie" : "Otwórz zadanie";
-    const num = document.createElement("span");
-    num.className = "num";
-    num.textContent = t.number;
-    const check = document.createElement("span");
-    check.className = "check";
-    check.setAttribute("aria-hidden", "true");
-    check.textContent = t.locked ? "🔒" : t.status === "Submitted" ? "⏳" : t.status === "NeedsWork" ? "↺" : "✓";
-    btn.append(check, num);
-    if (t.title) {
-      const title = document.createElement("span");
-      title.className = "title";
-      title.textContent = t.title;
-      btn.append(title);
-    }
-    if (t.files.length && !t.locked) {
-      // Same pliki są w oknie zadania – na kafelku tylko znak, że coś jest do pobrania.
-      const clip = document.createElement("span");
-      clip.className = "tile-files";
-      clip.textContent = `📎 ${t.files.length}`;
-      clip.title = `Pliki do pobrania: ${t.files.length} – w oknie zadania`;
-      btn.append(clip);
-    }
-    if (info.label) {
-      const status = document.createElement("span");
-      status.className = "tile-status";
-      status.textContent = info.label;
-      btn.append(status);
-    }
-    btn.addEventListener("click", () => openTaskView(t.number));
-    const card = document.createElement("div");
-    card.className = "tile-card";
-    card.append(btn);
-    return card;
-  }));
+  // Bieżąca misja: pierwsza odblokowana, której uczeń jeszcze nie zgłosił (nowa albo do poprawy).
+  const current = view.tasks.find(t => !t.locked && editable(t))?.number;
+  $("tiles").replaceChildren(...view.tasks.map(t => noteFor(t, view, t.number === current)));
   renderHands(view);
   renderProgress(view.tasks);
   celebrateApproved(view.tasks);
   lastTasks = view.tasks;
   if ($("task-view").open) fillTaskView(); // nauczyciel zmienił treść albo status, gdy uczeń czyta zadanie
   show("tasks");
+  requestAnimationFrame(drawString); // nitka po ułożeniu kartek (statusy mogły się zmienić bez zmiany rozmiaru)
 }
 
 // ---- Rączka: własna prośba o pomoc (przycisk w oknie zadania, w nagłówku tylko czas czekania)
