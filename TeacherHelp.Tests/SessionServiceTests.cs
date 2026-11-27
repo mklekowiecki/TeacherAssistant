@@ -506,7 +506,7 @@ public class SessionServiceTests
     private const string Roster = "﻿Dane ucznia;Kategoria\r\nKowalski Jan;A\r\nNowak Ala;b\r\nWiśniewska Ola;C\r\n";
 
     [Fact]
-    public void Roster_adds_disconnected_students_and_disables_typing_a_name()
+    public void Roster_adds_disconnected_students_with_categories()
     {
         var s = new SessionService();
         Assert.Null(s.LoadRoster(Roster)); // brak sesji
@@ -522,7 +522,24 @@ public class SessionServiceTests
         var view = s.GetStudentView(null);
         Assert.True(view.RosterOnly);
         Assert.Equal(3, view.Disconnected.Count);
-        Assert.Equal(JoinStatus.RosterOnly, s.Join("Ktoś", "Obcy", C()).Status);
+    }
+
+    [Fact]
+    public void After_roster_a_student_outside_it_can_still_join_and_gets_group_A()
+    {
+        var s = new SessionService();
+        s.Start(1);
+        s.LoadRoster(Roster);
+
+        Assert.Equal(JoinStatus.Ok, s.Join("Ktoś", "Obcy", C()).Status);
+        var obcy = s.GetDashboard().Students.Single(st => st.Name == "Ktoś Obcy");
+        Assert.Equal("A", obcy.Category);
+
+        // Uczeń z listy wpisujący imię i nazwisko w innej kolejności trafia do siebie z listy (grupa B zostaje).
+        Assert.Equal(JoinStatus.Ok, s.Join("ala", "nowak", C()).Status);
+        var d = s.GetDashboard();
+        Assert.Equal(4, d.Students.Count);
+        Assert.True(d.Students.Single(st => st.Name == "Nowak Ala") is { Connected: true, Category: "B" });
     }
 
     [Fact]

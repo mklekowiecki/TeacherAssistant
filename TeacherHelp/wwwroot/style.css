@@ -161,7 +161,11 @@ button.danger.solid { background: var(--danger); color: #fff; }
 @media (max-width: 480px) { .login-form { grid-template-columns: 1fr; } }
 
 /* Uczeń: powrót do sesji */
-.reconnect { max-width: 640px; margin-bottom: 16px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+.reconnect { margin-bottom: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--border); }
+/* Z listą uczniów karta jest szeroka, a lista pokazana w całości – bez przewijania w małym okienku. */
+.login-card:has(.reconnect:not(.hidden)) { max-width: 1000px; }
+.reconnect .choices { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); max-height: none; overflow: visible; }
+.login-card:has(.reconnect:not(.hidden)) #join { max-width: 560px; margin: 0 auto; }
 .choices {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px;
   max-height: 40vh; overflow-y: auto; margin-top: 12px; padding: 2px;

@@ -492,15 +492,14 @@ function openTaskView(number) {
 }
 
 // Powrót do sesji (np. wznowionej przez nauczyciela z CSV): lista uczniów, za których nikt jeszcze nie wrócił.
-// Przy wczytanej liście klasy uczeń tylko wybiera siebie z listy – formularz z imieniem jest ukryty.
+// Przy wczytanej liście klasy uczeń wybiera siebie z listy; kogo na niej nie ma, wpisuje imię i nazwisko (dostaje grupę A).
 function renderReconnect(students, rosterOnly) {
   const returning = students.length > 0;
-  $("reconnect").classList.toggle("hidden", !returning && !rosterOnly);
+  $("reconnect").classList.toggle("hidden", !returning);
   $("reconnect-title").textContent = rosterOnly ? "Wybierz siebie z listy" : "Wracasz na lekcję? Wybierz siebie";
-  $("roster-empty").classList.toggle("hidden", !rosterOnly || returning);
-  $("join").classList.toggle("hidden", !!rosterOnly);
   $("join-hint").classList.toggle("hidden", !returning);
-  $("join-title").textContent = returning ? "Pierwszy raz na tej lekcji?" : "Podaj imię i nazwisko";
+  $("join-title").textContent = !returning ? "Podaj imię i nazwisko"
+    : rosterOnly ? "Nie ma Cię na liście?" : "Pierwszy raz na tej lekcji?";
   $("reconnect-list").replaceChildren(...students.map(s => {
     const btn = document.createElement("button");
     btn.type = "button";

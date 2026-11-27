@@ -317,7 +317,7 @@ public sealed class SessionService
     /// <summary>
     /// Wczytuje listę klasy (CSV: dane ucznia; kategoria). Uczniowie już obecni w sesji dostają kategorię
     /// (dopasowanie po słowach bez względu na kolejność i wielkość liter, więc „Kowalski Jan” = „Jan Kowalski”),
-    /// pozostali są dopisani jako rozłączeni – wybiorą siebie z listy. Od tej chwili nie można dopisać się ręcznie.
+    /// pozostali są dopisani jako rozłączeni – wybiorą siebie z listy. Kogo nie ma na liście, nadal może dopisać się sam (dostaje grupę A).
     /// Null, gdy brak sesji; <see cref="FormatException"/> z opisem dla nauczyciela, gdy plik jest błędny.
     /// </summary>
     public RosterResult? LoadRoster(string csv)
@@ -365,11 +365,16 @@ public sealed class SessionService
         lock (_lock)
         {
             if (!_active) return new JoinResult(JoinStatus.NoSession);
-            if (_rosterOnly) return new JoinResult(JoinStatus.RosterOnly);
             var name = $"{first} {last}";
-            var existing = _students.FirstOrDefault(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase));
+            // Kolejność słów bez znaczenia: z listy klasy przychodzi „Kowalski Jan”, uczeń wpisze „Jan” „Kowalski”.
+            var existing = _students.FirstOrDefault(s => SameName(s.Name, name));
             if (existing is { Online: true }) return new JoinResult(JoinStatus.NameTaken);
-            if (existing is null) _students.Add(existing = new LessonStudent(FileId.New(), null, first, last));
+            if (existing is null)
+            {
+                _students.Add(existing = new LessonStudent(FileId.New(), null, first, last));
+                // Spoza wczytanej listy klasy – domyślnie grupa A (nauczyciel może ją zmienić).
+                if (_rosterOnly) existing.Category = Categories[0];
+            }
             token = TakeOver(existing, connectionId);
             _version++;
         }

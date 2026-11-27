@@ -54,7 +54,7 @@ public sealed record StudentChoice(string Id, string Name);
 /// <summary>
 /// Co widzi uczeń. State: "waiting" (brak sesji), "login" (sesja trwa, uczeń niezalogowany), "active".
 /// Disconnected – tylko w stanie "login": uczniowie sesji, za których nikt jeszcze nie wrócił.
-/// RosterOnly – nauczyciel wczytał listę klasy: uczeń tylko wybiera siebie z listy, nie wpisuje imienia.
+/// RosterOnly – nauczyciel wczytał listę klasy: uczeń wybiera siebie z listy, a kogo na niej nie ma – wpisuje imię i nazwisko.
 /// </summary>
 public sealed record StudentView(
     string State,
@@ -100,7 +100,7 @@ public sealed record Dashboard(
     bool HelpVisible = true,
     bool Started = false);
 
-/// <summary>RosterOnly: wczytano listę klasy, więc nie można dopisać się ręcznie – tylko wybrać siebie z listy.</summary>
+/// <summary>RosterOnly: nieużywany (dawniej blokada wpisywania imienia po wczytaniu listy klasy); zostaje dla zgodności klienta.</summary>
 public enum JoinStatus { Ok, NoSession, InvalidName, NameTaken, NotAvailable, RosterOnly }
 
 /// <summary>Wynik wczytania listy klasy: ilu uczniów dopisano, a ilu już było w sesji (dostali tylko kategorię).</summary>

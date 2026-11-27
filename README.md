@@ -187,7 +187,8 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   „Dane ucznia” nie są dzielone na imię i nazwisko – uczeń widzi je na liście dokładnie tak jak w pliku.
 - Uczniowie już obecni na lekcji są dopasowani po słowach bez względu na kolejność i wielkość liter
   („Kowalski Jan” = „jan kowalski”) i dostają grupę; pozostali są dopisani jako niepołączeni.
-  Od wczytania listy uczeń **tylko wybiera siebie z listy** – nie da się dopisać ręcznie (przed pomyłką chroni „Odłącz”).
+  Od wczytania listy uczeń wybiera siebie z listy; kogo na niej nie ma, wpisuje imię i nazwisko i dołącza z grupą **A**
+  (nauczyciel może ją zmienić). Wpisanie nazwiska z listy w dowolnej kolejności słów trafia do ucznia z listy.
 - Przy wysyłaniu pliku można zaznaczyć grupy (kilka naraz); bez zaznaczenia plik widzą wszyscy.
   Uczeń widzi tylko pliki dla wszystkich i dla swojej grupy, a swojej grupy nie widzi wcale.
 - Pobranie pliku wymaga tokenu ucznia i sprawdza grupę – link przesłany koledze z innej grupy nie zadziała
