@@ -14,9 +14,7 @@
       <span id="room-chip" class="chip hidden"></span>
       <button id="change-room" type="button" class="secondary hidden">Zmień pokój</button>
       <span id="who" class="chip"></span>
-      <span id="hand-wait" class="hand-wait hidden" aria-live="polite"></span>
-      <button id="hand" type="button" class="secondary hand-button hidden" aria-pressed="false"
-        title="Poproś o pomoc – zobaczy to nauczyciel (i klasa, jeśli nauczyciel na to pozwala)">✋ Pomóż</button>
+      <span id="hand-wait" class="chip hand-wait-chip hidden" aria-live="polite"></span>
       <button id="motion" type="button" class="secondary motion-button" aria-pressed="true"
         title="Animacje – efekty po zrobieniu zadania i płynne przejścia">✨ <span class="motion-label">Animacje</span></button>
       <span id="status" class="status">Łączenie…</span>
@@ -80,7 +78,10 @@
 
   <dialog id="task-view" class="task-dialog">
     <form method="dialog" class="task-form">
-      <h2 id="task-view-title"></h2>
+      <div class="task-view-head">
+        <h2 id="task-view-title"></h2>
+        <button id="task-view-hand" type="button" class="hand-button hand-big" aria-pressed="false">✋ Pomóż</button>
+      </div>
       <p id="task-view-status" class="task-status hidden"></p>
       <div id="task-view-comment" class="teacher-comment hidden">
         <b>Nauczyciel:</b> <span id="task-view-comment-text"></span>

@@ -82,7 +82,6 @@ const connection = new signalR.HubConnectionBuilder()
 function show(section) {
   for (const id of ["waiting", "rooms", "login", "tasks"]) $(id).classList.toggle("hidden", id !== section);
   $("change-room").classList.toggle("hidden", !!pinned || !room || section === "tasks" || section === "rooms");
-  $("hand").classList.toggle("hidden", section !== "tasks");
   if (section !== "tasks") $("hand-wait").classList.add("hidden");
 }
 
@@ -238,7 +237,8 @@ function render(view, sentToken) {
   show("tasks");
 }
 
-// ---- Rączka: własna prośba o pomoc (przycisk w nagłówku) i prośby innych (pasek nad zadaniami) ----
+// ---- Rączka: własna prośba o pomoc (przycisk w oknie zadania, w nagłówku tylko czas czekania)
+// i prośby innych (pasek nad zadaniami) ----
 // Serwer podaje, ile kto już czeka; dalej odliczamy sami od chwili odebrania widoku.
 
 let myHand = null;
@@ -266,20 +266,39 @@ function tickHands() {
 }
 setInterval(tickHands, 1000);
 
+// Pomoc przy zadaniu ma sens, dopóki nie jest zrobione i uczeń może je otworzyć.
+const canAskHelp = t => !t.locked && t.status !== "Approved";
+let helpVisible = false;
+
+// Przycisk „Pomóż” w oknie zadania <number>.
+function fillHandButton(btn, number) {
+  const mine = !!myHand && myHand.taskNumber === number;
+  btn.setAttribute("aria-pressed", String(mine));
+  if (mine) {
+    const label = document.createElement("span");
+    label.textContent = "✋ Opuść rękę";
+    btn.replaceChildren(label, waitSpan(myHand.waitingSeconds, "czekasz "));
+    btn.title = "Już nie potrzebujesz pomocy? Opuść rękę.";
+  } else {
+    btn.textContent = myHand ? "✋ Pomóż – przy tym zadaniu" : "✋ Pomóż";
+    btn.title = myHand ? `Przenieś prośbę o pomoc na zadanie ${number}`
+      : "Poproś o pomoc – zobaczy to nauczyciel" + (helpVisible ? " i klasa" : "");
+  }
+}
+
 function renderHands(view) {
   handsReceivedAt = performance.now();
   myHand = view.myHand ?? null;
-  const btn = $("hand");
-  btn.setAttribute("aria-pressed", String(!!myHand));
-  btn.textContent = myHand ? "✋ Opuść rękę" : "✋ Pomóż";
-  btn.title = myHand ? "Już nie potrzebujesz pomocy? Opuść rękę." : "Poproś o pomoc – zobaczy to nauczyciel"
-    + (view.helpVisible ? " i klasa" : "");
+  helpVisible = !!view.helpVisible;
+  // Nagłówek: tylko informacja, że czekam (i przy którym zadaniu) – rękę opuszcza się w oknie zadania.
   const wait = $("hand-wait");
   wait.classList.toggle("hidden", !myHand);
   if (myHand) {
+    const prefix = `✋ ${myHand.taskNumber ? `Zad. ${myHand.taskNumber} – c` : "C"}zekasz na pomoc `;
     wait.dataset.wait = myHand.waitingSeconds;
-    wait.dataset.prefix = "Czekasz ";
-    wait.textContent = "Czekasz " + formatWait(myHand.waitingSeconds);
+    wait.dataset.prefix = prefix;
+    wait.textContent = prefix + formatWait(myHand.waitingSeconds);
+    wait.title = "Prośbę o pomoc wycofasz w oknie zadania (✋ Opuść rękę)";
   } else delete wait.dataset.wait;
 
   const hands = view.helpVisible ? view.hands ?? [] : [];
@@ -303,11 +322,14 @@ function renderHands(view) {
   }));
 }
 
-$("hand").addEventListener("click", async () => {
-  const btn = $("hand");
+async function toggleHand(number, btn) {
+  const lower = !!myHand && myHand.taskNumber === number;
   btn.disabled = true;
   try {
-    await connection.invoke(myHand ? "LowerHand" : "RaiseHand", room, storageGet(tokenKey()));
+    const token = storageGet(tokenKey());
+    const ok = lower ? await connection.invoke("LowerHand", room, token)
+      : await connection.invoke("RaiseHandFor", room, token, number);
+    if (ok && !lower) ui.toast(`✋ Nauczyciel wie, że potrzebujesz pomocy przy zadaniu ${number}`, "success");
   } catch (e) {
     console.error(e);
     ui.toast("Brak połączenia z serwerem – spróbuj jeszcze raz.", "error");
@@ -315,7 +337,8 @@ $("hand").addEventListener("click", async () => {
     btn.disabled = false;
     await refresh();
   }
-});
+}
+$("task-view-hand").addEventListener("click", () => toggleHand(viewedTask, $("task-view-hand")));
 
 async function helpWith(h, btn) {
   if (myHand) { // serwer też to sprawdza – tu tylko szybsza podpowiedź
@@ -386,6 +409,9 @@ function fillTaskView() {
   $("task-view-status").classList.toggle("hidden", !info.label);
   $("task-view-comment").classList.toggle("hidden", !t.comment);
   $("task-view-comment-text").textContent = t.comment ?? "";
+  // Po zatwierdzeniu prośba może nadal wisieć – wtedy przycisk zostaje, żeby dało się opuścić rękę.
+  $("task-view-hand").classList.toggle("hidden", !canAskHelp(t) && myHand?.taskNumber !== t.number);
+  fillHandButton($("task-view-hand"), t.number);
 
   const canEdit = editable(t);
   $("result-edit").classList.toggle("hidden", !canEdit);

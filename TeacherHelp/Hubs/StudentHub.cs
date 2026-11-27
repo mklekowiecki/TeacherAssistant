@@ -52,6 +52,9 @@ public sealed class StudentHub(RoomRegistry rooms) : Hub
     /// <summary>Prośba o pomoc (Rączka). False, gdy ręka już jest podniesiona albo lekcja się skończyła.</summary>
     public bool RaiseHand(string? room, string? token) => rooms.Get(room)?.Session.RaiseHand(token) ?? false;
 
+    /// <summary>Prośba o pomoc przy konkretnym zadaniu (kafelek albo okno zadania); przenosi już podniesioną rękę.</summary>
+    public bool RaiseHandFor(string? room, string? token, int number) => rooms.Get(room)?.Session.RaiseHandFor(token, number) ?? false;
+
     public bool LowerHand(string? room, string? token) => rooms.Get(room)?.Session.LowerHand(token) ?? false;
 
     /// <summary>

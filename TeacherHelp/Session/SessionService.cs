@@ -168,8 +168,10 @@ public sealed class SessionService
                 student.Tasks.Clear();
                 foreach (var (n, p) in progress)
                     if (map.TryGetValue(n, out var renumbered)) student.Tasks[renumbered] = p;
+                if (student.HandTask is { } h) student.HandTask = map.TryGetValue(h, out var nh) ? nh : null;
             }
             _version++;
+            _helpVersion++;
         }
         Changed?.Invoke();
         return true;
@@ -412,6 +414,7 @@ public sealed class SessionService
         student.Token = null;
         student.Connections.Clear();
         student.HandRaisedAt = null; // za ucznia może wrócić ktoś inny
+        student.HandTask = null;
         return true;
     });
 
@@ -585,6 +588,25 @@ public sealed class SessionService
     /// <summary>Uczeń podnosi rękę. False, gdy nie ma ucznia albo ręka już jest podniesiona.</summary>
     public bool RaiseHand(string? token) => Hand(() => FindByToken(token), raise: true);
 
+    /// <summary>
+    /// Uczeń prosi o pomoc przy konkretnym zadaniu (przycisk na kafelku albo w oknie zadania). Przy już podniesionej ręce
+    /// tylko przenosi prośbę na to zadanie (czas czekania zostaje). False, gdy nie ma ucznia, zadania albo nic się nie zmienia.
+    /// </summary>
+    public bool RaiseHandFor(string? token, int number)
+    {
+        lock (_lock)
+        {
+            if (!_active || FindByToken(token) is not { } student) return false;
+            if (!_tasks.Any(t => t.Number == number && !t.Hidden)) return false;
+            if (student.HandRaisedAt.HasValue && student.HandTask == number) return false;
+            student.HandRaisedAt ??= Now();
+            student.HandTask = number;
+            _helpVersion++;
+        }
+        Changed?.Invoke();
+        return true;
+    }
+
     /// <summary>Uczeń opuszcza swoją rękę.</summary>
     public bool LowerHand(string? token) => Hand(() => FindByToken(token), raise: false);
 
@@ -597,6 +619,7 @@ public sealed class SessionService
         {
             if (!_active || find() is not { } student || student.HandRaisedAt.HasValue == raise) return false;
             student.HandRaisedAt = raise ? Now() : null;
+            student.HandTask = null;
             _helpVersion++;
         }
         Changed?.Invoke();
@@ -622,6 +645,7 @@ public sealed class SessionService
             if (asker is not { HandRaisedAt: not null })
                 return new HelpResult("Ta prośba jest już nieaktualna – ktoś inny idzie z pomocą albo została wycofana.", []);
             asker.HandRaisedAt = null;
+            asker.HandTask = null;
             _helpVersion++;
             result = new HelpResult(null, asker.Connections.ToList(), helper.Name);
         }
@@ -647,8 +671,12 @@ public sealed class SessionService
     private int? CurrentTask(LessonStudent student) =>
         _tasks.FirstOrDefault(t => !t.Hidden && !student.Approved(t.Number))?.Number;
 
+    /// <summary>Zadanie wskazane przez ucznia (jeśli nadal widoczne), inaczej bieżące.</summary>
+    private int? HandTaskOf(LessonStudent s) =>
+        s.HandTask is { } n && _tasks.Any(t => t.Number == n && !t.Hidden) ? n : CurrentTask(s);
+
     private HandView ToHand(LessonStudent s, DateTime now) =>
-        new(s.Id, s.Name, CurrentTask(s), (int)Math.Max(0, (now - s.HandRaisedAt!.Value).TotalSeconds));
+        new(s.Id, s.Name, HandTaskOf(s), (int)Math.Max(0, (now - s.HandRaisedAt!.Value).TotalSeconds));
 
     /// <summary>Podniesione ręce, od najdłużej czekającego.</summary>
     private List<HandView> Hands(DateTime now) =>

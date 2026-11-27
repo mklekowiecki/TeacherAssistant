@@ -19,6 +19,8 @@ internal sealed class LessonStudent(string id, string? token, string firstName, 
     public string? Category { get; set; }
     /// <summary>Prośba o pomoc (null = ręka opuszczona). Tylko w pamięci – nie trafia do zapisu lekcji.</summary>
     public DateTime? HandRaisedAt { get; set; }
+    /// <summary>Zadanie, przy którym uczeń poprosił o pomoc (null = przycisk w nagłówku – liczy się bieżące zadanie).</summary>
+    public int? HandTask { get; set; }
 
     /// <summary>Postęp w zadaniu; brakujący jest tworzony (status New).</summary>
     public TaskProgress Get(int number) => Tasks.TryGetValue(number, out var p) ? p : Tasks[number] = new TaskProgress();

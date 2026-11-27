@@ -869,9 +869,16 @@ button.room-pick:hover:not(:disabled) { filter: none; }
 .hands .queue-item { align-items: center; }
 .hand-time { font-variant-numeric: tabular-nums; }
 .hand-badge { font-size: 1rem; line-height: 1; cursor: default; }
-/* Uczeń: przycisk w nagłówku i pasek cudzych próśb nad zadaniami */
-.hand-button { white-space: nowrap; }
-.hand-button[aria-pressed="true"] { background: var(--warn-bg); border-color: var(--warn); color: var(--text); }
+/* Uczeń: przycisk w oknie zadania, czas czekania w nagłówku i pasek cudzych próśb nad zadaniami */
+/* „Pomóż” ma być widać od razu: pomarańczowa ramka, po podniesieniu ręki – pełne pomarańczowe tło. */
+button.hand-button { white-space: nowrap; background: var(--warn-bg); border: 2px solid var(--warn); color: var(--warn);
+  font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+button.hand-button[aria-pressed="true"] { background: var(--warn); border-color: var(--warn); color: #fff; }
+.hand-button .hand-wait { color: inherit; opacity: .9; font-weight: 600; }
+.hand-wait-chip { background: var(--warn); border-color: var(--warn); color: #fff; font-weight: 700; font-variant-numeric: tabular-nums; }
+button.hand-big { min-height: 44px; padding: 8px 18px; font-size: 1.05rem; flex: 0 0 auto; }
+.task-view-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.task-view-head h2 { margin: 0; flex: 1 1 auto; min-width: 0; }
 .hand-wait { font-size: .85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .hands-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; padding: 8px 12px;
   background: var(--surface); border: 1px solid var(--accent); border-radius: 8px; }

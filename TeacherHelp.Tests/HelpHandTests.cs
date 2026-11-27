@@ -65,6 +65,36 @@ public class HelpHandTests
     }
 
     [Fact]
+    public void Hand_raised_at_a_task_shows_that_task_and_can_move_to_another_keeping_the_wait()
+    {
+        var (s, ania, _, aniaId) = Lesson(tasks: 3);
+        var now = new DateTime(2026, 11, 27, 10, 0, 0, DateTimeKind.Utc);
+        s.Now = () => now;
+        Assert.True(s.Approve(aniaId, 1));
+        Assert.True(s.RaiseHandFor(ania, 3));
+        Assert.Equal(3, s.GetDashboard().Hands![0].TaskNumber); // nie bieżące (2), tylko wskazane
+        Assert.False(s.RaiseHandFor(ania, 3)); // nic się nie zmienia
+        Assert.False(s.RaiseHand(ania)); // ręka już w górze
+
+        now = now.AddSeconds(30);
+        Assert.True(s.RaiseHandFor(ania, 2));
+        Assert.Equal(new HandView(aniaId, "Ania Kowalska", 2, 30), s.GetStudentView(ania).MyHand);
+
+        Assert.True(s.LowerHand(ania));
+        Assert.True(s.RaiseHand(ania)); // z nagłówka – znowu bieżące zadanie
+        Assert.Equal(2, s.GetDashboard().Hands![0].TaskNumber);
+    }
+
+    [Fact]
+    public void Hand_cannot_point_at_a_missing_task()
+    {
+        var (s, ania, _, _) = Lesson(tasks: 2);
+        Assert.False(s.RaiseHandFor(ania, 5));
+        Assert.False(s.RaiseHandFor("zly-token", 1));
+        Assert.Empty(s.GetDashboard().Hands!);
+    }
+
+    [Fact]
     public void Student_and_teacher_can_lower_the_hand()
     {
         var (s, ania, _, aniaId) = Lesson();
