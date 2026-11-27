@@ -332,9 +332,9 @@ public sealed class BudgetService(Random? random = null)
             foreach (var p in _players)
             {
                 var (min, max) = BalanceRange(p);
-                sb.Append(SessionService.CsvField(p.Name)).Append(';').Append(p.Month)
+                sb.Append(CsvCodec.Field(p.Name)).Append(';').Append(p.Month)
                     .Append(';').Append(p.Profile.Income).Append(';').Append(p.Profile.Adults).Append(';').Append(p.Profile.Children)
-                    .Append(';').Append(SessionService.CsvField(p.Profile.Assets));
+                    .Append(';').Append(CsvCodec.Field(p.Profile.Assets));
                 foreach (var events in p.Months) sb.Append(';').Append(string.Join(", ", events.Select(e => e.Id)));
                 sb.Append(';').Append(FixedCosts(p.Profile)).Append(';').Append(min).Append(';').Append(max).AppendLine();
             }
@@ -373,7 +373,7 @@ public sealed class BudgetService(Random? random = null)
         var separator = new[] { ';', ',', '\t' }.FirstOrDefault(c => csv.StartsWith("Gracz" + c));
         if (separator == default)
             throw new FormatException("To nie jest plik gry „Budżet domowy” (pierwsza kolumna powinna nazywać się „Gracz”).");
-        var records = SessionService.ParseCsv(csv, separator).Where(r => r.Any(f => f.Trim().Length > 0)).ToList();
+        var records = CsvCodec.Parse(csv, separator).Where(r => r.Any(f => f.Trim().Length > 0)).ToList();
         var header = records[0].Select(h => h.Trim()).ToList();
         int Column(string name) => header.IndexOf(name) is var i and >= 0 ? i : throw new FormatException($"Brak kolumny „{name}”.");
         var (month, income, adults, children, assets) =
@@ -383,7 +383,7 @@ public sealed class BudgetService(Random? random = null)
         var players = new List<Player>();
         foreach (var record in records.Skip(1))
         {
-            string Field(int i) => SessionService.Unescape(record.ElementAtOrDefault(i)?.Trim() ?? "");
+            string Field(int i) => CsvCodec.Unescape(record.ElementAtOrDefault(i)?.Trim() ?? "");
             var name = Field(0);
             if (name.Length is 0 or > MaxNameLength)
                 throw new FormatException($"Wiersz bez nazwy gracza albo z za długą nazwą (maksymalnie {MaxNameLength} znaków).");

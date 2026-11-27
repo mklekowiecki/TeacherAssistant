@@ -50,7 +50,7 @@ internal static class LessonFileEndpoints
             if (request.ContentLength > MaxResultImageBytes) return Results.BadRequest("Obrazek jest za duży (limit 5 MB).");
             if (rooms.All().FirstOrDefault(r => r.Session.CanAddResultImage(token)) is not { } room)
                 return Results.Conflict("Nie można teraz dodać obrazka (brak lekcji albo za dużo obrazków).");
-            var id = Guid.NewGuid().ToString("N");
+            var id = FileId.New();
             await using (var body = await ReadBodyAsync(request, MaxResultImageBytes, ct))
             {
                 if (body is null) return Results.BadRequest("Obrazek jest za duży (limit 5 MB).");

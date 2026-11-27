@@ -148,7 +148,7 @@ internal static class LessonEndpoints
             if (!SessionService.ImageTypes.Contains(type)) return Results.BadRequest(UnsupportedImage);
             if (request.ContentLength > MaxImageBytes) return Results.BadRequest("Obrazek jest za duży (limit 20 MB).");
             if (!room.Session.IsActive) return Results.Conflict(NoSession);
-            var id = Guid.NewGuid().ToString("N");
+            var id = FileId.New();
             await using (var body = await ReadBodyAsync(request, MaxImageBytes, ct))
             {
                 if (body is null) return Results.BadRequest("Obrazek jest za duży (limit 20 MB).");
@@ -223,7 +223,7 @@ internal static class LessonEndpoints
             var added = new List<SharedFile>();
             foreach (var upload in form.Files)
             {
-                var id = Guid.NewGuid().ToString("N");
+                var id = FileId.New();
                 await using (var content = upload.OpenReadStream())
                     await room.Files.SaveAsync(id, content, ct);
                 if (room.Session.AddFile(id, upload.FileName, upload.Length, taskNumber, categories) is { } file) added.Add(file);

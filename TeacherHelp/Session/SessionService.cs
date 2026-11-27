@@ -1,111 +1,6 @@
-using System.Text;
-using System.Text.Json.Serialization;
+using static TeacherHelp.Session.LessonInput;
 
 namespace TeacherHelp.Session;
-
-/// <summary>
-/// Status zadania u ucznia. New → (uczeń zgłasza) Submitted → (nauczyciel) Approved albo NeedsWork (z komentarzem).
-/// Zadanie bez wymaganego zatwierdzenia po zgłoszeniu od razu jest Approved. Kolejne zadanie odsłania się po Approved.
-/// </summary>
-[JsonConverter(typeof(JsonStringEnumConverter<WorkStatus>))]
-public enum WorkStatus { New, Submitted, NeedsWork, Approved }
-
-/// <summary>
-/// Description: treść zadania dla wszystkich jako HTML (z edytora nauczyciela). GroupDescriptions: warianty treści
-/// dla grup A/B/C (uczeń widzi treść wspólną i wariant swojej grupy). Klienci przepuszczają HTML przez RichText.sanitize.
-/// </summary>
-/// RequiresApproval: zgłoszenie ucznia czeka na zatwierdzenie nauczyciela (inaczej od razu jest zatwierdzone).
-/// Hidden: zadanie ukryte przed całą klasą – uczeń nie dostaje o nim nic, a w łańcuchu blokad jest pomijane.
-public sealed record TaskItem(int Number, string? Title, string? Description = null, IReadOnlyDictionary<string, string>? GroupDescriptions = null,
-    bool RequiresApproval = false, bool Hidden = false)
-{
-    /// <summary>Wszystkie fragmenty treści (wspólna i warianty) – np. do szukania obrazków.</summary>
-    public IEnumerable<string?> AllDescriptions() => GroupDescriptions is null ? [Description] : [Description, .. GroupDescriptions.Values];
-}
-
-/// <summary>
-/// Plik udostępniony przez nauczyciela. TaskNumber == null oznacza materiał ogólny dla całej lekcji.
-/// Categories: grupy (A/B/C), które widzą plik; pusta lista = wszyscy uczniowie.
-/// Uczeń dostaje pliki zawsze z pustą listą – nie może po niej poznać swojej grupy.
-/// </summary>
-public sealed record SharedFile(string Id, string Name, long Size, int? TaskNumber, IReadOnlyList<string> Categories)
-{
-    public SharedFile(string id, string name, long size, int? taskNumber) : this(id, name, size, taskNumber, []) { }
-}
-
-/// <summary>
-/// GroupDescription: wariant treści dla grupy ucznia (bez nazwy grupy – uczeń nie powinien jej poznać).
-/// Locked: poprzednie zadanie nie jest jeszcze zatwierdzone – bez treści i plików (serwer ich nie wysyła).
-/// ResultText/ResultImages: ostatnie zgłoszenie (puste po „do poprawy” – uczeń zaczyna od nowa).
-/// Comment: komentarz nauczyciela przy „do poprawy” (zostaje widoczny do zatwierdzenia).
-/// </summary>
-public sealed record StudentTaskView(int Number, string? Title, bool Done, IReadOnlyList<SharedFile> Files, string? Description = null,
-    string? GroupDescription = null, WorkStatus Status = WorkStatus.New, bool Locked = false, bool RequiresApproval = false,
-    string? Comment = null, string? ResultText = null, IReadOnlyList<string>? ResultImages = null, bool CanWithdraw = false);
-
-/// <summary>Postęp ucznia w zadaniu dla nauczyciela: ostatnie zgłoszenie (tekst, Id obrazków), komentarz, odsłonięcie.</summary>
-public sealed record StudentTaskRow(int Number, WorkStatus Status, bool Locked, string? Text, IReadOnlyList<string> Images,
-    string? Comment, DateTime? SubmittedAt, bool Unlocked);
-
-/// <summary>Uczeń bez otwartej przeglądarki (zamknął ją, wznowienie sesji z CSV), do wybrania na ekranie logowania.</summary>
-public sealed record StudentChoice(string Id, string Name);
-
-/// <summary>
-/// Co widzi uczeń. State: "waiting" (brak sesji), "login" (sesja trwa, uczeń niezalogowany), "active".
-/// Disconnected – tylko w stanie "login": uczniowie sesji, za których nikt jeszcze nie wrócił.
-/// RosterOnly – nauczyciel wczytał listę klasy: uczeń tylko wybiera siebie z listy, nie wpisuje imienia.
-/// </summary>
-public sealed record StudentView(
-    string State,
-    string? Name,
-    IReadOnlyList<StudentTaskView> Tasks,
-    IReadOnlyList<SharedFile> Files,
-    IReadOnlyList<StudentChoice> Disconnected,
-    bool RosterOnly = false,
-    HandView? MyHand = null,
-    bool HelpVisible = false,
-    IReadOnlyList<HandView>? Hands = null);
-
-/// <summary>
-/// Prośba o pomoc (podniesiona ręka). TaskNumber: pierwsze niezatwierdzone zadanie (null = wszystkie zatwierdzone).
-/// WaitingSeconds: ile uczeń już czeka – klient odlicza dalej od chwili odebrania (bez porównywania zegarów).
-/// </summary>
-public sealed record HandView(string StudentId, string Name, int? TaskNumber, int WaitingSeconds);
-
-/// <summary>Wynik „Idę pomóc”: Error = komunikat dla pomocnika; przy sukcesie połączenia proszącego i imię pomocnika.</summary>
-public sealed record HelpResult(string? Error, IReadOnlyList<string> AskerConnections, string? HelperName = null);
-
-/// <summary>
-/// Connected == false: uczeń jest w sesji, ale nie ma otwartej przeglądarki (zamknął ją albo jest z importu CSV).
-/// Category: grupa A/B/C albo null (uczeń widzi tylko pliki dla wszystkich).
-/// </summary>
-/// Done: zadania zatwierdzone. Progress: status każdego zadania (w kolejności zadań).
-public sealed record StudentRow(string Id, string FirstName, string LastName, string Name, bool Connected, IReadOnlyList<int> Done, string? Category = null,
-    IReadOnlyList<StudentTaskRow>? Progress = null);
-
-/// <summary>DoneCount: zatwierdzone; PendingCount: zgłoszone, czekają na nauczyciela.</summary>
-public sealed record TaskStat(int Number, int DoneCount, int Percent, int PendingCount = 0);
-
-public sealed record Dashboard(
-    long Version,
-    bool Active,
-    IReadOnlyList<TaskItem> Tasks,
-    IReadOnlyList<StudentRow> Students,
-    IReadOnlyList<TaskStat> Stats,
-    IReadOnlyList<SharedFile> Files,
-    bool RosterOnly = false,
-    LessonInfo? Lesson = null,
-    IReadOnlyList<HandView>? Hands = null,
-    bool HelpVisible = true,
-    bool Started = false);
-
-/// <summary>RosterOnly: wczytano listę klasy, więc nie można dopisać się ręcznie – tylko wybrać siebie z listy.</summary>
-public enum JoinStatus { Ok, NoSession, InvalidName, NameTaken, NotAvailable, RosterOnly }
-
-/// <summary>Wynik wczytania listy klasy: ilu uczniów dopisano, a ilu już było w sesji (dostali tylko kategorię).</summary>
-public sealed record RosterResult(int Added, int Matched);
-
-public sealed record JoinResult(JoinStatus Status, string? Token = null);
 
 /// <summary>
 /// Stan jednej lekcji w pamięci (trwały zapis robi <see cref="LessonAutoSaver"/>). Wszystkie operacje są thread-safe;
@@ -117,47 +12,7 @@ public sealed class SessionService
     public const int MaxTitleLength = 100;
     public const int MaxTasks = 200;
     public const int MaxFileNameLength = 120;
-
-    private sealed class Student(string id, string? token, string firstName, string lastName)
-    {
-        public string Id { get; } = id;
-        /// <summary>Null = nikt jeszcze nie wrócił za tego ucznia (np. po imporcie CSV) albo nauczyciel go odłączył.</summary>
-        public string? Token { get; set; } = token;
-        /// <summary>Otwarte połączenia (karty przeglądarki) ucznia. Puste = uczeń rozłączony, można go wybrać z listy.</summary>
-        public HashSet<string> Connections { get; } = [];
-        public bool Online => Connections.Count > 0;
-        /// <summary>Uczniowie z listy klasy mają całe „Dane ucznia” w FirstName i puste LastName (nie dzielimy napisu).</summary>
-        public string FirstName { get; set; } = firstName;
-        public string LastName { get; set; } = lastName;
-        public string Name => $"{FirstName} {LastName}".Trim();
-        public Dictionary<int, Progress> Tasks { get; } = [];
-        public string? Category { get; set; }
-        /// <summary>Prośba o pomoc (null = ręka opuszczona). Tylko w pamięci – nie trafia do zapisu lekcji.</summary>
-        public DateTime? HandRaisedAt { get; set; }
-
-        public Progress Get(int number) => Tasks.TryGetValue(number, out var p) ? p : Tasks[number] = new Progress();
-        public WorkStatus StatusOf(int number) => Tasks.TryGetValue(number, out var p) ? p.Status : WorkStatus.New;
-        public bool Approved(int number) => StatusOf(number) == WorkStatus.Approved;
-        public IReadOnlyList<int> Done => Tasks.Where(t => t.Value.Status == WorkStatus.Approved).Select(t => t.Key).Order().ToList();
-    }
-
-    /// <summary>Stan zadania u ucznia. Text/Images – tylko ostatnie zgłoszenie.</summary>
-    private sealed class Progress
-    {
-        public WorkStatus Status { get; set; }
-        /// <summary>Status sprzed zgłoszenia – do niego wraca uczeń, gdy cofnie zgłoszenie.</summary>
-        public WorkStatus Reopened { get; set; }
-        public string? Text { get; set; }
-        public List<string> Images { get; set; } = [];
-        public string? Comment { get; set; }
-        public DateTime? SubmittedAt { get; set; }
-        /// <summary>Nauczyciel odsłonił zadanie, choć poprzednie nie jest zatwierdzone.</summary>
-        public bool Unlocked { get; set; }
-        /// <summary>Zatwierdzone samo (zadanie bez zatwierdzania) – uczeń może je cofnąć.</summary>
-        public bool AutoApproved { get; set; }
-        /// <summary>Zgłoszenie odrzucone („do poprawy”) – uczeń go już nie widzi, nauczyciel tak.</summary>
-        public bool Rejected { get; set; }
-    }
+    public const int MaxDescriptionLength = 200_000;
 
     public const int MaxResultLength = 5000;
     public const int MaxCommentLength = 1000;
@@ -171,7 +26,7 @@ public sealed class SessionService
     private readonly Lock _lock = new();
     private readonly List<TaskItem> _tasks = [];
     // Kolejność wstawiania = kolejność dołączania uczniów (Dictionary jej nie gwarantuje przy usuwaniu).
-    private readonly List<Student> _students = [];
+    private readonly List<LessonStudent> _students = [];
     private readonly List<SharedFile> _files = [];
     /// <summary>Obrazki wklejone do opisów zadań: Id → typ (image/png…). Zawartość leży w <see cref="FileStorage"/>.</summary>
     private readonly Dictionary<string, string> _images = [];
@@ -383,7 +238,7 @@ public sealed class SessionService
     /// <summary>Rejestruje obrazek do opisów (zawartość zapisana już pod <paramref name="id"/>). False, gdy brak sesji lub zły typ.</summary>
     public bool AddImage(string id, string contentType)
     {
-        if (!IsFileId(id) || !ImageTypes.Contains(contentType)) return false;
+        if (!FileId.IsValid(id) || !ImageTypes.Contains(contentType)) return false;
         lock (_lock)
         {
             if (!_active) return false;
@@ -397,15 +252,6 @@ public sealed class SessionService
     {
         lock (_lock) return _active && _images.TryGetValue(id, out var type) ? type : null;
     }
-
-    /// <summary>Id obrazków, do których odwołują się opisy zadań (<c>api/images/{id}</c>).</summary>
-    private static HashSet<string> ReferencedImages(IEnumerable<string?> descriptions) =>
-        descriptions.Where(d => d is not null)
-            .SelectMany(d => ImageReference.Matches(d!).Select(m => m.Groups[1].Value))
-            .ToHashSet();
-
-    private static readonly System.Text.RegularExpressions.Regex ImageReference =
-        new(@"api/images/([0-9a-f]{32})", System.Text.RegularExpressions.RegexOptions.Compiled);
 
     /// <summary>Rejestruje plik (zapisany już przez wywołującego pod <paramref name="id"/>). Null, gdy brak sesji lub zadania.</summary>
     /// <param name="categories">Grupy, które zobaczą plik (A/B/C); puste lub null = wszyscy. Nieznana grupa = null.</param>
@@ -452,7 +298,7 @@ public sealed class SessionService
         }
     }
 
-    private static bool Visible(SharedFile file, Student student) =>
+    private static bool Visible(SharedFile file, LessonStudent student) =>
         file.Categories.Count == 0 || student.Category is { } c && file.Categories.Contains(c);
 
     /// <summary>Nauczyciel zmienia grupę ucznia (null = bez grupy). False, gdy nie ma ucznia albo grupa jest nieznana.</summary>
@@ -476,18 +322,18 @@ public sealed class SessionService
     /// </summary>
     public RosterResult? LoadRoster(string csv)
     {
-        var roster = ParseRoster(csv);
+        var roster = RosterCsv.Parse(csv);
         int added = 0, matched = 0;
         lock (_lock)
         {
             if (!_active) return null;
-            var taken = new HashSet<Student>();
+            var taken = new HashSet<LessonStudent>();
             foreach (var (name, category) in roster)
             {
                 var existing = _students.FirstOrDefault(s => !taken.Contains(s) && SameName(s.Name, name));
                 if (existing is null)
                 {
-                    _students.Add(existing = new Student(NewId(), null, name, ""));
+                    _students.Add(existing = new LessonStudent(FileId.New(), null, name, ""));
                     added++;
                 }
                 else
@@ -503,50 +349,6 @@ public sealed class SessionService
         }
         Changed?.Invoke();
         return new RosterResult(added, matched);
-    }
-
-    private static List<(string Name, string? Category)> ParseRoster(string csv)
-    {
-        csv = csv.TrimStart('﻿');
-        var firstLine = csv.Split('\n', 2)[0];
-        var separator = firstLine.Contains(';') ? ';' : firstLine.Contains('\t') ? '\t' : ',';
-        var records = ParseCsv(csv, separator).Where(r => r.Any(f => f.Trim().Length > 0)).ToList();
-        // Nagłówek („Dane ucznia;Kategoria”) jest opcjonalny: rozpoznajemy go po tym, że w drugiej kolumnie nie ma grupy.
-        if (records.Count > 0 && (records[0][0].Trim().Equals("Dane ucznia", StringComparison.OrdinalIgnoreCase)
-            || NormalizeCategory(records[0].ElementAtOrDefault(1)) is null && records[0].ElementAtOrDefault(1)?.Trim() is { Length: > 1 }))
-            records.RemoveAt(0);
-        if (records.Count == 0) throw new FormatException("Lista uczniów jest pusta.");
-
-        var result = new List<(string Name, string? Category)>();
-        foreach (var record in records)
-        {
-            var raw = Unescape(record[0].Trim());
-            var name = NormalizeName(raw)
-                ?? throw new FormatException(raw.Length == 0
-                    ? "Wiersz bez danych ucznia (pierwsza kolumna jest pusta)."
-                    : $"„{raw[..Math.Min(raw.Length, 50)]}” – za długie dane ucznia (maksymalnie {MaxNameLength} znaków).");
-            var rawCategory = record.ElementAtOrDefault(1)?.Trim() ?? "";
-            var category = NormalizeCategory(rawCategory);
-            if (category is null && rawCategory.Length > 0)
-                throw new FormatException($"„{name}”: nieznana kategoria „{rawCategory}” (dozwolone: {string.Join(", ", Categories)}).");
-            if (result.Any(r => SameName(r.Name, name)))
-                throw new FormatException($"Uczeń „{name}” występuje na liście więcej niż raz.");
-            result.Add((name, category));
-        }
-        return result;
-    }
-
-    /// <summary>Te same słowa bez względu na kolejność i wielkość liter („Kowalski Jan” = „jan kowalski”).</summary>
-    private static bool SameName(string a, string b)
-    {
-        static string Key(string n) => string.Join(' ', n.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries).Order(StringComparer.Ordinal));
-        return Key(a) == Key(b);
-    }
-
-    private static string? NormalizeCategory(string? category)
-    {
-        var c = category?.Trim().ToUpperInvariant();
-        return c is not null && Categories.Contains(c) ? c : null;
     }
 
     /// <summary>
@@ -567,7 +369,7 @@ public sealed class SessionService
             var name = $"{first} {last}";
             var existing = _students.FirstOrDefault(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase));
             if (existing is { Online: true }) return new JoinResult(JoinStatus.NameTaken);
-            if (existing is null) _students.Add(existing = new Student(NewId(), null, first, last));
+            if (existing is null) _students.Add(existing = new LessonStudent(FileId.New(), null, first, last));
             token = TakeOver(existing, connectionId);
             _version++;
         }
@@ -635,10 +437,10 @@ public sealed class SessionService
         Changed?.Invoke();
     }
 
-    private string TakeOver(Student student, string connectionId)
+    private string TakeOver(LessonStudent student, string connectionId)
     {
         foreach (var other in _students) other.Connections.Remove(connectionId);
-        student.Token = NewId();
+        student.Token = FileId.New();
         student.Connections.Clear();
         student.Connections.Add(connectionId);
         return student.Token;
@@ -648,7 +450,7 @@ public sealed class SessionService
     /// Zadanie zablokowane: poprzednie widoczne zadanie nie jest zatwierdzone, a nauczyciel tego nie odsłonił ani nie zatwierdził.
     /// Ukryte zadania wypadają z łańcucha; pierwsze widoczne zawsze widać.
     /// </summary>
-    private bool IsLocked(Student student, int number)
+    private bool IsLocked(LessonStudent student, int number)
     {
         if (student.Tasks.TryGetValue(number, out var p) && (p.Unlocked || p.Status == WorkStatus.Approved)) return false;
         var previous = number - 1;
@@ -694,13 +496,11 @@ public sealed class SessionService
     public bool Withdraw(string? token, int number) => Mutate(() =>
     {
         var student = FindByToken(token);
-        if (!_active || student is null || IsHidden(number) || !student.Tasks.TryGetValue(number, out var p) || !CanWithdraw(p)) return false;
+        if (!_active || student is null || IsHidden(number) || !student.Tasks.TryGetValue(number, out var p) || !p.CanWithdraw) return false;
         p.Status = p.Reopened;
         p.AutoApproved = false;
         return true;
     });
-
-    private static bool CanWithdraw(Progress p) => p.Status == WorkStatus.Submitted || p.Status == WorkStatus.Approved && p.AutoApproved;
 
     /// <summary>Nauczyciel zatwierdza zadanie – także bez zgłoszenia (uczeń utknął). Odsłania następne zadanie.</summary>
     public bool Approve(string studentId, int number) => Teacher(studentId, number, p =>
@@ -737,7 +537,7 @@ public sealed class SessionService
         return true;
     });
 
-    private bool Teacher(string studentId, int number, Func<Progress, bool> change) => Mutate(() =>
+    private bool Teacher(string studentId, int number, Func<TaskProgress, bool> change) => Mutate(() =>
         _active && number >= 1 && number <= _tasks.Count && _students.FirstOrDefault(s => s.Id == studentId) is { } student
         && change(student.Get(number)));
 
@@ -747,7 +547,7 @@ public sealed class SessionService
     /// </summary>
     public bool AddResultImage(string? token, string id, string contentType)
     {
-        if (!IsFileId(id) || !ImageTypes.Contains(contentType)) return false;
+        if (!FileId.IsValid(id) || !ImageTypes.Contains(contentType)) return false;
         lock (_lock)
         {
             if (!_active || FindByToken(token) is not { } student) return false;
@@ -786,7 +586,7 @@ public sealed class SessionService
     /// <summary>Nauczyciel opuszcza rękę ucznia (podszedł albo prośba jest nieaktualna).</summary>
     public bool LowerHandByTeacher(string studentId) => Hand(() => _students.FirstOrDefault(s => s.Id == studentId), raise: false);
 
-    private bool Hand(Func<Student?> find, bool raise)
+    private bool Hand(Func<LessonStudent?> find, bool raise)
     {
         lock (_lock)
         {
@@ -839,10 +639,10 @@ public sealed class SessionService
     }
 
     /// <summary>Pierwsze widoczne niezatwierdzone zadanie ucznia (null = wszystkie zatwierdzone) – przy nim zwykle utknął.</summary>
-    private int? CurrentTask(Student student) =>
+    private int? CurrentTask(LessonStudent student) =>
         _tasks.FirstOrDefault(t => !t.Hidden && !student.Approved(t.Number))?.Number;
 
-    private HandView ToHand(Student s, DateTime now) =>
+    private HandView ToHand(LessonStudent s, DateTime now) =>
         new(s.Id, s.Name, CurrentTask(s), (int)Math.Max(0, (now - s.HandRaisedAt!.Value).TotalSeconds));
 
     /// <summary>Podniesione ręce, od najdłużej czekającego.</summary>
@@ -882,7 +682,7 @@ public sealed class SessionService
                     files.Where(f => f.TaskNumber == t.Number).ToList(), t.Description,
                     student.Category is { } c && t.GroupDescriptions?.GetValueOrDefault(c) is { } variant ? variant : null,
                     status, false, t.RequiresApproval, comment,
-                    showResult ? p!.Text : null, showResult ? p!.Images.ToList() : [], p is not null && CanWithdraw(p));
+                    showResult ? p!.Text : null, showResult ? p!.Images.ToList() : [], p is not null && p.CanWithdraw);
             }).ToList();
             var now = Now();
             var myHand = student.HandRaisedAt.HasValue ? ToHand(student, now) : null;
@@ -916,32 +716,7 @@ public sealed class SessionService
     /// CSV dla polskiego Excela: separator „;”, UTF-8 z BOM (dodawanym przy zapisie).
     /// Ten sam plik można potem wczytać przez <see cref="Import"/>, żeby wrócić do sesji.
     /// </summary>
-    public string ExportCsv()
-    {
-        var dashboard = GetDashboard();
-        // Kolumna „Kategoria” tylko przy podziale na grupy – stare eksporty i lekcje bez grup wyglądają jak dawniej.
-        var withCategory = dashboard.RosterOnly || dashboard.Students.Any(s => s.Category is not null);
-        var sb = new StringBuilder();
-        sb.Append("Imię;Nazwisko");
-        if (withCategory) sb.Append(";Kategoria");
-        foreach (var t in dashboard.Tasks)
-            sb.Append(';').Append(CsvField(t.Title is null ? $"Zadanie {t.Number}" : $"{t.Number}. {t.Title}"));
-        sb.AppendLine();
-
-        foreach (var s in dashboard.Students)
-        {
-            sb.Append(CsvField(s.FirstName)).Append(';').Append(CsvField(s.LastName));
-            if (withCategory) sb.Append(';').Append(s.Category);
-            foreach (var t in dashboard.Tasks) sb.Append(';').Append(s.Done.Contains(t.Number) ? "x" : "");
-            sb.AppendLine();
-        }
-
-        sb.Append("Procent;");
-        if (withCategory) sb.Append(';');
-        foreach (var st in dashboard.Stats) sb.Append(';').Append(st.Percent).Append('%');
-        sb.AppendLine();
-        return sb.ToString();
-    }
+    public string ExportCsv() => LessonCsv.Export(GetDashboard());
 
     /// <summary>
     /// Wznawia sesję z pliku wyeksportowanego przez <see cref="ExportCsv"/> (zadania z tytułami, uczniowie i ich postęp).
@@ -951,7 +726,7 @@ public sealed class SessionService
     /// </summary>
     public bool Import(string csv, LessonInfo? lesson = null)
     {
-        var (tasks, students, rosterOnly) = ParseImport(csv);
+        var (tasks, students, rosterOnly) = LessonCsv.Parse(csv);
         return Mutate(() =>
         {
             if (_active) return false;
@@ -968,22 +743,7 @@ public sealed class SessionService
         lock (_lock)
         {
             if (!_active || _lesson is not { } lesson) return null;
-            var state = new LessonState(
-                LessonState.CurrentFormat, lesson.ClassName, lesson.Topic, lesson.Date, _rosterOnly,
-                _tasks.Select(t => new LessonStateTask(t.Number, t.Title, t.Description, t.GroupDescriptions, t.RequiresApproval, t.Hidden)).ToList(),
-                _students.Select(s => new LessonStateStudent(s.FirstName, s.LastName, s.Category, s.Done,
-                    s.Tasks.Where(t => t.Key <= _tasks.Count).OrderBy(t => t.Key).Select(t => new LessonStateProgress(
-                        t.Key, t.Value.Status, t.Value.Reopened, t.Value.Text, t.Value.Images.ToList(), t.Value.Comment,
-                        t.Value.SubmittedAt, t.Value.Unlocked, t.Value.AutoApproved, t.Value.Rejected)).ToList())).ToList(),
-                _files.Select(f => new LessonStateFile(f.Id, f.Name, f.Size, f.TaskNumber, f.Categories)).ToList(),
-                // Tylko obrazki użyte w opisach – usunięte z opisu znikają z zapisu.
-                ReferencedImages(_tasks.SelectMany(t => t.AllDescriptions())) is var used
-                    ? _images.Where(i => used.Contains(i.Key)).Select(i => new LessonStateImage(i.Key, i.Value)).ToList()
-                    : [],
-                // Tylko obrazki z ostatnich zgłoszeń.
-                _students.SelectMany(s => s.Tasks.Values.SelectMany(p => p.Images)).ToHashSet() is var submitted
-                    ? _resultImages.Where(i => submitted.Contains(i.Key)).Select(i => new LessonStateImage(i.Key, i.Value.Type)).ToList()
-                    : []);
+            var state = LessonStateMapper.ToState(lesson, _rosterOnly, _tasks, _students, _files, _images, _resultImages);
             return new LessonSnapshot(_version, state, ExportCsv()); // Lock jest rekurencyjny
         }
     }
@@ -995,240 +755,20 @@ public sealed class SessionService
     /// </summary>
     public bool Restore(LessonState state)
     {
-        var lesson = LessonInfo.Create(state.ClassName, state.Topic, state.Date);
-        if (state.Tasks.Count < 1) throw new FormatException("W zapisie nie ma żadnych zadań.");
-        if (state.Tasks.Count > MaxTasks) throw new FormatException($"Za dużo zadań (maksymalnie {MaxTasks}).");
-        // Numery nadajemy po kolei – liczy się kolejność zadań w pliku.
-        var tasks = state.Tasks.Select((t, i) => new TaskItem(i + 1, NormalizeTitle(t?.Title), NormalizeDescription(t?.Description),
-            NormalizeGroupDescriptions(t?.GroupDescriptions?.ToDictionary(g => g.Key, g => (string?)g.Value)), t?.RequiresApproval ?? false,
-            t?.Hidden ?? false)).ToList();
-        var resultTypes = new Dictionary<string, string>();
-        foreach (var image in state.ResultImages ?? [])
-            if (image is not null && IsFileId(image.Id) && ImageTypes.Contains(image.ContentType)) resultTypes[image.Id] = image.ContentType;
-        var resultImages = new Dictionary<string, (string StudentId, string Type)>();
-        var images = new Dictionary<string, string>();
-        foreach (var image in state.Images ?? [])
-            if (image is not null && IsFileId(image.Id) && ImageTypes.Contains(image.ContentType)) images[image.Id] = image.ContentType;
-
-        var students = new List<Student>();
-        foreach (var s in state.Students)
-        {
-            var first = NormalizeName(s?.FirstName)
-                ?? throw new FormatException($"Uczeń bez imienia lub z za długim imieniem (maksymalnie {MaxNameLength} znaków).");
-            var student = new Student(NewId(), null, first, NormalizeName(s!.LastName) ?? "");
-            if (students.Any(o => string.Equals(o.Name, student.Name, StringComparison.OrdinalIgnoreCase)))
-                throw new FormatException($"Uczeń „{student.Name}” występuje w zapisie więcej niż raz.");
-            student.Category = NormalizeCategory(s.Category);
-            if (student.Category is null && !string.IsNullOrWhiteSpace(s.Category))
-                throw new FormatException($"„{student.Name}”: nieznana kategoria „{s.Category}”.");
-            if (s.Progress is { } progress)
-                foreach (var p in progress)
-                {
-                    if (p is null || p.Number < 1 || p.Number > tasks.Count || student.Tasks.ContainsKey(p.Number)) continue;
-                    var text = p.Text?.Trim() is { Length: > 0 } t ? t[..Math.Min(t.Length, MaxResultLength)] : null;
-                    var comment = p.Comment?.Trim() is { Length: > 0 } c ? c[..Math.Min(c.Length, MaxCommentLength)] : null;
-                    var submitted = (p.Images ?? []).Where(id => id is not null && resultTypes.ContainsKey(id)).Distinct().Take(MaxResultImages).ToList();
-                    foreach (var id in submitted) resultImages[id] = (student.Id, resultTypes[id]);
-                    student.Tasks[p.Number] = new Progress
-                    {
-                        Status = p.Status,
-                        Reopened = p.Reopened is WorkStatus.New or WorkStatus.NeedsWork ? p.Reopened : WorkStatus.New,
-                        Text = text, Images = submitted, Comment = comment, SubmittedAt = p.SubmittedAt,
-                        Unlocked = p.Unlocked, AutoApproved = p.AutoApproved, Rejected = p.Rejected,
-                    };
-                }
-            else // zapis sprzed statusów: „zrobione” = zatwierdzone
-                foreach (var n in s.Done ?? [])
-                    if (n >= 1 && n <= tasks.Count) student.Get(n).Status = WorkStatus.Approved;
-            students.Add(student);
-        }
-
-        var files = new List<SharedFile>();
-        foreach (var f in state.Files ?? [])
-        {
-            if (f is null || !IsFileId(f.Id) || files.Any(o => o.Id == f.Id))
-                throw new FormatException("Nieprawidłowy identyfikator pliku w zapisie.");
-            if (f.TaskNumber is < 1 || f.TaskNumber > tasks.Count)
-                throw new FormatException($"Plik „{f.Name}” jest przypisany do nieistniejącego zadania.");
-            var groups = new SortedSet<string>(StringComparer.Ordinal);
-            foreach (var c in f.Categories ?? [])
-                groups.Add(NormalizeCategory(c) ?? throw new FormatException($"Plik „{f.Name}”: nieznana grupa „{c}”."));
-            files.Add(new SharedFile(f.Id, NormalizeFileName(f.Name), f.Size, f.TaskNumber, groups.ToList()));
-        }
-
+        var restored = LessonStateMapper.FromState(state);
         return Mutate(() =>
         {
             if (_active) return false;
-            ResetState(active: true, lesson, state.RosterOnly);
-            _tasks.AddRange(tasks);
-            _students.AddRange(students);
-            _files.AddRange(files);
-            foreach (var (id, type) in images) _images[id] = type;
-            foreach (var (id, owner) in resultImages) _resultImages[id] = owner;
+            ResetState(active: true, restored.Lesson, restored.RosterOnly);
+            _tasks.AddRange(restored.Tasks);
+            _students.AddRange(restored.Students);
+            _files.AddRange(restored.Files);
+            foreach (var (id, type) in restored.Images) _images[id] = type;
+            foreach (var (id, owner) in restored.ResultImages) _resultImages[id] = owner;
             return true;
         });
     }
 
-    private static (List<TaskItem> Tasks, List<Student> Students, bool RosterOnly) ParseImport(string csv)
-    {
-        csv = csv.TrimStart('\uFEFF');
-        // Polski Excel zapisuje „;”, ale po zapisaniu w innych ustawieniach regionalnych może być „,” lub tabulator.
-        var separator = new[] { ';', ',', '\t' }.FirstOrDefault(c => csv.StartsWith("Imię" + c) || csv.StartsWith("Uczeń" + c));
-        if (separator == default)
-            throw new FormatException("To nie jest plik wyeksportowany z Teacher Help (pierwsza kolumna powinna nazywać się „Imię”).");
-
-        var records = ParseCsv(csv, separator).Where(r => r.Any(f => f.Trim().Length > 0)).ToList();
-        var header = records[0];
-        while (header.Count > 0 && header[^1].Trim().Length == 0) header.RemoveAt(header.Count - 1); // Excel dopisuje puste kolumny
-        // Starsze eksporty miały jedną kolumnę „Uczeń” zamiast „Imię” i „Nazwisko”.
-        var nameColumns = header[0] == "Imię" && header.ElementAtOrDefault(1) == "Nazwisko" ? 2 : header[0] == "Uczeń" ? 1 : 0;
-        if (nameColumns == 0)
-            throw new FormatException("Brak kolumn „Imię” i „Nazwisko” w pierwszym wierszu.");
-
-        // Eksport lekcji z podziałem na grupy ma po nazwisku kolumnę „Kategoria” – wtedy wraca też tryb listy klasy.
-        var withCategory = header.ElementAtOrDefault(nameColumns)?.Trim() == "Kategoria";
-        var firstTask = nameColumns + (withCategory ? 1 : 0);
-        var taskCount = header.Count - firstTask;
-        if (taskCount < 1) throw new FormatException("W pliku nie ma żadnych zadań.");
-        if (taskCount > MaxTasks) throw new FormatException($"Za dużo zadań (maksymalnie {MaxTasks}).");
-        var tasks = header.Skip(firstTask).Select((h, i) => new TaskItem(i + 1, ParseTaskTitle(h, i + 1))).ToList();
-
-        var students = new List<Student>();
-        foreach (var record in records.Skip(1))
-        {
-            string? first, last;
-            if (nameColumns == 2) (first, last) = (record[0].Trim(), record.ElementAtOrDefault(1)?.Trim() ?? "");
-            else
-            {
-                var full = record[0].Trim();
-                var space = full.LastIndexOf(' ');
-                (first, last) = space < 0 ? (full, "") : (full[..space].Trim(), full[(space + 1)..]);
-            }
-            if (first == "Procent" && last.Length == 0) continue; // wiersz podsumowania
-            first = NormalizeName(Unescape(first));
-            last = NormalizeName(Unescape(last)) ?? "";
-            if (first is null) throw new FormatException($"Wiersz bez imienia lub z za długim imieniem (maksymalnie {MaxNameLength} znaków).");
-
-            var student = new Student(NewId(), null, first, last);
-            if (students.Any(s => string.Equals(s.Name, student.Name, StringComparison.OrdinalIgnoreCase)))
-                throw new FormatException($"Uczeń „{student.Name}” występuje w pliku więcej niż raz.");
-            if (withCategory)
-            {
-                var rawCategory = record.ElementAtOrDefault(nameColumns)?.Trim() ?? "";
-                student.Category = NormalizeCategory(rawCategory);
-                if (student.Category is null && rawCategory.Length > 0)
-                    throw new FormatException($"„{student.Name}”: nieznana kategoria „{rawCategory}” (dozwolone: {string.Join(", ", Categories)}).");
-            }
-            for (var i = 0; i < taskCount; i++)
-                if (record.ElementAtOrDefault(firstTask + i)?.Trim() is { Length: > 0 })
-                    student.Get(i + 1).Status = WorkStatus.Approved;
-            students.Add(student);
-        }
-        return (tasks, students, withCategory);
-    }
-
-    private static string? ParseTaskTitle(string header, int number)
-    {
-        var h = Unescape(header.Trim());
-        if (h == $"Zadanie {number}") return null;
-        var prefix = $"{number}. ";
-        return NormalizeTitle(h.StartsWith(prefix) ? h[prefix.Length..] : h);
-    }
-
-    /// <summary>Cofa ochronę przed formułami dodaną w <see cref="CsvField"/>.</summary>
-    internal static string Unescape(string value) =>
-        value.Length > 1 && value[0] == '\'' && "=+-@\t\r".Contains(value[1]) ? value[1..] : value;
-
-    /// <summary>Parser CSV: pola w cudzysłowach mogą zawierać separator, nową linię i podwojony cudzysłów.</summary>
-    internal static List<List<string>> ParseCsv(string text, char separator)
-    {
-        var records = new List<List<string>>();
-        var record = new List<string>();
-        var field = new StringBuilder();
-        var quoted = false;
-        for (var i = 0; i < text.Length; i++)
-        {
-            var c = text[i];
-            if (quoted)
-            {
-                if (c != '"') field.Append(c);
-                else if (i + 1 < text.Length && text[i + 1] == '"') { field.Append('"'); i++; }
-                else quoted = false;
-            }
-            else if (c == '"' && field.Length == 0) quoted = true;
-            else if (c == separator) { record.Add(field.ToString()); field.Clear(); }
-            else if (c is '\r' or '\n')
-            {
-                if (c == '\r' && i + 1 < text.Length && text[i + 1] == '\n') i++;
-                record.Add(field.ToString()); field.Clear();
-                records.Add(record); record = [];
-            }
-            else field.Append(c);
-        }
-        if (field.Length > 0 || record.Count > 0) { record.Add(field.ToString()); records.Add(record); }
-        return records;
-    }
-
-    private static string NewId() => Guid.NewGuid().ToString("N");
-
-    /// <summary>Id pliku to Guid w formacie "N" – tylko taki może być nazwą pliku na dysku (nie wyjdzie poza katalog).</summary>
-    public static bool IsFileId(string? id) => Guid.TryParseExact(id, "N", out _);
-
-    private static string? NormalizeName(string? name)
-    {
-        var n = string.Join(' ', (name ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
-        return n.Length is 0 or > MaxNameLength ? null : n;
-    }
-
-    private Student? FindByToken(string? token) =>
+    private LessonStudent? FindByToken(string? token) =>
         string.IsNullOrEmpty(token) ? null : _students.FirstOrDefault(s => s.Token == token);
-
-    private static string? NormalizeTitle(string? title)
-    {
-        var t = title?.Trim();
-        if (string.IsNullOrEmpty(t)) return null;
-        return t.Length > MaxTitleLength ? t[..MaxTitleLength] : t;
-    }
-
-    public const int MaxDescriptionLength = 200_000;
-
-    /// <summary>Pusty opis (także sam pusty akapit z edytora) = brak opisu. HTML oczyszczają klienci przy wyświetlaniu.</summary>
-    private static string? NormalizeDescription(string? html)
-    {
-        var d = html?.Trim();
-        if (string.IsNullOrEmpty(d) || d is "<br>" or "<p></p>" or "<p><br></p>") return null;
-        if (d.Length > MaxDescriptionLength)
-            throw new FormatException($"Treść zadania jest za długa (maksymalnie {MaxDescriptionLength / 1000} tys. znaków).");
-        return d;
-    }
-
-    /// <summary>Warianty treści dla grup: klucze A/B/C (wielkość liter dowolna), puste warianty pomijane; null, gdy żadnego.</summary>
-    private static IReadOnlyDictionary<string, string>? NormalizeGroupDescriptions(IReadOnlyDictionary<string, string?>? groups)
-    {
-        if (groups is null) return null;
-        var result = new SortedDictionary<string, string>(StringComparer.Ordinal);
-        foreach (var (key, html) in groups)
-        {
-            var group = NormalizeCategory(key) ?? throw new FormatException($"Nieznana grupa „{key}” w treści zadania.");
-            if (NormalizeDescription(html) is { } d) result[group] = d;
-        }
-        return result.Count == 0 ? null : result;
-    }
-
-    private static string NormalizeFileName(string? name)
-    {
-        // Przeglądarki (stary Edge/IE) potrafią wysłać pełną ścieżkę - zostawiamy samą nazwę.
-        var n = (name ?? "").Replace('\\', '/');
-        n = n[(n.LastIndexOf('/') + 1)..].Trim();
-        n = new string(n.Where(c => !char.IsControl(c)).ToArray());
-        if (n.Length == 0) n = "plik";
-        return n.Length > MaxFileNameLength ? n[..MaxFileNameLength] : n;
-    }
-
-    internal static string CsvField(string value)
-    {
-        // Ochrona przed wstrzykiwaniem formuł do Excela (imię i nazwisko wpisuje uczeń).
-        if (value.Length > 0 && "=+-@\t\r".Contains(value[0])) value = "'" + value;
-        return value.IndexOfAny([';', '"', '\n', '\r']) >= 0 ? $"\"{value.Replace("\"", "\"\"")}\"" : value;
-    }
 }

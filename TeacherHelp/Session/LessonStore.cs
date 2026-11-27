@@ -60,7 +60,7 @@ public sealed class LessonStore
 
     private static void SyncFiles(string filesDir, IEnumerable<string> ids, Func<string, Stream?>? openFile)
     {
-        var wanted = ids.Where(SessionService.IsFileId).ToHashSet();
+        var wanted = ids.Where(FileId.IsValid).ToHashSet();
         if (wanted.Count > 0) Directory.CreateDirectory(filesDir);
         foreach (var id in wanted)
         {
@@ -106,7 +106,7 @@ public sealed class LessonStore
 
         async Task<long?> CopyAsync(string from, string id)
         {
-            var path = SessionService.IsFileId(id) ? Path.Combine(from, id) : null;
+            var path = FileId.IsValid(id) ? Path.Combine(from, id) : null;
             if (path is null || !File.Exists(path)) return null;
             await using var source = File.OpenRead(path);
             return await storage.SaveAsync(id, source, ct);
@@ -156,7 +156,7 @@ public sealed class LessonStore
             var filesDir = Path.Combine(dir, sub);
             if (!Directory.Exists(filesDir)) continue;
             foreach (var path in Directory.EnumerateFiles(filesDir))
-                if (SessionService.IsFileId(Path.GetFileName(path)))
+                if (FileId.IsValid(Path.GetFileName(path)))
                     zip.CreateEntryFromFile(path, $"{sub}/{Path.GetFileName(path)}", CompressionLevel.Fastest);
         }
     }
@@ -188,9 +188,9 @@ public sealed class LessonStore
     {
         var name = state.Info.SaveName;
         var target = DirFor(name) ?? throw new FormatException("Nieprawidłowa nazwa zapisu.");
-        var ids = (state.Files ?? []).Select(f => f?.Id).Where(SessionService.IsFileId).ToHashSet();
-        var imageIds = (state.Images ?? []).Select(i => i?.Id).Where(SessionService.IsFileId).ToHashSet();
-        var resultIds = (state.ResultImages ?? []).Select(i => i?.Id).Where(SessionService.IsFileId).ToHashSet();
+        var ids = (state.Files ?? []).Select(f => f?.Id).Where(FileId.IsValid).ToHashSet();
+        var imageIds = (state.Images ?? []).Select(i => i?.Id).Where(FileId.IsValid).ToHashSet();
+        var resultIds = (state.ResultImages ?? []).Select(i => i?.Id).Where(FileId.IsValid).ToHashSet();
 
         var entries = new List<(ZipArchiveEntry Entry, string Path)>();
         long total = 0;

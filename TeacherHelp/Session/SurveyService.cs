@@ -214,15 +214,15 @@ public sealed class SurveyService
             var pl = CultureInfo.GetCultureInfo("pl-PL");
             var sb = new StringBuilder();
             sb.Append(_named ? "Imię" : "Nr");
-            foreach (var q in _questions) sb.Append(';').Append(SessionService.CsvField(q.Text));
+            foreach (var q in _questions) sb.Append(';').Append(CsvCodec.Field(q.Text));
             sb.AppendLine(";Komentarz");
 
             for (var n = 0; n < _responses.Count; n++)
             {
                 var r = _responses[n];
-                sb.Append(_named ? SessionService.CsvField(r.Name ?? "") : (n + 1).ToString(CultureInfo.InvariantCulture));
+                sb.Append(_named ? CsvCodec.Field(r.Name ?? "") : (n + 1).ToString(CultureInfo.InvariantCulture));
                 foreach (var rating in r.Ratings) sb.Append(';').Append(rating);
-                sb.Append(';').AppendLine(SessionService.CsvField(r.Comment ?? ""));
+                sb.Append(';').AppendLine(CsvCodec.Field(r.Comment ?? ""));
             }
 
             sb.AppendLine();
