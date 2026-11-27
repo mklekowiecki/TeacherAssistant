@@ -948,6 +948,20 @@ button.link-btn:hover:not(:disabled) { color: var(--accent); filter: none; }
 }
 .tc-badge { padding: 1px 8px; border-radius: 999px; background: var(--warn-bg); color: var(--warn); font-size: .75rem; font-weight: 700; white-space: nowrap; }
 .tc-lock { color: var(--muted); width: 14px; height: 14px; }
+.tc-side { display: flex; align-items: center; gap: 6px; }
+/* Oko: ukrycie zadania przed klasą (i odkrycie). */
+.tc-eye {
+  display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 1px solid transparent; border-radius: 6px;
+  background: transparent; color: var(--muted); cursor: pointer;
+}
+.tc-eye .ic { width: 16px; height: 16px; }
+.tc-eye:hover:not(:disabled), .tc-eye:focus-visible { color: var(--accent); border-color: var(--border); filter: none; }
+.tc-eye.active { color: var(--accent); background: var(--info-bg); }
+.tc-hidden-tag { padding: 1px 8px; border-radius: 999px; background: var(--bar-bg); color: var(--muted); font-size: .75rem; font-weight: 700; }
+.task-card.hidden-task { border-style: dashed; background: transparent; box-shadow: none; }
+.task-card.hidden-task .tc-title, .task-card.hidden-task .tc-count, .task-card.hidden-task .tc-bar { opacity: .55; }
+th.task.hidden-task { opacity: .55; font-style: italic; }
+td.cell.hidden-task { opacity: .55; }
 .tc-title {
   font-weight: 700; font-size: .92rem; overflow-wrap: anywhere;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;

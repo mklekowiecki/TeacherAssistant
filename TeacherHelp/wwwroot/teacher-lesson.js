@@ -305,7 +305,8 @@ function render(d, code) {
     el("th", { textContent: "Uczeń" }),
     ...(groups ? [el("th", { textContent: "Grupa", title: "Uczeń widzi tylko pliki swojej grupy i pliki dla wszystkich" })] : []),
     ...d.tasks.map(t => {
-      const th = el("th", { className: "task", textContent: `Zad. ${t.number}`, title: `${taskLabel(t)} – kliknij, aby edytować` });
+      const th = el("th", { className: `task${t.hidden ? " hidden-task" : ""}`, textContent: `Zad. ${t.number}`,
+        title: `${taskLabel(t)}${t.hidden ? " · ukryte przed uczniami" : ""} – kliknij, aby edytować` });
       th.addEventListener("click", () => openTask(t));
       return th;
     }),
@@ -338,15 +339,21 @@ function renderTaskCards(d) {
     const s = statsByNumber.get(t.number);
     const bar = el("span");
     bar.style.width = `${n ? s.percent : 0}%`;
-    const lockedForAll = n > 0 && d.students.every(st => {
+    const lockedForAll = !t.hidden && n > 0 && d.students.every(st => {
       const p = st.progress?.[t.number - 1];
       return p?.locked && p.status !== "Approved";
     });
     const head = el("div", { className: "tc-head" }, el("span", { className: "tc-num", textContent: t.number }));
-    if (s.pendingCount) head.append(el("span", { className: "tc-badge", textContent: `${s.pendingCount} czeka` }));
-    else if (lockedForAll) head.append(icon("i-lock", "tc-lock", "Zablokowane u wszystkich – poprzednie zadanie nie jest zatwierdzone"));
+    const side = el("div", { className: "tc-side" });
+    if (s.pendingCount) side.append(el("span", { className: "tc-badge", textContent: `${s.pendingCount} czeka` }));
+    else if (t.hidden) side.append(el("span", { className: "tc-hidden-tag", textContent: "ukryte" }));
+    else if (lockedForAll) side.append(icon("i-lock", "tc-lock", "Zablokowane u wszystkich – poprzednie zadanie nie jest zatwierdzone"));
+    side.append(hideButton(t));
+    head.append(side);
     const hint = reorder ? " · przeciągnij (albo Alt+←/→), aby zmienić kolejność" : "";
-    const card = el("div", { className: "task-card", title: `${taskLabel(t)}${contentLabel(t)} – kliknij, aby edytować${hint}`, tabIndex: 0 },
+    const hiddenLabel = t.hidden ? " · ukryte przed uczniami" : "";
+    const card = el("div", { className: `task-card${t.hidden ? " hidden-task" : ""}`,
+      title: `${taskLabel(t)}${contentLabel(t)}${hiddenLabel} – kliknij, aby edytować${hint}`, tabIndex: 0 },
       head,
       el("div", { className: "tc-title", textContent: t.title || `Zadanie ${t.number}` }),
       el("div", { className: "tc-bar" }, bar),
@@ -355,6 +362,7 @@ function renderTaskCards(d) {
     card.draggable = reorder;
     card.addEventListener("click", () => openTask(t));
     card.addEventListener("keydown", ev => {
+      if (ev.target !== card) return; // Enter na przycisku „ukryj” go klika, nie otwiera edytora
       if (ev.key === "Enter") openTask(t);
       else if (reorder && ev.altKey && (ev.key === "ArrowLeft" || ev.key === "ArrowRight")) {
         ev.preventDefault();
@@ -364,6 +372,27 @@ function renderTaskCards(d) {
     });
     return card;
   }));
+}
+
+// Oko na kafelku: ukrywa zadanie przed całą klasą albo je odkrywa (w dowolnym momencie lekcji).
+function hideButton(t) {
+  const label = t.hidden ? `Odkryj zadanie ${t.number} – uczniowie je zobaczą` : `Ukryj zadanie ${t.number} przed uczniami`;
+  const btn = el("button", { type: "button", className: `tc-eye${t.hidden ? " active" : ""}`, title: label },
+    icon(t.hidden ? "i-eye-off" : "i-eye"));
+  btn.setAttribute("aria-label", label);
+  btn.setAttribute("aria-pressed", String(!!t.hidden));
+  btn.draggable = false;
+  btn.addEventListener("click", async ev => {
+    ev.stopPropagation();
+    btn.disabled = true;
+    try {
+      await api("POST", `${roomApi()}/tasks/${t.number}/hidden`, { hidden: !t.hidden });
+    } catch (e) {
+      ui.toast(e.message, "error");
+      btn.disabled = false;
+    }
+  });
+  return btn;
 }
 
 async function moveTask(from, to, refocus = false) {
@@ -485,7 +514,7 @@ function renderStudents(d, groups) {
     const done = progress.filter(p => p?.status === "Approved").length;
     const percent = d.tasks.length ? Math.round(done * 100 / d.tasks.length) : 0;
     // „W toku” – pierwsze odblokowane, jeszcze niezgłoszone zadanie ucznia z otwartą przeglądarką.
-    const current = s.connected ? progress.findIndex(p => p?.status === "New" && !p.locked) + 1 : 0;
+    const current = s.connected ? progress.findIndex((p, i) => p?.status === "New" && !p.locked && !d.tasks[i]?.hidden) + 1 : 0;
 
     const hand = handsByStudent.get(s.id);
     const sub = hand ? el("span", { className: "student-sub help", textContent: "Prosi o pomoc", title: `Prosi o pomoc – ${handTask(hand)}` })
@@ -777,6 +806,7 @@ function openTask(t) {
   $("task-dialog-title").textContent = `Zadanie ${t.number}`;
   $("task-title").value = t.title ?? "";
   $("task-approval").checked = !!t.requiresApproval;
+  $("task-hidden").checked = !!t.hidden;
   taskEditor.html = drafts[""];
   renderTabs();
   $("task-error").textContent = "";
@@ -803,6 +833,7 @@ $("task-form").addEventListener("submit", async ev => {
       description: RichText.sanitize(drafts[""] ?? ""),
       groupDescriptions,
       requiresApproval: $("task-approval").checked,
+      hidden: $("task-hidden").checked,
     });
     await saveTaskFiles(editedTask, save);
     $("task-dialog").close();
@@ -849,7 +880,7 @@ function cellFor(s, t, current) {
     : ["todo", "—", "jeszcze nie zaczęte"];
   const btn = el("button", { type: "button", className: `cell-pill ${kind}`, textContent: text, title: `${s.name} · ${taskLabel(t)}: ${label}` });
   btn.addEventListener("click", () => openCell(s.id, t.number));
-  return el("td", { className: "cell" }, btn);
+  return el("td", { className: `cell${t.hidden ? " hidden-task" : ""}` }, btn);
 }
 
 // ---- Rączka: prośby o pomoc – najdłużej czekający na górze; liczniki odlicza klient od chwili odebrania dashboardu ----

@@ -15,8 +15,9 @@ public enum WorkStatus { New, Submitted, NeedsWork, Approved }
 /// dla grup A/B/C (uczeń widzi treść wspólną i wariant swojej grupy). Klienci przepuszczają HTML przez RichText.sanitize.
 /// </summary>
 /// RequiresApproval: zgłoszenie ucznia czeka na zatwierdzenie nauczyciela (inaczej od razu jest zatwierdzone).
+/// Hidden: zadanie ukryte przed całą klasą – uczeń nie dostaje o nim nic, a w łańcuchu blokad jest pomijane.
 public sealed record TaskItem(int Number, string? Title, string? Description = null, IReadOnlyDictionary<string, string>? GroupDescriptions = null,
-    bool RequiresApproval = false)
+    bool RequiresApproval = false, bool Hidden = false)
 {
     /// <summary>Wszystkie fragmenty treści (wspólna i warianty) – np. do szukania obrazków.</summary>
     public IEnumerable<string?> AllDescriptions() => GroupDescriptions is null ? [Description] : [Description, .. GroupDescriptions.Values];
@@ -310,6 +311,25 @@ public sealed class SessionService
         return true;
     }
 
+    /// <summary>
+    /// Ukrywa zadanie przed całą klasą albo je odkrywa – w dowolnym momencie lekcji. Praca uczniów przy zadaniu zostaje
+    /// (nauczyciel ją widzi, liczy się w statystykach), a po odkryciu uczeń widzi ją znowu.
+    /// </summary>
+    public bool SetTaskHidden(int number, bool hidden)
+    {
+        lock (_lock)
+        {
+            if (!_active || number < 1 || number > _tasks.Count) return false;
+            if (_tasks[number - 1].Hidden == hidden) return true;
+            _tasks[number - 1] = _tasks[number - 1] with { Hidden = hidden };
+            _version++;
+        }
+        Changed?.Invoke();
+        return true;
+    }
+
+    private bool IsHidden(int number) => number >= 1 && number <= _tasks.Count && _tasks[number - 1].Hidden;
+
     public bool RenameTask(int number, string? title)
     {
         lock (_lock)
@@ -327,8 +347,9 @@ public sealed class SessionService
     /// <see cref="FormatException"/>, gdy treść jest za długa albo grupa nieznana.
     /// </summary>
     /// <param name="requiresApproval">Null = bez zmiany. Wyłączenie zatwierdza zgłoszenia, które czekały na nauczyciela.</param>
+    /// <param name="hidden">Null = bez zmiany (zob. <see cref="SetTaskHidden"/>).</param>
     public bool UpdateTask(int number, string? title, string? description, IReadOnlyDictionary<string, string?>? groupDescriptions = null,
-        bool? requiresApproval = null)
+        bool? requiresApproval = null, bool? hidden = null)
     {
         var html = NormalizeDescription(description);
         var groups = NormalizeGroupDescriptions(groupDescriptions);
@@ -337,7 +358,11 @@ public sealed class SessionService
             if (!_active || number < 1 || number > _tasks.Count) return false;
             var task = _tasks[number - 1];
             var approval = requiresApproval ?? task.RequiresApproval;
-            _tasks[number - 1] = task with { Title = NormalizeTitle(title), Description = html, GroupDescriptions = groups, RequiresApproval = approval };
+            _tasks[number - 1] = task with
+            {
+                Title = NormalizeTitle(title), Description = html, GroupDescriptions = groups, RequiresApproval = approval,
+                Hidden = hidden ?? task.Hidden,
+            };
             if (!approval)
                 foreach (var student in _students)
                     if (student.Tasks.TryGetValue(number, out var p) && p.Status == WorkStatus.Submitted)
@@ -427,7 +452,8 @@ public sealed class SessionService
         lock (_lock)
         {
             if (!_active || FindByToken(token) is not { } student) return null;
-            return _files.FirstOrDefault(f => f.Id == id && Visible(f, student) && (f.TaskNumber is not { } n || !IsLocked(student, n)));
+            return _files.FirstOrDefault(f => f.Id == id && Visible(f, student)
+                && (f.TaskNumber is not { } n || !IsHidden(n) && !IsLocked(student, n)));
         }
     }
 
@@ -631,12 +657,16 @@ public sealed class SessionService
     }
 
     /// <summary>
-    /// Zadanie zablokowane: poprzednie nie jest zatwierdzone, a nauczyciel go nie odsłonił ani nie zatwierdził.
-    /// Pierwsze zawsze widać.
+    /// Zadanie zablokowane: poprzednie widoczne zadanie nie jest zatwierdzone, a nauczyciel tego nie odsłonił ani nie zatwierdził.
+    /// Ukryte zadania wypadają z łańcucha; pierwsze widoczne zawsze widać.
     /// </summary>
-    private static bool IsLocked(Student student, int number) =>
-        number > 1 && !student.Approved(number - 1)
-        && !(student.Tasks.TryGetValue(number, out var p) && (p.Unlocked || p.Status == WorkStatus.Approved));
+    private bool IsLocked(Student student, int number)
+    {
+        if (student.Tasks.TryGetValue(number, out var p) && (p.Unlocked || p.Status == WorkStatus.Approved)) return false;
+        var previous = number - 1;
+        while (previous >= 1 && IsHidden(previous)) previous--;
+        return previous >= 1 && !student.Approved(previous);
+    }
 
     /// <summary>
     /// Uczeń zgłasza zadanie jako zakończone, z opcjonalnym tekstem i obrazkami (wysłanymi wcześniej przez <see cref="AddResultImage"/>).
@@ -652,7 +682,7 @@ public sealed class SessionService
         lock (_lock)
         {
             var student = FindByToken(token);
-            if (!_active || student is null || number < 1 || number > _tasks.Count) return "Nie ma takiego zadania.";
+            if (!_active || student is null || number < 1 || number > _tasks.Count || IsHidden(number)) return "Nie ma takiego zadania.";
             if (IsLocked(student, number)) return "To zadanie jest jeszcze zablokowane.";
             if (ids.Any(id => !_resultImages.TryGetValue(id, out var owner) || owner.StudentId != student.Id))
                 return "Nie udało się dołączyć obrazka – wklej go jeszcze raz.";
@@ -678,7 +708,7 @@ public sealed class SessionService
         lock (_lock)
         {
             var student = FindByToken(token);
-            if (!_active || student is null || !student.Tasks.TryGetValue(number, out var p) || !CanWithdraw(p)) return false;
+            if (!_active || student is null || IsHidden(number) || !student.Tasks.TryGetValue(number, out var p) || !CanWithdraw(p)) return false;
             p.Status = p.Reopened;
             p.AutoApproved = false;
             _version++;
@@ -833,9 +863,9 @@ public sealed class SessionService
         return true;
     }
 
-    /// <summary>Pierwsze niezatwierdzone zadanie ucznia (null = wszystkie zatwierdzone) – przy nim zwykle utknął.</summary>
+    /// <summary>Pierwsze widoczne niezatwierdzone zadanie ucznia (null = wszystkie zatwierdzone) – przy nim zwykle utknął.</summary>
     private int? CurrentTask(Student student) =>
-        _tasks.FirstOrDefault(t => !student.Approved(t.Number))?.Number;
+        _tasks.FirstOrDefault(t => !t.Hidden && !student.Approved(t.Number))?.Number;
 
     private HandView ToHand(Student s, DateTime now) =>
         new(s.Id, s.Name, CurrentTask(s), (int)Math.Max(0, (now - s.HandRaisedAt!.Value).TotalSeconds));
@@ -871,7 +901,8 @@ public sealed class SessionService
             }
             // Grup plików nie wysyłamy – uczeń nie powinien po nich poznać swojej grupy.
             var files = _files.Where(f => Visible(f, student)).Select(f => f with { Categories = [] }).ToList();
-            var tasks = _tasks.Select(t =>
+            // Ukrytych zadań uczeń nie dostaje wcale – numery pozostałych zostają jak u nauczyciela.
+            var tasks = _tasks.Where(t => !t.Hidden).Select(t =>
             {
                 var p = student.Tasks.GetValueOrDefault(t.Number);
                 var status = p?.Status ?? WorkStatus.New;
@@ -983,7 +1014,7 @@ public sealed class SessionService
             if (!_active || _lesson is not { } lesson) return null;
             var state = new LessonState(
                 LessonState.CurrentFormat, lesson.ClassName, lesson.Topic, lesson.Date, _rosterOnly,
-                _tasks.Select(t => new LessonStateTask(t.Number, t.Title, t.Description, t.GroupDescriptions, t.RequiresApproval)).ToList(),
+                _tasks.Select(t => new LessonStateTask(t.Number, t.Title, t.Description, t.GroupDescriptions, t.RequiresApproval, t.Hidden)).ToList(),
                 _students.Select(s => new LessonStateStudent(s.FirstName, s.LastName, s.Category, s.Done,
                     s.Tasks.Where(t => t.Key <= _tasks.Count).OrderBy(t => t.Key).Select(t => new LessonStateProgress(
                         t.Key, t.Value.Status, t.Value.Reopened, t.Value.Text, t.Value.Images.ToList(), t.Value.Comment,
@@ -1013,7 +1044,8 @@ public sealed class SessionService
         if (state.Tasks.Count > MaxTasks) throw new FormatException($"Za dużo zadań (maksymalnie {MaxTasks}).");
         // Numery nadajemy po kolei – liczy się kolejność zadań w pliku.
         var tasks = state.Tasks.Select((t, i) => new TaskItem(i + 1, NormalizeTitle(t?.Title), NormalizeDescription(t?.Description),
-            NormalizeGroupDescriptions(t?.GroupDescriptions?.ToDictionary(g => g.Key, g => (string?)g.Value)), t?.RequiresApproval ?? false)).ToList();
+            NormalizeGroupDescriptions(t?.GroupDescriptions?.ToDictionary(g => g.Key, g => (string?)g.Value)), t?.RequiresApproval ?? false,
+            t?.Hidden ?? false)).ToList();
         var resultTypes = new Dictionary<string, string>();
         foreach (var image in state.ResultImages ?? [])
             if (image is not null && IsFileId(image.Id) && ImageTypes.Contains(image.ContentType)) resultTypes[image.Id] = image.ContentType;

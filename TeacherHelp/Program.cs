@@ -323,10 +323,14 @@ lessonApi.MapPost("/tasks/{number:int}/move", (int number, MoveTaskRequest req, 
     room.Session.MoveTask(number, req.To) ? Results.NoContent()
         : Results.Conflict("Kolejność zadań można zmieniać tylko przed rozpoczęciem lekcji – zanim ktoś coś zgłosi."));
 
+// Ukrycie zadania przed całą klasą (i odkrycie) – w dowolnym momencie lekcji.
+lessonApi.MapPost("/tasks/{number:int}/hidden", (int number, HiddenRequest req, Room room) =>
+    room.Session.SetTaskHidden(number, req.Hidden) ? Results.NoContent() : Results.NotFound());
+
 // Panel zadania: tytuł i treść (HTML z edytora; oczyszczana przy wyświetlaniu u nauczyciela i ucznia).
 lessonApi.MapPut("/tasks/{number:int}", (int number, TaskRequest req, Room room) =>
 {
-    try { return room.Session.UpdateTask(number, req.Title, req.Description, req.GroupDescriptions, req.RequiresApproval) ? Results.NoContent() : Results.NotFound(); }
+    try { return room.Session.UpdateTask(number, req.Title, req.Description, req.GroupDescriptions, req.RequiresApproval, req.Hidden) ? Results.NoContent() : Results.NotFound(); }
     catch (FormatException e) { return Results.BadRequest(e.Message); }
 });
 
@@ -653,7 +657,9 @@ record RoomRequest(string? Name);
 record StartRequest(int TaskCount, string? ClassName, string? Topic, bool Overwrite, bool HelpVisible = true);
 record TemplateRequest(string? ClassName, string? Topic, bool Overwrite);
 record MoveTaskRequest(int To);
-record TaskRequest(string? Title, string? Description = null, Dictionary<string, string?>? GroupDescriptions = null, bool? RequiresApproval = null);
+record HiddenRequest(bool Hidden);
+record TaskRequest(string? Title, string? Description = null, Dictionary<string, string?>? GroupDescriptions = null, bool? RequiresApproval = null,
+    bool? Hidden = null);
 record RejectRequest(string? Comment);
 record CategoryRequest(string? Category);
 record HelpVisibleRequest(bool Visible);
