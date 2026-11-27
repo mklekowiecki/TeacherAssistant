@@ -21,11 +21,14 @@ internal sealed class LessonStudent(string id, string? token, string firstName, 
     public DateTime? HandRaisedAt { get; set; }
     /// <summary>Zadanie, przy którym uczeń poprosił o pomoc (null = przycisk w nagłówku – liczy się bieżące zadanie).</summary>
     public int? HandTask { get; set; }
+    /// <summary>Ile razy uczeń pomógł innym – liczy nauczyciel (+/−), zapisywane razem z lekcją.</summary>
+    public int HelpCount { get; set; }
 
     /// <summary>Postęp w zadaniu; brakujący jest tworzony (status New).</summary>
     public TaskProgress Get(int number) => Tasks.TryGetValue(number, out var p) ? p : Tasks[number] = new TaskProgress();
     public WorkStatus StatusOf(int number) => Tasks.TryGetValue(number, out var p) ? p.Status : WorkStatus.New;
     public bool Approved(int number) => StatusOf(number) == WorkStatus.Approved;
+    public Points PointsFor(Scoring scoring) => Points.Of(Tasks.Values.Count(p => p.Status == WorkStatus.Approved), HelpCount, scoring);
     public IReadOnlyList<int> Done => Tasks.Where(t => t.Value.Status == WorkStatus.Approved).Select(t => t.Key).Order().ToList();
 }
 

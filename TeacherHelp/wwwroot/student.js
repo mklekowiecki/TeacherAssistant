@@ -146,6 +146,19 @@ function renderProgress(tasks) {
   $("progress").classList.toggle("complete", tasks.length > 0 && done === tasks.length);
 }
 
+// Punkty ucznia w podziale: za zadania i za pomoc (przy punktacji pomocy 0 – same zadania).
+function renderPoints(view) {
+  const p = view.myPoints;
+  $("points").classList.toggle("hidden", !p);
+  if (!p) return;
+  const parts = [`zadania: ${p.taskPoints}`];
+  if ((view.scoring?.perHelp ?? 1) > 0 || p.helpPoints > 0) parts.push(`pomoc: ${p.helpPoints}`);
+  const total = document.createElement("b");
+  total.textContent = `⭐ ${p.total} pkt`;
+  $("points").replaceChildren(total, ` (${parts.join(" · ")})`);
+  $("points").title = `Zatwierdzone zadania: ${p.taskCount} · pomoc innym: ${p.helpCount}`;
+}
+
 // Status zadania na kafelku i w oknie zadania.
 function statusInfo(t) {
   if (t.locked) return { cls: "locked", label: "🔒 Zablokowane" };
@@ -184,6 +197,7 @@ function render(view, sentToken) {
     return;
   }
   renderWho(view.name);
+  renderPoints(view);
   $("materials").classList.toggle("hidden", view.files.length === 0);
   $("materials-list").replaceChildren(...fileLinks(view.files));
   const tiles = $("tiles");

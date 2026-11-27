@@ -356,6 +356,7 @@ td.actions button { padding: 2px 8px; font-size: .8rem; }
 .lesson-form label.grow { flex: 1; min-width: 220px; }
 .lesson-form #start-class, .lesson-form #import-class { width: 6em; }
 .lesson-form #task-count { width: 6em; }
+.lesson-form .points-input { width: 5em; }
 .lesson-form.stacked { flex-direction: column; align-items: stretch; text-align: left; margin-top: 14px; }
 .lesson-import summary { cursor: pointer; font-weight: 600; }
 .lesson-import[open] summary { margin-bottom: 12px; }
@@ -1038,6 +1039,17 @@ table.students td.progress-cell { min-width: 130px; padding-left: 14px; }
 .row-bar span { display: block; height: 100%; background: var(--info); border-radius: 999px; transition: width .3s; }
 .row-pct { font-size: .8rem; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 2.6em; text-align: right; }
 table.students .row-menu-col { width: 1%; padding-right: 10px; text-align: right; }
+/* ---- Punktacja: licznik pomocy i suma punktów ---- */
+table.students th.help-col, table.students th.points-col, table.students td.points-cell { text-align: center; }
+.help-counter { display: inline-flex; align-items: center; gap: 4px; }
+button.help-step { display: inline-grid; place-items: center; min-height: 0; width: 26px; height: 26px; padding: 0;
+  border-radius: 6px; background: var(--surface); color: inherit; border: 1px solid var(--border); font-weight: 700; }
+button.help-step:hover:not(:disabled) { border-color: var(--accent); }
+button.help-step:disabled { opacity: .35; }
+.help-count { min-width: 1.6em; text-align: center; font-variant-numeric: tabular-nums; font-weight: 600; }
+td.points-cell b { font-variant-numeric: tabular-nums; font-size: 1rem; }
+.points-line { font-size: .95rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.points-line b { color: inherit; font-weight: 700; }
 button.row-menu {
   display: inline-grid; place-items: center; min-height: 0; width: 30px; height: 30px; padding: 0;
   background: transparent; border: 1px solid transparent; color: var(--muted); opacity: .6;

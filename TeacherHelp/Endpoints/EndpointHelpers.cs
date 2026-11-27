@@ -22,6 +22,7 @@ internal static class Messages
 {
     public const string SessionRunning = "Sesja już trwa – najpierw ją zakończ.";
     public const string NoSession = "Brak aktywnej sesji.";
+    public const string BadScoring = "Punkty za zadanie i za pomoc muszą być od 0 do 10.";
     public const string UnsupportedImage = "Obsługiwane obrazki: PNG, JPEG, GIF, WebP.";
     public const string NoSuchSave = "Nie ma takiego zapisu.";
 }

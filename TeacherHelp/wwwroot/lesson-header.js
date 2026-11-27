@@ -54,9 +54,31 @@ $("lesson-menu").addEventListener("click", () => {
     { label: "Lista klasy i grupy", onClick: () => $("roster-dialog").showModal() },
     { label: "Klasa widzi prośby o pomoc", checked: !!d?.helpVisible,
       title: "Uczniowie widzą, kto prosi o pomoc, i mogą kliknąć „Idę pomóc”", onClick: () => setHelpVisible(!d?.helpVisible) },
+    { label: `Punktacja… (zadanie ${d?.scoring?.perTask ?? 1} · pomoc ${d?.scoring?.perHelp ?? 1})`,
+      title: "Ile punktów za zatwierdzone zadanie i za pomoc koledze", onClick: openScoring },
     "-",
     { label: "Zakończ lekcję", danger: true, onClick: endLesson },
   ]);
+});
+
+function openScoring() {
+  const scoring = state.lastDashboard?.scoring ?? { perTask: 1, perHelp: 1 };
+  $("scoring-task").value = scoring.perTask;
+  $("scoring-help").value = scoring.perHelp;
+  $("scoring-error").textContent = "";
+  $("scoring-dialog").showModal();
+}
+
+$("scoring-form").addEventListener("submit", async ev => {
+  if (ev.submitter?.value !== "ok") return; // Anuluj – dialog zamyka się sam
+  ev.preventDefault();
+  $("scoring-error").textContent = "";
+  try {
+    await api("PUT", `${roomApi()}/scoring`, { perTask: Number($("scoring-task").value), perHelp: Number($("scoring-help").value) });
+    $("scoring-dialog").close();
+  } catch (e) {
+    $("scoring-error").textContent = e.message;
+  }
 });
 
 $("code-show").addEventListener("click", () => {

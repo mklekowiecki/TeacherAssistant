@@ -21,8 +21,10 @@ internal static class LessonEndpoints
         {
             if (req.TaskCount < 1 || req.TaskCount > SessionService.MaxTasks)
                 return Results.BadRequest($"Liczba zadań musi być od 1 do {SessionService.MaxTasks}.");
+            if (!Scoring.IsValid(req.PointsPerTask) || !Scoring.IsValid(req.PointsPerHelp)) return Results.BadRequest(BadScoring);
             return await WithNewLesson(req.ClassName, req.Topic, req.Overwrite, room, clock,
-                lesson => Task.FromResult(room.Session.Start(req.TaskCount, lesson, requireApproval: true, helpVisible: req.HelpVisible)));
+                lesson => Task.FromResult(room.Session.Start(req.TaskCount, lesson, requireApproval: true, helpVisible: req.HelpVisible,
+                    scoring: new Scoring(req.PointsPerTask, req.PointsPerHelp))));
         });
 
         // Wznowienie lekcji ze starego pliku CSV (dawny „Eksport CSV” albo wyniki.csv z zapisu) – z klasą i tematem,
@@ -190,6 +192,15 @@ internal static class LessonEndpoints
 
         lessonApi.MapPut("/help-visible", (HelpVisibleRequest req, Room room) =>
             room.Session.SetHelpVisible(req.Visible) ? Results.NoContent() : Results.Conflict(NoSession));
+
+        // Punktacja: stawki za zadanie i za pomoc (zmiana w trakcie lekcji przelicza punkty) oraz licznik pomocy ucznia (+1/−1).
+        lessonApi.MapPut("/scoring", (ScoringRequest req, Room room) =>
+            !Scoring.IsValid(req.PerTask) || !Scoring.IsValid(req.PerHelp) ? Results.BadRequest(BadScoring)
+            : room.Session.SetScoring(req.PerTask, req.PerHelp) ? Results.NoContent() : Results.Conflict(NoSession));
+
+        lessonApi.MapPost("/students/{id}/help", (string id, HelpCountRequest req, Room room) =>
+            req.Delta is not (1 or -1) ? Results.BadRequest("Pomoc można dodać albo odjąć po jednej.")
+            : room.Session.AddHelp(id, req.Delta) ? Results.NoContent() : Results.Conflict("Nie ma takiego ucznia albo nie ma czego odjąć."));
 
         lessonApi.MapPut("/students/{id}/category", (string id, CategoryRequest req, Room room) =>
             room.Session.SetCategory(id, req.Category) ? Results.NoContent() : Results.NotFound());

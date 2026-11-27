@@ -65,7 +65,9 @@ public sealed record StudentView(
     bool RosterOnly = false,
     HandView? MyHand = null,
     bool HelpVisible = false,
-    IReadOnlyList<HandView>? Hands = null);
+    IReadOnlyList<HandView>? Hands = null,
+    Points? MyPoints = null,
+    Scoring? Scoring = null);
 
 /// <summary>
 /// Prośba o pomoc (podniesiona ręka). TaskNumber: pierwsze niezatwierdzone zadanie (null = wszystkie zatwierdzone).
@@ -82,7 +84,26 @@ public sealed record HelpResult(string? Error, IReadOnlyList<string> AskerConnec
 /// </summary>
 /// Done: zadania zatwierdzone. Progress: status każdego zadania (w kolejności zadań).
 public sealed record StudentRow(string Id, string FirstName, string LastName, string Name, bool Connected, IReadOnlyList<int> Done, string? Category = null,
-    IReadOnlyList<StudentTaskRow>? Progress = null);
+    IReadOnlyList<StudentTaskRow>? Progress = null, Points? Points = null);
+
+/// <summary>Punktacja lekcji: punkty za każde zatwierdzone zadanie i za każdą pomoc (liczoną przez nauczyciela). 0 = bez punktów.</summary>
+public sealed record Scoring(int PerTask, int PerHelp)
+{
+    public const int Max = 10;
+    public static readonly Scoring Default = new(1, 1);
+    public static bool IsValid(int points) => points is >= 0 and <= Max;
+}
+
+/// <summary>
+/// Punkty ucznia – zawsze liczone ze stanu: zatwierdzone zadania × <see cref="Scoring.PerTask"/>
+/// i pomoce × <see cref="Scoring.PerHelp"/>. Zmiana punktacji przelicza je wstecz.
+/// </summary>
+public sealed record Points(int TaskCount, int HelpCount, int TaskPoints, int HelpPoints)
+{
+    public int Total => TaskPoints + HelpPoints;
+    public static Points Of(int taskCount, int helpCount, Scoring scoring) =>
+        new(taskCount, helpCount, taskCount * scoring.PerTask, helpCount * scoring.PerHelp);
+}
 
 /// <summary>DoneCount: zatwierdzone; PendingCount: zgłoszone, czekają na nauczyciela.</summary>
 public sealed record TaskStat(int Number, int DoneCount, int Percent, int PendingCount = 0);
@@ -98,7 +119,8 @@ public sealed record Dashboard(
     LessonInfo? Lesson = null,
     IReadOnlyList<HandView>? Hands = null,
     bool HelpVisible = true,
-    bool Started = false);
+    bool Started = false,
+    Scoring? Scoring = null);
 
 /// <summary>RosterOnly: nieużywany (dawniej blokada wpisywania imienia po wczytaniu listy klasy); zostaje dla zgodności klienta.</summary>
 public enum JoinStatus { Ok, NoSession, InvalidName, NameTaken, NotAvailable, RosterOnly }

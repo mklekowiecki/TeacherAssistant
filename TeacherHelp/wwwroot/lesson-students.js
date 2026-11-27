@@ -32,6 +32,9 @@ export function renderStudentsHead(d, groups) {
       return th;
     }),
     el("th", { className: "progress-col", textContent: "Postęp" }),
+    el("th", { className: "help-col", textContent: "Pomoc", title: "Ile razy uczeń pomógł innym – dolicz przyciskiem +, gdy zgłosi pomoc" }),
+    el("th", { className: "points-col", textContent: "Punkty",
+      title: `Zadanie: ${d.scoring?.perTask ?? 1} pkt · pomoc: ${d.scoring?.perHelp ?? 1} pkt (zmienisz w menu „⋯” → Punktacja)` }),
     el("th", { className: "row-menu-col" })));
 }
 
@@ -46,7 +49,7 @@ export function renderStudents(d, groups) {
   const filtered = visible.length !== d.students.length;
   $("student-filter-count").textContent = filtered ? `Widać ${visible.length} z ${d.students.length}` : "";
 
-  const columns = 3 + (groups ? 1 : 0) + d.tasks.length;
+  const columns = 5 + (groups ? 1 : 0) + d.tasks.length;
   if (!visible.length) {
     $("lesson-tbody").replaceChildren(d.students.length === 0
       ? emptyRow(columns, { icon: "👋", title: "Nikt jeszcze nie dołączył", text: "Uczniowie wchodzą pod adres:", code: roomLink(state.room) })
@@ -90,7 +93,34 @@ function studentRow(d, s, groups) {
     ...(groups ? [categoryCell(s)] : []),
     ...d.tasks.map(t => cellFor(s, t, t.number === current)),
     progressCell,
+    helpCell(s),
+    pointsCell(s),
     el("td", { className: "row-menu-col" }, menu));
+}
+
+// Licznik pomocy: nauczyciel dolicza (+) albo cofa (−) pomoc, gdy uczeń zgłosi, że komuś pomógł.
+function helpCell(s) {
+  const count = s.points?.helpCount ?? 0;
+  const minus = el("button", { type: "button", className: "help-step", textContent: "−", disabled: count === 0,
+    title: `Cofnij pomoc: ${s.name}`, ariaLabel: `Cofnij pomoc: ${s.name}` });
+  const plus = el("button", { type: "button", className: "help-step", textContent: "+",
+    title: `Dolicz pomoc: ${s.name}`, ariaLabel: `Dolicz pomoc: ${s.name}` });
+  minus.addEventListener("click", () => changeHelp(s, -1, minus, plus));
+  plus.addEventListener("click", () => changeHelp(s, 1, minus, plus));
+  return el("td", { className: "help-cell" },
+    el("div", { className: "help-counter" }, minus, el("span", { className: "help-count", textContent: count }), plus));
+}
+
+async function changeHelp(s, delta, ...buttons) {
+  for (const b of buttons) b.disabled = true;
+  try { await api("POST", `${roomApi()}/students/${encodeURIComponent(s.id)}/help`, { delta }); }
+  catch (e) { ui.toast(e.message, "error"); for (const b of buttons) b.disabled = false; }
+}
+
+function pointsCell(s) {
+  const p = s.points ?? { taskPoints: 0, helpPoints: 0, total: 0 };
+  return el("td", { className: "points-cell", title: `Zadania: ${p.taskPoints} pkt · pomoc: ${p.helpPoints} pkt` },
+    el("b", { textContent: p.total }));
 }
 
 // Komórka ucznia × zadanie: przycisk w kolorze stanu (legenda pod tabelą).

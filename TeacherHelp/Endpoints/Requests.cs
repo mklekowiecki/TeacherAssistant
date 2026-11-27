@@ -4,7 +4,8 @@ namespace TeacherHelp.Endpoints;
 
 internal sealed record LoginRequest(string? Password);
 internal sealed record RoomRequest(string? Name);
-internal sealed record StartRequest(int TaskCount, string? ClassName, string? Topic, bool Overwrite, bool HelpVisible = true);
+internal sealed record StartRequest(int TaskCount, string? ClassName, string? Topic, bool Overwrite, bool HelpVisible = true,
+    int PointsPerTask = 1, int PointsPerHelp = 1);
 internal sealed record TemplateRequest(string? ClassName, string? Topic, bool Overwrite);
 internal sealed record MoveTaskRequest(int To);
 internal sealed record HiddenRequest(bool Hidden);
@@ -13,4 +14,6 @@ internal sealed record TaskRequest(string? Title, string? Description = null, Di
 internal sealed record RejectRequest(string? Comment);
 internal sealed record CategoryRequest(string? Category);
 internal sealed record HelpVisibleRequest(bool Visible);
+internal sealed record ScoringRequest(int PerTask, int PerHelp);
+internal sealed record HelpCountRequest(int Delta);
 internal sealed record SurveyStartRequest(string?[]? Questions, bool Named);

@@ -67,6 +67,8 @@ onStartSubmit("start-form", "start-error",
     topic: $("start-topic").value,
     overwrite,
     helpVisible: $("start-help-visible").checked,
+    pointsPerTask: Number($("start-points-task").value),
+    pointsPerHelp: Number($("start-points-help").value),
   })),
   () => { $("start-topic").value = ""; });
 

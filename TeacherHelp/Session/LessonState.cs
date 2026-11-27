@@ -48,6 +48,7 @@ public sealed record LessonInfo(string ClassName, string Topic, DateOnly Date)
 /// Files: udostępnione pliki; ich zawartość leży obok, w <c>pliki/{Id}</c> (null w zapisach sprzed etapu z plikami).
 /// Images: obrazki z opisów zadań, w <c>obrazy/{Id}</c>; opis odwołuje się do nich przez <c>api/images/{Id}</c>.
 /// ResultImages: obrazki z rezultatów uczniów, w <c>rezultaty/{Id}</c> (Format 2).
+/// PointsPerTask/PointsPerHelp: punktacja lekcji (null w starszych zapisach = domyślna, po 1 punkcie).
 /// </summary>
 public sealed record LessonState(
     int Format,
@@ -59,7 +60,9 @@ public sealed record LessonState(
     IReadOnlyList<LessonStateStudent> Students,
     IReadOnlyList<LessonStateFile>? Files = null,
     IReadOnlyList<LessonStateImage>? Images = null,
-    IReadOnlyList<LessonStateImage>? ResultImages = null)
+    IReadOnlyList<LessonStateImage>? ResultImages = null,
+    int? PointsPerTask = null,
+    int? PointsPerHelp = null)
 {
     /// <summary>2: statusy zadań i rezultaty uczniów (Progress). Zapisy w formacie 1 mają tylko listę Done.</summary>
     public const int CurrentFormat = 2;
@@ -111,9 +114,12 @@ public sealed record LessonStateImage(string Id, string ContentType);
 /// <summary>Udostępniony plik: Id = nazwa w katalogu <c>pliki/</c>, Name = oryginalna nazwa widoczna dla ucznia.</summary>
 public sealed record LessonStateFile(string Id, string Name, long Size, int? TaskNumber, IReadOnlyList<string>? Categories);
 
-/// <summary>Done: zatwierdzone zadania (jedyny postęp w zapisach formatu 1). Progress: pełny stan zadań (format 2).</summary>
+/// <summary>
+/// Done: zatwierdzone zadania (jedyny postęp w zapisach formatu 1). Progress: pełny stan zadań (format 2).
+/// HelpCount: ile razy uczeń pomógł innym (liczy nauczyciel).
+/// </summary>
 public sealed record LessonStateStudent(string FirstName, string LastName, string? Category, IReadOnlyList<int> Done,
-    IReadOnlyList<LessonStateProgress>? Progress = null);
+    IReadOnlyList<LessonStateProgress>? Progress = null, int HelpCount = 0);
 
 /// <summary>Stan zadania ucznia: ostatnie zgłoszenie (tekst, Id obrazków z <c>rezultaty/</c>), komentarz nauczyciela i flagi.</summary>
 public sealed record LessonStateProgress(

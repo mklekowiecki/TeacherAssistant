@@ -1,17 +1,26 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using static TeacherHelp.Session.LessonInput;
 
 namespace TeacherHelp.Session;
 
 /// <summary>Uczniowie i zadania z pliku CSV – na potrzeby <see cref="LessonCsv.Parse"/> (bez połączeń i tokenów).</summary>
-internal sealed record ImportedLesson(List<TaskItem> Tasks, List<LessonStudent> Students, bool RosterOnly);
+/// Scoring: punktacja z nagłówków kolumn punktów (null = plik bez punktów, np. starszy eksport).
+internal sealed record ImportedLesson(List<TaskItem> Tasks, List<LessonStudent> Students, bool RosterOnly, Scoring? Scoring = null);
 
 /// <summary>
 /// Wyniki lekcji jako CSV dla polskiego Excela (separator „;”, UTF-8 z BOM dodawanym przy zapisie) i wznowienie lekcji
 /// z takiego pliku. Ten sam plik jest w zapisie lekcji jako <c>wyniki.csv</c>.
 /// </summary>
-internal static class LessonCsv
+internal static partial class LessonCsv
 {
+    // Kolumny punktów po kolumnach zadań. Punktacja siedzi w nagłówkach („(×2)”), żeby wróciła przy wznowieniu z CSV.
+    private const string HelpHeader = "Pomoc";
+    private const string TotalHeader = "Punkty razem";
+    private static string TaskPointsHeader(int perTask) => $"Punkty za zadania (×{perTask})";
+    private static string HelpPointsHeader(int perHelp) => $"Punkty za pomoc (×{perHelp})";
+    private const int PointColumns = 4;
+
     public static string Export(Dashboard dashboard)
     {
         // Kolumna „Kategoria” tylko przy podziale na grupy – stare eksporty i lekcje bez grup wyglądają jak dawniej.
@@ -21,6 +30,9 @@ internal static class LessonCsv
         if (withCategory) sb.Append(";Kategoria");
         foreach (var t in dashboard.Tasks)
             sb.Append(';').Append(CsvCodec.Field(t.Title is null ? $"Zadanie {t.Number}" : $"{t.Number}. {t.Title}"));
+        var scoring = dashboard.Scoring ?? Scoring.Default;
+        sb.Append(';').Append(HelpHeader).Append(';').Append(TaskPointsHeader(scoring.PerTask))
+            .Append(';').Append(HelpPointsHeader(scoring.PerHelp)).Append(';').Append(TotalHeader);
         sb.AppendLine();
 
         foreach (var s in dashboard.Students)
@@ -28,6 +40,9 @@ internal static class LessonCsv
             sb.Append(CsvCodec.Field(s.FirstName)).Append(';').Append(CsvCodec.Field(s.LastName));
             if (withCategory) sb.Append(';').Append(s.Category);
             foreach (var t in dashboard.Tasks) sb.Append(';').Append(s.Done.Contains(t.Number) ? "x" : "");
+            var points = s.Points ?? Points.Of(s.Done.Count, 0, scoring);
+            sb.Append(';').Append(points.HelpCount).Append(';').Append(points.TaskPoints)
+                .Append(';').Append(points.HelpPoints).Append(';').Append(points.Total);
             sb.AppendLine();
         }
 
@@ -61,10 +76,11 @@ internal static class LessonCsv
         // Eksport lekcji z podziałem na grupy ma po nazwisku kolumnę „Kategoria” – wtedy wraca też tryb listy klasy.
         var withCategory = header.ElementAtOrDefault(nameColumns)?.Trim() == "Kategoria";
         var firstTask = nameColumns + (withCategory ? 1 : 0);
-        var taskCount = header.Count - firstTask;
+        var scoring = ParseScoring(header, firstTask);
+        var taskCount = header.Count - firstTask - (scoring is null ? 0 : PointColumns);
         if (taskCount < 1) throw new FormatException("W pliku nie ma żadnych zadań.");
         if (taskCount > SessionService.MaxTasks) throw new FormatException($"Za dużo zadań (maksymalnie {SessionService.MaxTasks}).");
-        var tasks = header.Skip(firstTask).Select((h, i) => new TaskItem(i + 1, ParseTaskTitle(h, i + 1))).ToList();
+        var tasks = header.Skip(firstTask).Take(taskCount).Select((h, i) => new TaskItem(i + 1, ParseTaskTitle(h, i + 1))).ToList();
 
         var students = new List<LessonStudent>();
         foreach (var record in records.Skip(1))
@@ -97,10 +113,33 @@ internal static class LessonCsv
             for (var i = 0; i < taskCount; i++)
                 if (record.ElementAtOrDefault(firstTask + i)?.Trim() is { Length: > 0 })
                     student.Get(i + 1).Status = WorkStatus.Approved;
+            // Punkty i tak przeliczą się z zadań – z pliku bierzemy tylko liczbę pomocy.
+            if (scoring is not null && int.TryParse(record.ElementAtOrDefault(firstTask + taskCount)?.Trim(), out var helps))
+                student.HelpCount = Math.Clamp(helps, 0, SessionService.MaxHelpCount);
             students.Add(student);
         }
-        return new ImportedLesson(tasks, students, withCategory);
+        return new ImportedLesson(tasks, students, withCategory, scoring);
     }
+
+    /// <summary>Punktacja z czterech ostatnich kolumn nagłówka; null, gdy plik ich nie ma (starszy eksport).</summary>
+    private static Scoring? ParseScoring(List<string> header, int firstTask)
+    {
+        if (header.Count - firstTask < PointColumns) return null;
+        var tail = header.Skip(header.Count - PointColumns).Select(h => CsvCodec.Unescape(h.Trim())).ToList();
+        if (tail[0] != HelpHeader || tail[3] != TotalHeader) return null;
+        var perTask = PointsIn(tail[1], "Punkty za zadania");
+        var perHelp = PointsIn(tail[2], "Punkty za pomoc");
+        if (perTask is null || perHelp is null)
+            throw new FormatException($"Nieczytelna punktacja w nagłówku – oczekiwano np. „{TaskPointsHeader(1)}” i „{HelpPointsHeader(1)}”.");
+        return new Scoring(perTask.Value, perHelp.Value);
+    }
+
+    private static int? PointsIn(string header, string prefix) =>
+        PointsHeader().Match(header) is { Success: true } m && header.StartsWith(prefix)
+        && int.TryParse(m.Groups[1].Value, out var p) && Scoring.IsValid(p) ? p : null;
+
+    [GeneratedRegex(@"\(×(\d+)\)$")]
+    private static partial Regex PointsHeader();
 
     /// <summary>Nagłówek kolumny zadania: „Zadanie 3” = bez tytułu, „3. Ułamki” = tytuł „Ułamki”.</summary>
     private static string? ParseTaskTitle(string header, int number)

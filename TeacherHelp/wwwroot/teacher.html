@@ -167,6 +167,10 @@
             <label>Klasa <input id="start-class" maxlength="10" placeholder="7b" required autocomplete="off"></label>
             <label class="grow">Temat <input id="start-topic" maxlength="100" placeholder="np. Ułamki zwykłe" required autocomplete="off"></label>
             <label>Liczba zadań <input id="task-count" type="number" min="1" max="200" value="5" required></label>
+            <label title="Punkty za każde zatwierdzone zadanie (0–10). Można zmienić w trakcie lekcji.">Pkt za zadanie
+              <input id="start-points-task" class="points-input" type="number" min="0" max="10" value="1" required></label>
+            <label title="Punkty za każdą pomoc koledze – liczy nauczyciel przyciskami +/− przy uczniu (0–10). Można zmienić w trakcie lekcji.">Pkt za pomoc
+              <input id="start-points-help" class="points-input" type="number" min="0" max="10" value="1" required></label>
             <label class="help-toggle" title="Uczniowie widzą, kto prosi o pomoc, i mogą kliknąć „Idę pomóc”. Można zmienić w trakcie lekcji.">
               <input id="start-help-visible" type="checkbox" checked> Klasa widzi prośby o pomoc</label>
             <button type="submit">Rozpocznij</button>
@@ -291,6 +295,22 @@
         <div class="confirm-actions">
           <button type="submit" value="close" class="secondary">Zamknij</button>
           <button type="button" id="code-copy">Kopiuj link</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="scoring-dialog" class="confirm">
+      <form id="scoring-form" method="dialog" class="confirm-body">
+        <h2>Punktacja</h2>
+        <p class="muted">Zmiana od razu przelicza punkty wszystkich uczniów.</p>
+        <div class="lesson-form stacked">
+          <label>Punkty za zatwierdzone zadanie <input id="scoring-task" type="number" min="0" max="10" required></label>
+          <label>Punkty za pomoc koledze <input id="scoring-help" type="number" min="0" max="10" required></label>
+        </div>
+        <div id="scoring-error" class="error"></div>
+        <div class="confirm-actions">
+          <button type="submit" value="cancel" class="secondary" formnovalidate>Anuluj</button>
+          <button type="submit" value="ok">Zapisz</button>
         </div>
       </form>
     </dialog>

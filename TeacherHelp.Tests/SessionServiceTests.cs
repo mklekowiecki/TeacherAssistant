@@ -287,8 +287,8 @@ public class SessionServiceTests
         s.Submit(token, 1, null, null);
 
         var lines = s.ExportCsv().TrimEnd().Split(Environment.NewLine);
-        Assert.Equal("Imię;Nazwisko;Zadanie 1;\"2. Pętle; for\"", lines[0]);
-        Assert.Equal("'=HYPERLINK();Nowak;x;", lines[1]);
+        Assert.Equal("Imię;Nazwisko;Zadanie 1;\"2. Pętle; for\";Pomoc;Punkty za zadania (×1);Punkty za pomoc (×1);Punkty razem", lines[0]);
+        Assert.Equal("'=HYPERLINK();Nowak;x;;0;1;0;1", lines[1]);
         Assert.Equal("Procent;;100%;0%", lines[2]);
     }
 

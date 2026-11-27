@@ -40,6 +40,8 @@ public sealed class SessionService
     private long _version;
     /// <summary>Klasa widzi prośby o pomoc (i może kliknąć „Idę pomóc”); inaczej widzi je tylko nauczyciel.</summary>
     private bool _helpVisible = true;
+    /// <summary>Punkty za zadanie i za pomoc – ustawiane przy starcie i w trakcie lekcji (punkty przeliczają się wstecz).</summary>
+    private Scoring _scoring = Scoring.Default;
     /// <summary>
     /// Zmiany rąk liczone osobno: dashboard dostaje <c>_version + _helpVersion</c> (suma też rośnie), a zapis lekcji
     /// tylko <c>_version</c> – rączki nie są zapisywane, więc nie powinny wywoływać autozapisu.
@@ -68,13 +70,15 @@ public sealed class SessionService
         get { lock (_lock) return _active ? _lesson : null; }
     }
 
-    public bool Start(int taskCount, LessonInfo? lesson = null, bool requireApproval = false, bool helpVisible = true)
+    public bool Start(int taskCount, LessonInfo? lesson = null, bool requireApproval = false, bool helpVisible = true, Scoring? scoring = null)
     {
         if (taskCount < 1 || taskCount > MaxTasks) throw new ArgumentOutOfRangeException(nameof(taskCount));
+        if (scoring is not null && (!Scoring.IsValid(scoring.PerTask) || !Scoring.IsValid(scoring.PerHelp)))
+            throw new ArgumentOutOfRangeException(nameof(scoring));
         return Mutate(() =>
         {
             if (_active) return false;
-            ResetState(active: true, lesson, helpVisible: helpVisible);
+            ResetState(active: true, lesson, helpVisible: helpVisible, scoring: scoring);
             for (var i = 1; i <= taskCount; i++) _tasks.Add(new TaskItem(i, null, RequiresApproval: requireApproval));
             return true;
         });
@@ -93,11 +97,12 @@ public sealed class SessionService
     /// Czyści cały stan lekcji – wspólne dla <see cref="Start"/>, <see cref="End"/>, <see cref="Import"/> i <see cref="Restore"/>.
     /// Nowe pole stanu lekcji wystarczy dopisać tutaj. Wołać pod blokadą.
     /// </summary>
-    private void ResetState(bool active, LessonInfo? lesson, bool rosterOnly = false, bool helpVisible = true)
+    private void ResetState(bool active, LessonInfo? lesson, bool rosterOnly = false, bool helpVisible = true, Scoring? scoring = null)
     {
         _active = active;
         _rosterOnly = rosterOnly;
         _helpVisible = helpVisible;
+        _scoring = scoring ?? Scoring.Default;
         _lesson = lesson;
         _tasks.Clear();
         _students.Clear();
@@ -667,6 +672,43 @@ public sealed class SessionService
         return true;
     }
 
+    /// <summary>
+    /// Nauczyciel zmienia punktację w trakcie lekcji – punkty wszystkich uczniów przeliczają się od razu.
+    /// False, gdy nie ma sesji albo wartości są spoza 0…<see cref="Scoring.Max"/>.
+    /// </summary>
+    public bool SetScoring(int perTask, int perHelp)
+    {
+        if (!Scoring.IsValid(perTask) || !Scoring.IsValid(perHelp)) return false;
+        lock (_lock)
+        {
+            if (!_active) return false;
+            if (_scoring == new Scoring(perTask, perHelp)) return true;
+            _scoring = new Scoring(perTask, perHelp);
+            _version++;
+        }
+        Changed?.Invoke();
+        return true;
+    }
+
+    public const int MaxHelpCount = 999;
+
+    /// <summary>
+    /// Nauczyciel dolicza uczniowi pomoc (<paramref name="delta"/> = 1) albo ją cofa (−1). Licznik nie schodzi poniżej zera.
+    /// False, gdy nie ma ucznia albo nic się nie zmienia.
+    /// </summary>
+    public bool AddHelp(string studentId, int delta)
+    {
+        if (delta is not (1 or -1)) return false;
+        return Mutate(() =>
+        {
+            if (!_active || _students.FirstOrDefault(s => s.Id == studentId) is not { } student) return false;
+            var count = student.HelpCount + delta;
+            if (count < 0 || count > MaxHelpCount) return false;
+            student.HelpCount = count;
+            return true;
+        });
+    }
+
     /// <summary>Pierwsze widoczne niezatwierdzone zadanie ucznia (null = wszystkie zatwierdzone) – przy nim zwykle utknął.</summary>
     private int? CurrentTask(LessonStudent student) =>
         _tasks.FirstOrDefault(t => !t.Hidden && !student.Approved(t.Number))?.Number;
@@ -722,7 +764,7 @@ public sealed class SessionService
             // Przy wyłączonej widoczności nie wysyłamy cudzych próśb wcale (nie tylko ich nie pokazujemy).
             var hands = _helpVisible ? Hands(now).Where(h => h.StudentId != student.Id).ToList() : [];
             return new StudentView("active", student.Name, tasks, files.Where(f => f.TaskNumber is null).ToList(), [], _rosterOnly,
-                myHand, _helpVisible, hands);
+                myHand, _helpVisible, hands, student.PointsFor(_scoring), _scoring);
         }
     }
 
@@ -733,7 +775,8 @@ public sealed class SessionService
             var students = _students.Select(s => new StudentRow(s.Id, s.FirstName, s.LastName, s.Name, s.Online, s.Done, s.Category,
                 _tasks.Select(t => s.Tasks.GetValueOrDefault(t.Number) is { } p
                     ? new StudentTaskRow(t.Number, p.Status, IsLocked(s, t.Number), p.Text, p.Images.ToList(), p.Comment, p.SubmittedAt, p.Unlocked)
-                    : new StudentTaskRow(t.Number, WorkStatus.New, IsLocked(s, t.Number), null, [], null, null, false)).ToList())).ToList();
+                    : new StudentTaskRow(t.Number, WorkStatus.New, IsLocked(s, t.Number), null, [], null, null, false)).ToList(),
+                s.PointsFor(_scoring))).ToList();
             var stats = _tasks.Select(t =>
             {
                 var done = _students.Count(s => s.Approved(t.Number));
@@ -741,7 +784,7 @@ public sealed class SessionService
                 return new TaskStat(t.Number, done, percent, _students.Count(s => s.StatusOf(t.Number) == WorkStatus.Submitted));
             }).ToList();
             return new Dashboard(_version + _helpVersion, _active, _tasks.ToList(), students, stats, _files.ToList(), _rosterOnly,
-                _active ? _lesson : null, Hands(Now()), _helpVisible, Started());
+                _active ? _lesson : null, Hands(Now()), _helpVisible, Started(), _scoring);
         }
     }
 
@@ -759,11 +802,11 @@ public sealed class SessionService
     /// </summary>
     public bool Import(string csv, LessonInfo? lesson = null)
     {
-        var (tasks, students, rosterOnly) = LessonCsv.Parse(csv);
+        var (tasks, students, rosterOnly, scoring) = LessonCsv.Parse(csv);
         return Mutate(() =>
         {
             if (_active) return false;
-            ResetState(active: true, lesson, rosterOnly);
+            ResetState(active: true, lesson, rosterOnly, scoring: scoring);
             _tasks.AddRange(tasks);
             _students.AddRange(students);
             return true;
@@ -776,7 +819,7 @@ public sealed class SessionService
         lock (_lock)
         {
             if (!_active || _lesson is not { } lesson) return null;
-            var state = LessonStateMapper.ToState(lesson, _rosterOnly, _tasks, _students, _files, _images, _resultImages);
+            var state = LessonStateMapper.ToState(lesson, _rosterOnly, _tasks, _students, _files, _images, _resultImages, _scoring);
             return new LessonSnapshot(_version, state, ExportCsv()); // Lock jest rekurencyjny
         }
     }
@@ -792,7 +835,7 @@ public sealed class SessionService
         return Mutate(() =>
         {
             if (_active) return false;
-            ResetState(active: true, restored.Lesson, restored.RosterOnly);
+            ResetState(active: true, restored.Lesson, restored.RosterOnly, scoring: restored.Scoring);
             _tasks.AddRange(restored.Tasks);
             _students.AddRange(restored.Students);
             _files.AddRange(restored.Files);
