@@ -168,13 +168,142 @@ export function createEditor({ editor, toolbar, imageInput, linkBox, linkInput, 
     }
   });
 
+  const resizer = createImageResizer(editor);
+
   return {
     get busy() { return busy > 0; },
     get html() { return RichText.sanitize(editor.innerHTML); },
     set html(value) {
+      resizer.hide();
       editor.innerHTML = RichText.sanitize(value);
       savedRange = null;
       closeLink();
     },
   };
+}
+
+// Zmiana rozmiaru obrazka w edytorze: kliknięty obrazek dostaje ramkę z uchwytem w rogu (przeciąganie myszką / palcem)
+// i paskiem 25 / 50 / 75 % / Oryginał. Szerokość trafia do atrybutu width w procentach szerokości treści,
+// więc obrazek zajmuje tę samą część ekranu u nauczyciela, ucznia i na projektorze. Ramka leży obok edytora
+// (we wspólnym opakowaniu), a nie w treści – nie trafia do zapisywanego HTML.
+function createImageResizer(editor) {
+  const wrap = document.createElement("div");
+  wrap.className = "editor-wrap";
+  editor.before(wrap);
+  wrap.append(editor);
+
+  const frame = document.createElement("div");
+  frame.className = "img-resize hidden";
+  const bar = document.createElement("div");
+  bar.className = "img-resize-bar";
+  const label = document.createElement("span");
+  label.className = "img-resize-label";
+  for (const [text, value] of [["25%", 25], ["50%", 50], ["75%", 75], ["Oryginał", null]]) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "secondary";
+    b.textContent = text;
+    b.title = value ? `Szerokość ${value}% treści` : "Naturalny rozmiar (najwyżej cała szerokość)";
+    if (value) b.dataset.width = `${value}%`;
+    b.addEventListener("click", () => setWidth(value));
+    bar.append(b);
+  }
+  bar.prepend(label);
+  const handle = document.createElement("span");
+  handle.className = "img-resize-handle";
+  handle.title = "Przeciągnij, aby zmienić rozmiar";
+  frame.append(bar, handle);
+  wrap.append(frame);
+  // Kliknięcia w ramkę nie zabierają fokusu ani zaznaczenia z edytora.
+  frame.addEventListener("mousedown", ev => ev.preventDefault());
+
+  let img = null;
+
+  // Szerokość, do której liczymy procenty: wnętrze bloku z obrazkiem (akapit, komórka tabeli, sam edytor).
+  const available = () => {
+    const parent = img.parentElement;
+    const cs = getComputedStyle(parent);
+    return parent.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  };
+  const percent = () => Math.round(img.offsetWidth / available() * 100);
+
+  function place() {
+    if (!img) return;
+    if (!editor.contains(img)) { hide(); return; }
+    const r = img.getBoundingClientRect();
+    const w = wrap.getBoundingClientRect();
+    const e = editor.getBoundingClientRect();
+    // Obrazek przewinięty poza widoczną część edytora – ramka znika, wraca po przewinięciu.
+    const visible = r.bottom > e.top && r.top < e.bottom;
+    frame.classList.toggle("hidden", !visible);
+    Object.assign(frame.style, {
+      left: `${r.left - w.left}px`, top: `${r.top - w.top}px`, width: `${r.width}px`, height: `${r.height}px`,
+    });
+    frame.classList.toggle("bar-below", r.top - e.top < 44); // przy górnej krawędzi pasek pod obrazkiem
+    label.textContent = `${percent()}%`;
+    const current = img.getAttribute("width");
+    for (const b of bar.querySelectorAll("button")) b.classList.toggle("active", (b.dataset.width || null) === current);
+  }
+
+  function show(target) {
+    img = target;
+    const sel = getSelection(); // zaznaczony obrazek – Delete / Backspace go usuwa
+    const range = document.createRange();
+    range.selectNode(img);
+    sel.removeAllRanges();
+    sel.addRange(range);
+    place();
+  }
+
+  function hide() {
+    img = null;
+    frame.classList.add("hidden");
+  }
+
+  const changed = () => editor.dispatchEvent(new Event("input", { bubbles: true }));
+
+  function setWidth(value) {
+    if (!img) return;
+    if (value) img.setAttribute("width", `${value}%`);
+    else img.removeAttribute("width");
+    place();
+    changed();
+  }
+
+  handle.addEventListener("pointerdown", ev => {
+    if (!img) return;
+    ev.preventDefault();
+    handle.setPointerCapture(ev.pointerId);
+    const startX = ev.clientX;
+    const startWidth = img.offsetWidth;
+    const max = available();
+    const move = e => {
+      const pct = Math.round(Math.min(max, Math.max(1, startWidth + e.clientX - startX)) / max * 100);
+      img.setAttribute("width", `${Math.max(RichText.MIN_IMAGE_WIDTH, Math.min(100, pct))}%`);
+      place();
+    };
+    const up = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", up);
+      handle.removeEventListener("pointercancel", up);
+      place();
+      changed();
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", up);
+    handle.addEventListener("pointercancel", up);
+  });
+
+  editor.addEventListener("click", ev => {
+    if (ev.target instanceof HTMLImageElement) show(ev.target);
+    else hide();
+  });
+  editor.addEventListener("keydown", hide);
+  editor.addEventListener("blur", hide); // ramka nie zabiera fokusu (mousedown wyżej), więc blur = wyjście z edytora
+  editor.addEventListener("scroll", place);
+  editor.addEventListener("input", place);
+  editor.addEventListener("load", place, true); // obrazek doczytał się – inne wymiary
+  addEventListener("resize", place);
+
+  return { hide };
 }

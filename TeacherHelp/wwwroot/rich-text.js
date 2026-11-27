@@ -36,6 +36,16 @@
   const DATA_IMAGE = /^data:image\/(png|jpeg|gif|webp);base64,[a-z0-9+/=\s]+$/i;
   const SAFE_LINK = /^(https?:|mailto:)/i;
 
+  // Szerokość obrazka ustawiona w edytorze: tylko procent szerokości treści, 10–100 (bez atrybutu = naturalny rozmiar).
+  // Piksele (np. z Worda) odpadają – na projektorze i laptopie ucznia wyglądałyby inaczej.
+  const MIN_IMAGE_WIDTH = 10;
+  function imageWidth(value) {
+    const match = /^\s*(\d{1,3})\s*%\s*$/.exec(value ?? "");
+    if (!match) return null;
+    const n = Number(match[1]);
+    return n >= MIN_IMAGE_WIDTH && n <= 100 ? `${n}%` : null;
+  }
+
   function copy(from, to, doc, options) {
     for (const node of from.childNodes) {
       if (node.nodeType === Node.TEXT_NODE) {
@@ -63,6 +73,8 @@
         if (!src) continue;
         el.setAttribute("src", src);
         el.setAttribute("alt", (node.getAttribute("alt") ?? "").slice(0, 200));
+        const width = imageWidth(node.getAttribute("width"));
+        if (width) el.setAttribute("width", width);
       } else if (target === "TD" || target === "TH") {
         for (const name of ["colspan", "rowspan"]) {
           const n = Number(node.getAttribute(name));
@@ -112,5 +124,5 @@
     }
   }
 
-  window.RichText = { sanitize, render, shrinkImage, IMAGE_TYPES };
+  window.RichText = { sanitize, render, shrinkImage, IMAGE_TYPES, MIN_IMAGE_WIDTH };
 })();

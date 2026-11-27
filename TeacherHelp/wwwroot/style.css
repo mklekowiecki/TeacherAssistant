@@ -693,6 +693,24 @@ th.comment, td.comment { text-align: left; white-space: normal; min-width: 240px
 }
 .editor:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
 .editor.busy { cursor: progress; opacity: .8; }
+/* Zmiana rozmiaru obrazka w edytorze (teacher-editor.js): ramka nad obrazkiem, uchwyt w rogu, pasek z procentami. */
+.editor-wrap { position: relative; }
+.editor img { cursor: pointer; }
+.img-resize { position: absolute; z-index: 5; border: 2px solid var(--accent); border-radius: 6px; pointer-events: none; box-sizing: border-box; }
+.img-resize-handle {
+  position: absolute; right: -9px; bottom: -9px; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--accent); border: 3px solid var(--surface); box-shadow: var(--shadow);
+  cursor: nwse-resize; pointer-events: auto; touch-action: none;
+}
+.img-resize-bar {
+  position: absolute; left: 0; bottom: calc(100% + 6px); display: flex; align-items: center; gap: 4px;
+  padding: 4px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface);
+  box-shadow: var(--shadow); pointer-events: auto; white-space: nowrap;
+}
+.img-resize.bar-below .img-resize-bar { bottom: auto; top: calc(100% + 12px); }
+.img-resize-bar button { min-height: 30px; padding: 2px 10px; font-size: .85rem; }
+.img-resize-bar button.active { background: var(--accent); color: var(--accent-text); }
+.img-resize-label { min-width: 64px; padding: 0 6px; font-size: .85rem; font-weight: 700; color: var(--accent); text-align: center; }
 .rich { line-height: 1.5; overflow-wrap: anywhere; }
 .rich > :first-child { margin-top: 0; }
 .rich img { max-width: 100%; height: auto; border-radius: 6px; }
