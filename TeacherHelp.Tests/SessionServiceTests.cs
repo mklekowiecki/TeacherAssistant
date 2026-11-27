@@ -620,4 +620,29 @@ public class SessionServiceTests
         Assert.False(s.GetDashboard().RosterOnly);
         Assert.Empty(s.GetDashboard().Students);
     }
+
+    [Fact]
+    public void Tasks_can_be_reordered_until_someone_submits()
+    {
+        var s = new SessionService();
+        s.Start(3);
+        s.UpdateTask(1, "Pierwsze", null);
+        s.UpdateTask(3, "Trzecie", null);
+        var file = s.AddFile(Guid.NewGuid().ToString("N"), "karta.pdf", 1, 3)!;
+        var token = s.Join("Ala", "Nowak", C()).Token;
+        Assert.False(s.GetDashboard().Started); // uczeń dołączył, ale nic nie zrobił
+
+        Assert.True(s.MoveTask(3, 1));
+        var d = s.GetDashboard();
+        Assert.Equal([1, 2, 3], d.Tasks.Select(t => t.Number));
+        Assert.Equal(["Trzecie", "Pierwsze", null], d.Tasks.Select(t => t.Title));
+        Assert.Equal(1, d.Files.Single(f => f.Id == file.Id).TaskNumber); // plik poszedł z zadaniem
+        Assert.False(s.MoveTask(0, 2));
+        Assert.False(s.MoveTask(1, 4));
+
+        Assert.Null(s.Submit(token, 1, "gotowe", null));
+        Assert.True(s.GetDashboard().Started);
+        Assert.False(s.MoveTask(1, 2));
+        Assert.Equal("Trzecie", s.GetDashboard().Tasks[0].Title);
+    }
 }

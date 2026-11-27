@@ -318,6 +318,11 @@ lessonApi.MapDelete("/saves/{name}", (string name, Room room) =>
 lessonApi.MapPost("/tasks", (TaskRequest req, Room room) =>
     room.Session.AddTask(req.Title, requiresApproval: true) is { } task ? Results.Ok(task) : Results.Conflict("Brak aktywnej sesji lub limit zadań."));
 
+// Przeciąganie kafelków zadań: zadanie {number} na miejsce To. Tylko zanim uczniowie zaczną pracę.
+lessonApi.MapPost("/tasks/{number:int}/move", (int number, MoveTaskRequest req, Room room) =>
+    room.Session.MoveTask(number, req.To) ? Results.NoContent()
+        : Results.Conflict("Kolejność zadań można zmieniać tylko przed rozpoczęciem lekcji – zanim ktoś coś zgłosi."));
+
 // Panel zadania: tytuł i treść (HTML z edytora; oczyszczana przy wyświetlaniu u nauczyciela i ucznia).
 lessonApi.MapPut("/tasks/{number:int}", (int number, TaskRequest req, Room room) =>
 {
@@ -647,6 +652,7 @@ record LoginRequest(string? Password);
 record RoomRequest(string? Name);
 record StartRequest(int TaskCount, string? ClassName, string? Topic, bool Overwrite, bool HelpVisible = true);
 record TemplateRequest(string? ClassName, string? Topic, bool Overwrite);
+record MoveTaskRequest(int To);
 record TaskRequest(string? Title, string? Description = null, Dictionary<string, string?>? GroupDescriptions = null, bool? RequiresApproval = null);
 record RejectRequest(string? Comment);
 record CategoryRequest(string? Category);

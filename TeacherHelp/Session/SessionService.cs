@@ -95,7 +95,8 @@ public sealed record Dashboard(
     bool RosterOnly = false,
     LessonInfo? Lesson = null,
     IReadOnlyList<HandView>? Hands = null,
-    bool HelpVisible = true);
+    bool HelpVisible = true,
+    bool Started = false);
 
 /// <summary>RosterOnly: wczytano listę klasy, więc nie można dopisać się ręcznie – tylko wybrać siebie z listy.</summary>
 public enum JoinStatus { Ok, NoSession, InvalidName, NameTaken, NotAvailable, RosterOnly }
@@ -267,6 +268,46 @@ public sealed class SessionService
         }
         Changed?.Invoke();
         return task;
+    }
+
+    /// <summary>
+    /// Lekcja się zaczęła: ktoś z uczniów coś zgłosił, dostał ocenę albo nauczyciel odsłonił mu zadanie.
+    /// Do tej chwili nauczyciel może zmieniać kolejność zadań (<see cref="MoveTask"/>).
+    /// </summary>
+    private bool Started() => _students.Any(s => s.Tasks.Values.Any(p =>
+        p.Status != WorkStatus.New || p.Unlocked || p.Rejected || p.SubmittedAt is not null || p.Text is not null || p.Images.Count > 0));
+
+    /// <summary>
+    /// Przenosi zadanie <paramref name="from"/> na miejsce <paramref name="to"/> (numery od 1) i numeruje zadania od nowa.
+    /// Pliki zadań idą razem z nimi. Tylko przed rozpoczęciem lekcji – false, gdy uczniowie już pracują albo zły numer.
+    /// </summary>
+    public bool MoveTask(int from, int to)
+    {
+        lock (_lock)
+        {
+            if (!_active || Started() || from < 1 || from > _tasks.Count || to < 1 || to > _tasks.Count) return false;
+            if (from == to) return true;
+            var order = _tasks.ToList();
+            var moved = order[from - 1];
+            order.RemoveAt(from - 1);
+            order.Insert(to - 1, moved);
+            // stary numer → nowy numer
+            var map = order.Select((t, i) => (t.Number, New: i + 1)).ToDictionary(x => x.Number, x => x.New);
+            _tasks.Clear();
+            _tasks.AddRange(order.Select(t => t with { Number = map[t.Number] }));
+            for (var i = 0; i < _files.Count; i++)
+                if (_files[i].TaskNumber is { } n && map.TryGetValue(n, out var renumbered)) _files[i] = _files[i] with { TaskNumber = renumbered };
+            foreach (var student in _students)
+            {
+                var progress = student.Tasks.ToList();
+                student.Tasks.Clear();
+                foreach (var (n, p) in progress)
+                    if (map.TryGetValue(n, out var renumbered)) student.Tasks[renumbered] = p;
+            }
+            _version++;
+        }
+        Changed?.Invoke();
+        return true;
     }
 
     public bool RenameTask(int number, string? title)
@@ -870,7 +911,7 @@ public sealed class SessionService
                 return new TaskStat(t.Number, done, percent, _students.Count(s => s.StatusOf(t.Number) == WorkStatus.Submitted));
             }).ToList();
             return new Dashboard(_version + _helpVersion, _active, _tasks.ToList(), students, stats, _files.ToList(), _rosterOnly,
-                _active ? _lesson : null, Hands(Now()), _helpVisible);
+                _active ? _lesson : null, Hands(Now()), _helpVisible, Started());
         }
     }
 

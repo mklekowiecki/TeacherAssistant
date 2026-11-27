@@ -936,6 +936,11 @@ button.link-btn:hover:not(:disabled) { color: var(--accent); filter: none; }
   transition: border-color .15s, transform .15s;
 }
 .task-card:hover, .task-card:focus-visible { border-color: var(--accent); outline: none; transform: translateY(-1px); }
+/* Przed rozpoczęciem lekcji kafelki można przeciągać (zmiana kolejności zadań). */
+.reorder-hint { margin: 0 0 8px; }
+.task-cards.reorderable .task-card { cursor: grab; }
+.task-cards.reorderable .task-card:active { cursor: grabbing; }
+.task-card.dragging { opacity: .45; border-style: dashed; border-color: var(--accent); transform: none; }
 .tc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px; }
 .tc-num {
   display: grid; place-items: center; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 6px;
