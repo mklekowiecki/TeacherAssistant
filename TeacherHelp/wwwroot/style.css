@@ -1249,7 +1249,8 @@ button.menu-item.danger { color: var(--danger); }
   background: linear-gradient(90deg, transparent 46px, var(--margin-line) 46px 48px, transparent 48px), var(--paper);
   box-shadow: 0 3px 4px rgba(0, 0, 0, .3), 0 18px 40px rgba(0, 0, 0, .35);
 }
-.paper-dialog .note-pin { top: -8px; left: auto; right: 40px; width: 18px; height: 18px; margin: 0; } /* z prawej – nie zasłania zakładek */
+/* Pinezka na górnej krawędzi kartki (36px paddingu okna − 8px), z prawej – nie zasłania zakładek. */
+.paper-dialog .note-pin { position: absolute; z-index: 1; top: 28px; left: auto; right: 46px; width: 18px; height: 18px; margin: 0; }
 
 /* Zakładki: przekładki wystające nad górną krawędź kartki */
 .paper-dialog .task-tabs { position: absolute; top: 4px; left: 70px; gap: 4px; border: 0; }
