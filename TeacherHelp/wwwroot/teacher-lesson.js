@@ -51,29 +51,59 @@ function drawRooms() {
   setTileInfo("lekcja", live ? `Trwające lekcje: ${live}` : rooms.length ? `Pokoje: ${rooms.length} · brak lekcji` : "Brak pokoi", live > 0);
 
   $("rooms-empty").classList.toggle("hidden", rooms.length > 0);
-  $("rooms-wrap").classList.toggle("hidden", rooms.length === 0);
-  $("rooms-list").replaceChildren(...rooms.map(r => {
-    const button = (text, className, onClick, title) => {
-      const b = el("button", { type: "button", className, textContent: text, title: title ?? "" });
-      b.addEventListener("click", onClick);
-      return b;
-    };
-    const remove = button("Usuń", "danger", () => deleteRoom(r),
-      r.lessonActive ? "Najpierw zakończ lekcję w tym pokoju" : "Pokój zniknie z listy (zapisy zostają na dysku)");
-    remove.disabled = r.lessonActive;
-    const state = r.lessonActive
-      ? el("span", { className: "room-live", textContent: r.lesson ? `trwa lekcja: ${r.lesson.className} · ${r.lesson.topic}` : "trwa lekcja" })
-      : el("span", { className: "muted", textContent: "wolny" });
-    return el("tr", {},
-      el("td", { className: "room-name", textContent: r.name }),
-      el("td", {}, el("code", { textContent: r.code })),
-      el("td", {}, state),
-      el("td", {}, el("code", { className: "room-link", textContent: roomLink(r.code) })),
-      el("td", { className: "actions" },
-        button("Wejdź", "", () => { location.hash = `#lekcja/${encodeURIComponent(r.code)}`; }),
-        button("Zmień nazwę", "secondary", () => renameRoom(r)),
-        remove));
-  }));
+  $("rooms-wrap").classList.remove("hidden"); // kafelek „Nowy pokój” jest zawsze
+  $("rooms-list").replaceChildren(...rooms.map(roomTile));
+}
+
+// Kafelek pokoju: nazwa, kod, stan (trwająca lekcja – zielony), link dla uczniów z kopiowaniem, akcje.
+function roomTile(r) {
+  const button = (content, className, onClick, label) => {
+    const b = el("button", { type: "button", className, title: label ?? "" });
+    if (label) b.setAttribute("aria-label", label);
+    b.append(content);
+    b.addEventListener("click", onClick);
+    return b;
+  };
+  const live = r.lessonActive;
+  const remove = button(icon("i-trash"), "icon-button room-delete", () => deleteRoom(r),
+    live ? "Najpierw zakończ lekcję w tym pokoju" : "Usuń pokój (zapisy zostają na dysku)");
+  remove.disabled = live;
+  const link = roomLink(r.code);
+  return el("article", { className: `room-tile${live ? " live" : ""}` },
+    el("div", { className: "room-tile-head" },
+      el("span", { className: `app-icon ${live ? "tone-green" : "tone-blue"}` }, icon("i-door")),
+      el("code", { className: "room-tile-code", title: "Kod pokoju", textContent: r.code })),
+    el("h3", { className: "room-tile-name", textContent: r.name }),
+    el("span", {
+      className: "room-tile-state",
+      textContent: live ? (r.lesson ? `trwa: ${r.lesson.className} · ${r.lesson.topic}` : "trwa lekcja") : "wolny",
+    }),
+    el("div", { className: "room-tile-link" },
+      el("code", { title: link }, el("bdi", { dir: "ltr", textContent: link })), // bdi: adres czytany od lewej mimo direction: rtl
+      button(icon("i-copy"), "icon-button", () => copyLink(link), "Kopiuj link dla uczniów")),
+    el("div", { className: "room-tile-actions" },
+      button("Wejdź", live ? "grow" : "grow secondary", () => { location.hash = `#lekcja/${encodeURIComponent(r.code)}`; }),
+      button(icon("i-edit"), "icon-button", () => renameRoom(r), "Zmień nazwę"),
+      remove));
+}
+
+// navigator.clipboard działa tylko w bezpiecznym kontekście (HTTPS / localhost) – po zwykłym HTTP z sieci szkolnej
+// zostaje stare execCommand("copy") na ukrytym polu tekstowym.
+async function copyLink(link) {
+  let ok = false;
+  try {
+    await navigator.clipboard.writeText(link);
+    ok = true;
+  } catch {
+    const area = el("textarea", { value: link, readOnly: true });
+    area.style.cssText = "position:fixed;top:0;left:0;opacity:0";
+    document.body.append(area);
+    area.select();
+    try { ok = document.execCommand("copy"); } catch { /* zostaje komunikat */ }
+    area.remove();
+  }
+  if (ok) ui.toast("Skopiowano link dla uczniów", "success");
+  else ui.toast("Nie udało się skopiować – zaznacz link i skopiuj ręcznie.", "error");
 }
 
 function renderRoomBar(r) {
@@ -844,14 +874,7 @@ $("code-show").addEventListener("click", () => {
   $("code-dialog").showModal();
 });
 
-$("code-copy").addEventListener("click", async () => {
-  try {
-    await navigator.clipboard.writeText(roomLink(room));
-    ui.toast("Skopiowano link dla uczniów", "success");
-  } catch {
-    ui.toast("Nie udało się skopiować – zaznacz link i skopiuj ręcznie.", "error");
-  }
-});
+$("code-copy").addEventListener("click", () => copyLink(roomLink(room)));
 
 async function addTask() {
   const title = await ui.prompt("Nowe zadanie\nTytuł (można zostawić pusty i uzupełnić później).", "", { yes: "Dodaj" });
