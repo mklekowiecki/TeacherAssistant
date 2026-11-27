@@ -175,7 +175,7 @@ function noteState(t) {
 
 function stampText(t, state, view) {
   if (state === "done") {
-    const per = view.scoring?.perTask ?? 0;
+    const per = view?.scoring?.perTask ?? 0; // w oknie misji (bez view) – bez punktów
     return per > 0 ? `Wykonana +${per}` : "Wykonana";
   }
   if (state === "pending") return "Sprawdzana";
@@ -244,17 +244,6 @@ function drawString() {
   }));
 }
 new ResizeObserver(() => requestAnimationFrame(drawString)).observe($("tiles"));
-
-// Status zadania na kafelku i w oknie zadania.
-function statusInfo(t) {
-  if (t.locked) return { cls: "locked", label: "🔒 Zablokowane" };
-  switch (t.status) {
-    case "Submitted": return { cls: "pending", label: "⏳ Czeka na nauczyciela" };
-    case "NeedsWork": return { cls: "needs", label: "↺ Do poprawy" };
-    case "Approved": return { cls: "done", label: t.requiresApproval ? "✓ Zatwierdzone" : "✓ Zrobione" };
-    default: return { cls: "", label: "" };
-  }
-}
 
 const resultImageUrl = id => `api/result-images/${encodeURIComponent(id)}?token=${encodeURIComponent(storageGet(tokenKey()) ?? "")}`;
 
@@ -455,7 +444,8 @@ const editable = t => t.status === "New" || t.status === "NeedsWork";
 function fillTaskView() {
   const t = lastTasks.find(x => x.number === viewedTask);
   if (!t || t.locked) { $("task-view").close(); return; }
-  $("task-view-title").textContent = t.title ? `${t.number}. ${t.title}` : `Zadanie ${t.number}`;
+  $("task-view-kicker").textContent = `Misja ${t.number}`;
+  $("task-view-title").textContent = t.title || `Zadanie ${t.number}`;
   // Treść wspólna, a pod nią wariant dla grupy ucznia (bez podpisu z nazwą grupy).
   RichText.render(t.description ?? "", $("task-view-body"));
   RichText.render(t.groupDescription ?? "", $("task-view-group"));
@@ -464,10 +454,12 @@ function fillTaskView() {
   $("task-view-files").replaceChildren(...fileLinks(t.files));
   $("task-view-files-box").classList.toggle("hidden", t.files.length === 0);
 
-  const info = statusInfo(t);
-  $("task-view-status").textContent = info.label;
-  $("task-view-status").className = `task-status ${info.cls}`.trim();
-  $("task-view-status").classList.toggle("hidden", !info.label);
+  // Status jako pieczątka – ta sama co na kartce na tablicy.
+  const state = noteState(t);
+  const stamp = stampText(t, state);
+  $("task-view-status").textContent = stamp;
+  $("task-view-status").className = `stamp stamp-${state}`;
+  $("task-view-status").classList.toggle("hidden", !stamp);
   $("task-view-comment").classList.toggle("hidden", !t.comment);
   $("task-view-comment-text").textContent = t.comment ?? "";
   // Po zatwierdzeniu prośba może nadal wisieć – wtedy przycisk zostaje, żeby dało się opuścić rękę.

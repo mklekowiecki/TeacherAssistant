@@ -89,19 +89,25 @@
     </section>
   </main>
 
-  <dialog id="task-view" class="task-dialog">
+  <!-- Okno misji jako kartka z zeszytu: zakładki wystają nad kartką jak przekładki, status to pieczątka,
+       komentarz nauczyciela – żółta karteczka. -->
+  <dialog id="task-view" class="task-dialog paper-dialog">
+    <div id="task-view-tabs" class="task-tabs" role="tablist" aria-label="Misja">
+      <button type="button" role="tab" data-tab="content" class="active">📖 Treść misji</button>
+      <button type="button" role="tab" data-tab="answer">✏️ Twoja odpowiedź</button>
+    </div>
     <form method="dialog" class="task-form">
+      <span class="note-pin" aria-hidden="true"></span>
       <div class="task-view-head">
-        <h2 id="task-view-title"></h2>
+        <div class="task-view-heading">
+          <span id="task-view-kicker" class="note-kicker"></span>
+          <h2 id="task-view-title"></h2>
+        </div>
+        <span id="task-view-status" class="stamp hidden"></span>
         <button id="task-view-hand" type="button" class="hand-button hand-big" aria-pressed="false">✋ Pomóż</button>
       </div>
-      <p id="task-view-status" class="task-status hidden"></p>
       <div id="task-view-comment" class="teacher-comment hidden">
         <b>Nauczyciel:</b> <span id="task-view-comment-text"></span>
-      </div>
-      <div id="task-view-tabs" class="task-tabs" role="tablist" aria-label="Zadanie">
-        <button type="button" role="tab" data-tab="content" class="active">📖 Treść zadania</button>
-        <button type="button" role="tab" data-tab="answer">✏️ Twoja odpowiedź</button>
       </div>
       <div id="tab-content" class="task-panel task-view-content" role="tabpanel">
         <div id="task-view-body" class="rich"></div>
