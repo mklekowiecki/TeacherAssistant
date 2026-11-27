@@ -20,6 +20,19 @@
   };
 
   const SERVER_IMAGE = /^api\/images\/[0-9a-f]{32}$/;
+  const SERVER_IMAGE_PATH = /\/api\/images\/([0-9a-f]{32})$/;
+
+  // Obrazek z naszego serwera jako adres względny (api/images/{id}). Przeglądarka przy kopiowaniu zapisuje w schowku
+  // adres pełny (http://host:port/api/images/…) – bez tej zamiany obrazek skopiowany z innego zadania by znikał.
+  // Adresy z innych serwerów odpadają.
+  function serverImage(src) {
+    if (SERVER_IMAGE.test(src)) return src;
+    let url;
+    try { url = new URL(src, document.baseURI); } catch { return null; }
+    if (url.origin !== location.origin || url.search || url.hash) return null;
+    const match = SERVER_IMAGE_PATH.exec(url.pathname);
+    return match ? `api/images/${match[1]}` : null;
+  }
   const DATA_IMAGE = /^data:image\/(png|jpeg|gif|webp);base64,[a-z0-9+/=\s]+$/i;
   const SAFE_LINK = /^(https?:|mailto:)/i;
 
@@ -45,8 +58,9 @@
         el.setAttribute("target", "_blank");
         el.setAttribute("rel", "noopener noreferrer");
       } else if (target === "IMG") {
-        const src = (node.getAttribute("src") ?? "").trim();
-        if (!SERVER_IMAGE.test(src) && !(options.allowDataImages && DATA_IMAGE.test(src))) continue;
+        const raw = (node.getAttribute("src") ?? "").trim();
+        const src = serverImage(raw) ?? (options.allowDataImages && DATA_IMAGE.test(raw) ? raw : null);
+        if (!src) continue;
         el.setAttribute("src", src);
         el.setAttribute("alt", (node.getAttribute("alt") ?? "").slice(0, 200));
       } else if (target === "TD" || target === "TH") {
