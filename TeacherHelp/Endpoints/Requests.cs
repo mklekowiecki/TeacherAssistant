@@ -15,5 +15,6 @@ internal sealed record RejectRequest(string? Comment);
 internal sealed record CategoryRequest(string? Category);
 internal sealed record HelpVisibleRequest(bool Visible);
 internal sealed record ScoringRequest(int PerTask, int PerHelp);
+internal sealed record ClassTaskRequest(int? Number);
 internal sealed record HelpCountRequest(int Delta);
 internal sealed record SurveyStartRequest(string?[]? Questions, bool Named);

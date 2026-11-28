@@ -129,6 +129,7 @@ function cellFor(s, t, current) {
   const [kind, text, label] = p?.status === "Approved" ? ["yes", "✓", STATUS_LABELS.Approved]
     : p?.status === "Submitted" ? ["pending", "Sprawdź", STATUS_LABELS.Submitted]
     : p?.status === "NeedsWork" ? ["needs", "Popraw", STATUS_LABELS.NeedsWork]
+    : p?.locked && p.held ? ["locked", "Czeka", "czeka na resztę klasy"]
     : p?.locked ? ["locked", "Zablok.", "zablokowane"]
     : current ? ["doing", "W toku", "w toku"]
     : ["todo", "—", "jeszcze nie zaczęte"];

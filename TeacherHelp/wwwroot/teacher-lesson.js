@@ -8,6 +8,7 @@ import { renderHeader, renderFiles, renderRosterState, onSaveStatus } from "./le
 import { renderTaskCards } from "./lesson-tasks.js";
 import { renderStudentsHead, renderStudents } from "./lesson-students.js";
 import { renderHands } from "./lesson-hands.js";
+import { renderClass } from "./lesson-class.js";
 import { renderQueue, fillCell } from "./lesson-review.js";
 import { loadSaves } from "./lesson-saves.js";
 
@@ -44,6 +45,7 @@ function render(d, code) {
   renderHeader(d);
   renderFiles(d);
   renderRosterState(d, groups);
+  renderClass(d);
   renderTaskCards(d);
   renderStudentsHead(d, groups);
   renderHands(d); // przed tabelą uczniów – wiersze pokazują, kto prosi o pomoc

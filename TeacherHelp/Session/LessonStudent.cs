@@ -44,6 +44,10 @@ internal sealed class TaskProgress
     public DateTime? SubmittedAt { get; set; }
     /// <summary>Nauczyciel odsłonił zadanie, choć poprzednie nie jest zatwierdzone.</summary>
     public bool Unlocked { get; set; }
+    /// <summary>
+    /// Zadanie było już otwarte, gdy nauczyciel ustawiał granicę klasy – granica go nie zamyka (zwykła kolejność nadal działa).
+    /// </summary>
+    public bool Kept { get; set; }
     /// <summary>Zatwierdzone samo (zadanie bez zatwierdzania) – uczeń może je cofnąć.</summary>
     public bool AutoApproved { get; set; }
     /// <summary>Zgłoszenie odrzucone („do poprawy”) – uczeń go już nie widzi, nauczyciel tak.</summary>

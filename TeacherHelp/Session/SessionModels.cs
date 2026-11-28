@@ -39,14 +39,19 @@ public sealed record SharedFile(string Id, string Name, long Size, int? TaskNumb
 /// Locked: poprzednie zadanie nie jest jeszcze zatwierdzone – bez treści i plików (serwer ich nie wysyła).
 /// ResultText/ResultImages: ostatnie zgłoszenie (puste po „do poprawy” – uczeń zaczyna od nowa).
 /// Comment: komentarz nauczyciela przy „do poprawy” (zostaje widoczny do zatwierdzenia).
+/// NextHeld: następne zadanie wstrzymuje granica klasy – po zatwierdzeniu tego uczeń „czeka na resztę klasy”.
 /// </summary>
 public sealed record StudentTaskView(int Number, string? Title, bool Done, IReadOnlyList<SharedFile> Files, string? Description = null,
     string? GroupDescription = null, WorkStatus Status = WorkStatus.New, bool Locked = false, bool RequiresApproval = false,
-    string? Comment = null, string? ResultText = null, IReadOnlyList<string>? ResultImages = null, bool CanWithdraw = false);
+    string? Comment = null, string? ResultText = null, IReadOnlyList<string>? ResultImages = null, bool CanWithdraw = false,
+    bool NextHeld = false);
 
-/// <summary>Postęp ucznia w zadaniu dla nauczyciela: ostatnie zgłoszenie (tekst, Id obrazków), komentarz, odsłonięcie.</summary>
+/// <summary>
+/// Postęp ucznia w zadaniu dla nauczyciela: ostatnie zgłoszenie (tekst, Id obrazków), komentarz, odsłonięcie.
+/// Held: zadanie zablokowane tylko przez granicę klasy (poprzednie jest zatwierdzone).
+/// </summary>
 public sealed record StudentTaskRow(int Number, WorkStatus Status, bool Locked, string? Text, IReadOnlyList<string> Images,
-    string? Comment, DateTime? SubmittedAt, bool Unlocked);
+    string? Comment, DateTime? SubmittedAt, bool Unlocked, bool Held = false);
 
 /// <summary>Uczeń bez otwartej przeglądarki (zamknął ją, wznowienie sesji z CSV), do wybrania na ekranie logowania.</summary>
 public sealed record StudentChoice(string Id, string Name);
@@ -55,6 +60,8 @@ public sealed record StudentChoice(string Id, string Name);
 /// Co widzi uczeń. State: "waiting" (brak sesji), "login" (sesja trwa, uczeń niezalogowany), "active".
 /// Disconnected – tylko w stanie "login": uczniowie sesji, za których nikt jeszcze nie wrócił.
 /// RosterOnly – nauczyciel wczytał listę klasy: uczeń wybiera siebie z listy, a kogo na niej nie ma – wpisuje imię i nazwisko.
+/// WaitingForClass: uczeń zrobił, co mógł, i czeka na resztę klasy (może pomagać). HelpersReady: tylko dla ucznia, który nie skończył
+/// zadania klasy – ilu kolegów może mu pomóc (sama liczba, bez nazwisk; 0 przy wyłączonej widoczności próśb).
 /// </summary>
 public sealed record StudentView(
     string State,
@@ -67,7 +74,9 @@ public sealed record StudentView(
     bool HelpVisible = false,
     IReadOnlyList<HandView>? Hands = null,
     Points? MyPoints = null,
-    Scoring? Scoring = null);
+    Scoring? Scoring = null,
+    bool WaitingForClass = false,
+    int HelpersReady = 0);
 
 /// <summary>
 /// Prośba o pomoc (podniesiona ręka). TaskNumber: pierwsze niezatwierdzone zadanie (null = wszystkie zatwierdzone).
@@ -120,7 +129,8 @@ public sealed record Dashboard(
     IReadOnlyList<HandView>? Hands = null,
     bool HelpVisible = true,
     bool Started = false,
-    Scoring? Scoring = null);
+    Scoring? Scoring = null,
+    int? ClassTask = null);
 
 /// <summary>RosterOnly: nieużywany (dawniej blokada wpisywania imienia po wczytaniu listy klasy); zostaje dla zgodności klienta.</summary>
 public enum JoinStatus { Ok, NoSession, InvalidName, NameTaken, NotAvailable, RosterOnly }

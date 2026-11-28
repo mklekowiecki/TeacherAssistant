@@ -236,6 +236,14 @@
 
         <div class="tboard-body">
         <div class="tboard-main">
+        <div id="class-bar" class="class-bar hidden">
+          <div class="class-info">
+            <b>🤝 Klasa idzie razem</b> · <span id="class-state"></span>
+            <div id="class-missing" class="muted"></div>
+          </div>
+          <button id="class-change" type="button" class="secondary">Zmień</button>
+          <button id="class-next" type="button" class="success"></button>
+        </div>
         <p id="reorder-hint" class="muted hint reorder-hint hidden">↔ Przeciągnij kartkę, aby zmienić kolejność misji – można do pierwszego zgłoszenia ucznia.</p>
         <div id="stats" class="task-cards"></div>
 
@@ -315,6 +323,23 @@
         <div class="confirm-actions">
           <button type="submit" value="cancel" class="secondary" formnovalidate>Anuluj</button>
           <button type="submit" value="ok">Zapisz</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="class-dialog" class="confirm">
+      <form id="class-form" method="dialog" class="confirm-body">
+        <h2>Klasa idzie razem</h2>
+        <p class="muted">Kto skończył, czeka na resztę klasy i może pomagać innym. Następne zadanie otwierasz przyciskiem „Idziemy dalej”.
+          Zadania, które uczniowie mają już otwarte, zostają otwarte. Włączenie pokazuje klasie prośby o pomoc.</p>
+        <div class="lesson-form stacked">
+          <label>Klasa jest na zadaniu <select id="class-task"></select></label>
+        </div>
+        <div id="class-error" class="error"></div>
+        <div class="confirm-actions">
+          <button type="submit" value="cancel" class="secondary">Anuluj</button>
+          <button type="submit" id="class-off" value="off" class="secondary">Wyłącz tryb</button>
+          <button type="submit" id="class-save" value="ok">Zapisz</button>
         </div>
       </form>
     </dialog>

@@ -64,7 +64,7 @@ export function fillCell() {
   if (!s || !t || !p) { $("cell-dialog").close(); return; }
   $("cell-title").textContent = `${s.name} · ${taskLabel(t)}`;
   const locked = p.locked && p.status !== "Approved";
-  $("cell-status").textContent = locked ? "🔒 Zablokowane – poprzednie zadanie nie jest zatwierdzone" : STATUS_LABELS[p.status];
+  $("cell-status").textContent = locked ? (p.held ? "🤝 Czeka na resztę klasy – otworzy się po „Idziemy dalej”" : "🔒 Zablokowane – poprzednie zadanie nie jest zatwierdzone") : STATUS_LABELS[p.status];
   $("cell-status").className = "task-status " + ({ Approved: "done", Submitted: "pending", NeedsWork: "needs" }[p.status] ?? "");
   $("cell-comment").classList.toggle("hidden", !p.comment);
   $("cell-comment-text").textContent = p.comment ?? "";

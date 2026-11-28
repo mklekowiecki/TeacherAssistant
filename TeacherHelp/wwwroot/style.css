@@ -1183,6 +1183,13 @@ button.menu-item.danger { color: var(--danger); }
   content: ""; position: absolute; top: -7px; left: 50%; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%;
   background: radial-gradient(circle at 35% 35%, #9cc4ff, #2f6fdf 55%, #0c3a8a); box-shadow: 0 2px 2px rgba(0, 0, 0, .4);
 }
+.board .class-note {
+  padding: 14px; border-radius: 2px; background: #dff0e2; color: var(--paper-text); transform: rotate(-.8deg);
+  box-shadow: 0 2px 3px rgba(0, 0, 0, .25), 0 8px 16px rgba(0, 0, 0, .15);
+}
+.board .class-note h3 { margin: 0 0 6px; font-size: 1rem; }
+.board .class-note p { margin: 0; }
+.board .class-note .hand-button { margin-top: 10px; }
 .board .hands-bar h3 { margin: 0 0 6px; font-size: 1rem; }
 .board .hand-chip {
   display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 6px; padding: 6px 8px;
@@ -1215,7 +1222,7 @@ button.menu-item.danger { color: var(--danger); }
 @media (max-width: 860px) {
   .board-body { grid-template-columns: minmax(0, 1fr); }
   .board-side { order: -1; flex-direction: row; flex-wrap: wrap; align-items: flex-start; padding-top: 6px; }
-  .board-side > .hands-bar, .board-side > .materials { flex: 1 1 220px; }
+  .board-side > .class-note, .board-side > .hands-bar, .board-side > .materials { flex: 1 1 220px; }
   .mission-badge { width: 145px; height: 145px; margin: 0; }
 }
 @media (max-width: 560px) {
@@ -1327,7 +1334,7 @@ button.menu-item.danger { color: var(--danger); }
 
 /* ---- Nauczyciel: trwająca lekcja jako tablica misji (wizytówka, kartki misji, dziennik, karteczki z boku) ---- */
 /* Papier jest jasny także w trybie ciemnym – zmienne motywu nadpisujemy wartościami „na papierze”. */
-.teacher-board :is(.lesson-top, .task-card, .students-card, .reorder-hint) {
+.teacher-board :is(.lesson-top, .class-bar, .task-card, .students-card, .reorder-hint) {
   --surface: var(--paper); --text: var(--paper-text); --muted: var(--paper-muted); --bg: #f4efe2;
   --border: rgba(70, 52, 20, .25); --bar-bg: rgba(70, 52, 20, .09); --accent: #2f6fdf;
   --done: #1f8a4c; --done-bg: #e3f5ea; --danger: #c93030; --danger-bg: #fdecec; --warn: #a86512; --warn-bg: #fdf1df;
@@ -1346,6 +1353,11 @@ button.menu-item.danger { color: var(--danger); }
   box-shadow: 0 2px 3px rgba(0, 0, 0, .25), 0 6px 14px rgba(0, 0, 0, .15);
 }
 .teacher-board button.btn-ghost { background: transparent; }
+.class-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 18px; padding: 12px 16px; border-radius: 3px;
+  background: var(--paper); box-shadow: 0 2px 3px rgba(0, 0, 0, .25), 0 6px 14px rgba(0, 0, 0, .15);
+}
+.class-bar .class-info { flex: 1 1 260px; min-width: 0; }
 .teacher-board .reorder-hint {
   display: inline-block; margin: 0 0 14px; padding: 4px 12px; border-radius: 2px; background: var(--paper); color: var(--muted);
 }

@@ -35,7 +35,7 @@ export function renderTaskCards(d) {
     const side = el("div", { className: "tc-side" });
     if (s.pendingCount) side.append(el("span", { className: "tc-badge", textContent: `${s.pendingCount} czeka` }));
     else if (t.hidden) side.append(el("span", { className: "tc-hidden-tag", textContent: "ukryte" }));
-    else if (lockedForAll) side.append(icon("i-lock", "tc-lock", "Zablokowane u wszystkich – poprzednie zadanie nie jest zatwierdzone"));
+    else if (lockedForAll) side.append(icon("i-lock", "tc-lock", "Zablokowane u wszystkich"));
     side.append(hideButton(t));
     head.append(side);
     const hint = reorder ? " · przeciągnij (albo Alt+←/→), aby zmienić kolejność" : "";

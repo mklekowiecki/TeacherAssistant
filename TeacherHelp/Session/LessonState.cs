@@ -48,6 +48,7 @@ public sealed record LessonInfo(string ClassName, string Topic, DateOnly Date)
 /// Files: udostępnione pliki; ich zawartość leży obok, w <c>pliki/{Id}</c> (null w zapisach sprzed etapu z plikami).
 /// Images: obrazki z opisów zadań, w <c>obrazy/{Id}</c>; opis odwołuje się do nich przez <c>api/images/{Id}</c>.
 /// ResultImages: obrazki z rezultatów uczniów, w <c>rezultaty/{Id}</c> (Format 2).
+/// ClassTask: granica trybu „Klasa idzie razem” (null = wyłączony).
 /// PointsPerTask/PointsPerHelp: punktacja lekcji (null w starszych zapisach = domyślna, po 1 punkcie).
 /// </summary>
 public sealed record LessonState(
@@ -62,7 +63,8 @@ public sealed record LessonState(
     IReadOnlyList<LessonStateImage>? Images = null,
     IReadOnlyList<LessonStateImage>? ResultImages = null,
     int? PointsPerTask = null,
-    int? PointsPerHelp = null)
+    int? PointsPerHelp = null,
+    int? ClassTask = null)
 {
     /// <summary>2: statusy zadań i rezultaty uczniów (Progress). Zapisy w formacie 1 mają tylko listę Done.</summary>
     public const int CurrentFormat = 2;
@@ -79,6 +81,7 @@ public sealed record LessonState(
         RosterOnly = false,
         Students = [],
         ResultImages = [],
+        ClassTask = ClassTask is null ? null : 1, // nowa klasa zaczyna od początku (ukryte zadania pomija SessionService)
     };
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -132,7 +135,8 @@ public sealed record LessonStateProgress(
     DateTime? SubmittedAt = null,
     bool Unlocked = false,
     bool AutoApproved = false,
-    bool Rejected = false);
+    bool Rejected = false,
+    bool Kept = false);
 
 /// <summary>Stan do zapisu razem z wersją sesji (żeby nie zapisywać dwa razy tego samego) i wynikami w CSV.</summary>
 public sealed record LessonSnapshot(long Version, LessonState State, string Csv);

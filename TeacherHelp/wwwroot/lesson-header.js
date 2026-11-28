@@ -5,6 +5,7 @@ import { state, roomApi, roomLink, saveUrl } from "./lesson-state.js";
 import { taskLabel, formatSize, formatDate, groupsLabel } from "./lesson-format.js";
 import { openMenu, copyLink } from "./lesson-ui.js";
 import { setHelpVisible } from "./lesson-hands.js";
+import { openClassDialog } from "./lesson-class.js";
 import { renderTaskFiles, uploadFiles } from "./lesson-task-dialog.js";
 
 export function renderHeader(d) {
@@ -54,6 +55,8 @@ $("lesson-menu").addEventListener("click", () => {
     { label: "Lista klasy i grupy", onClick: () => $("roster-dialog").showModal() },
     { label: "Klasa widzi prośby o pomoc", checked: !!d?.helpVisible,
       title: "Uczniowie widzą, kto prosi o pomoc, i mogą kliknąć „Idę pomóc”", onClick: () => setHelpVisible(!d?.helpVisible) },
+    { label: "Klasa idzie razem…", checked: d?.classTask != null,
+      title: "Kto skończył, czeka na resztę klasy i może pomagać – następne zadanie otwierasz Ty", onClick: openClassDialog },
     { label: `Punktacja… (zadanie ${d?.scoring?.perTask ?? 1} · pomoc ${d?.scoring?.perHelp ?? 1})`,
       title: "Ile punktów za zatwierdzone zadanie i za pomoc koledze", onClick: openScoring },
     "-",

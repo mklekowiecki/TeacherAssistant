@@ -193,6 +193,10 @@ internal static class LessonEndpoints
         lessonApi.MapPut("/help-visible", (HelpVisibleRequest req, Room room) =>
             room.Session.SetHelpVisible(req.Visible) ? Results.NoContent() : Results.Conflict(NoSession));
 
+        // „Klasa idzie razem”: klasa jest na zadaniu Number, dalsze otwiera nauczyciel („Idziemy dalej” = następny numer); null wyłącza.
+        lessonApi.MapPut("/class-task", (ClassTaskRequest req, Room room) =>
+            room.Session.SetClassTask(req.Number) ? Results.NoContent() : Results.Conflict("Nie ma takiego widocznego zadania albo lekcja nie trwa."));
+
         // Punktacja: stawki za zadanie i za pomoc (zmiana w trakcie lekcji przelicza punkty) oraz licznik pomocy ucznia (+1/−1).
         lessonApi.MapPut("/scoring", (ScoringRequest req, Room room) =>
             !Scoring.IsValid(req.PerTask) || !Scoring.IsValid(req.PerHelp) ? Results.BadRequest(BadScoring)

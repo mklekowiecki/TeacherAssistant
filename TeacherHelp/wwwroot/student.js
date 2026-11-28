@@ -183,6 +183,8 @@ function stampText(t, state, view) {
   return "";
 }
 
+const waitsForClass = t => t.status === "Approved" && t.nextHeld;
+
 function noteFor(t, view, current) {
   const state = noteState(t);
   const el = (tag, className, text) => Object.assign(document.createElement(tag), { className, textContent: text });
@@ -192,7 +194,10 @@ function noteFor(t, view, current) {
   btn.style.setProperty("--tilt", `${NOTE_TILT[t.number % NOTE_TILT.length]}deg`);
   btn.dataset.number = t.number;
   btn.disabled = t.locked;
-  btn.title = t.locked ? "Odblokuje się, gdy zakończysz poprzednią misję" : "Otwórz misję";
+  // Poprzednia misja zrobiona, tę wstrzymuje tylko granica klasy.
+  const held = t.locked && view.tasks.some((p, i) => view.tasks[i + 1] === t && waitsForClass(p));
+  btn.title = held ? "Otworzy ją nauczyciel, gdy klasa pójdzie dalej"
+    : t.locked ? "Odblokuje się, gdy zakończysz poprzednią misję" : "Otwórz misję";
   btn.append(el("span", "note-pin", ""));
   const kicker = el("span", "note-kicker", `Misja ${t.number}`);
   if (t.files.length && !t.locked) {
@@ -203,10 +208,11 @@ function noteFor(t, view, current) {
   }
   btn.append(kicker);
   if (t.locked) {
-    btn.append(el("span", "note-title", "🔒 Zablokowana"), el("span", "note-sub", "Odblokuje się po poprzedniej misji"));
+    btn.append(el("span", "note-title", "🔒 Zablokowana"), el("span", "note-sub", held ? "Otworzy się, gdy klasa pójdzie dalej" : "Odblokuje się po poprzedniej misji"));
   } else {
     btn.append(el("span", "note-title", t.title || `Zadanie ${t.number}`));
     if (current) btn.append(el("span", "note-sub note-now", "▶ Bieżąca misja"));
+    if (waitsForClass(t)) btn.append(el("span", "note-sub", "🤝 Czeka na resztę klasy"));
     if (state === "needs" && t.comment) btn.append(el("span", "note-sub", "💬 Uwaga od nauczyciela"));
   }
   const stamp = stampText(t, state, view);
@@ -279,6 +285,7 @@ function render(view, sentToken) {
   const current = view.tasks.find(t => !t.locked && editable(t))?.number;
   $("tiles").replaceChildren(...view.tasks.map(t => noteFor(t, view, t.number === current)));
   renderHands(view);
+  renderClassNote(view, current);
   renderProgress(view.tasks);
   celebrateApproved(view.tasks);
   lastTasks = view.tasks;
@@ -371,6 +378,29 @@ function renderHands(view) {
     return chip;
   }));
 }
+
+// Tryb „Klasa idzie razem”: kto skończył, dowiaduje się, że może pomagać; kto jeszcze pracuje – że może poprosić o pomoc.
+let classNoteTask = null;
+
+function renderClassNote(view, current) {
+  const helpers = view.helpersReady ?? 0;
+  const canAsk = !view.waitingForClass && helpers > 0 && !view.myHand && current != null;
+  classNoteTask = canAsk ? current : null;
+  $("class-note").classList.toggle("hidden", !view.waitingForClass && !canAsk);
+  $("class-note-hand").classList.toggle("hidden", !canAsk);
+  if (view.waitingForClass) {
+    $("class-note-title").textContent = "🤝 Czekasz na resztę klasy";
+    $("class-note-text").textContent = !view.helpVisible ? "Następną misję otworzy nauczyciel."
+      : view.hands?.length ? "Gotowe! Ktoś prosi o pomoc – zobacz prośby i kliknij „Idę pomóc”."
+      : "Gotowe! Gdy ktoś poprosi o pomoc, zobaczysz to tutaj.";
+  } else if (canAsk) {
+    $("class-note-title").textContent = "Potrzebujesz pomocy?";
+    const few = helpers % 10 >= 2 && helpers % 10 <= 4 && !(helpers % 100 >= 12 && helpers % 100 <= 14);
+    $("class-note-text").textContent = helpers === 1 ? "1 osoba może Ci pomóc."
+      : few ? `${helpers} osoby mogą Ci pomóc.` : `${helpers} osób może Ci pomóc.`;
+  }
+}
+$("class-note-hand").addEventListener("click", () => { if (classNoteTask) toggleHand(classNoteTask, $("class-note-hand")); });
 
 async function toggleHand(number, btn) {
   const lower = !!myHand && myHand.taskNumber === number;
@@ -471,7 +501,9 @@ function fillTaskView() {
   $("result-view").classList.toggle("hidden", canEdit);
   $("result-withdraw").classList.toggle("hidden", !t.canWithdraw);
   $("result-submit").textContent = t.requiresApproval ? "Wyślij do sprawdzenia" : "Zakończ zadanie ✓";
-  $("result-hint").textContent = t.requiresApproval
+  $("result-hint").textContent = t.nextHeld
+    ? (t.requiresApproval ? "Nauczyciel sprawdzi zgłoszenie. " : "Odpowiedź nie jest obowiązkowa. ") + "Następne zadanie otworzy się, gdy klasa pójdzie dalej."
+    : t.requiresApproval
     ? "Nauczyciel sprawdzi zgłoszenie – następne zadanie odblokuje się po zatwierdzeniu."
     : "Odpowiedź nie jest obowiązkowa. Następne zadanie odblokuje się po zakończeniu tego.";
   if (canEdit) {

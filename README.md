@@ -142,6 +142,11 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   Uczeń może cofnąć zgłoszenie, dopóki nauczyciel go nie rozpatrzył (i zadanie zatwierdzone samo).
 - **Kolejne zadanie jest zablokowane** (🔒, sam tytuł – serwer nie wysyła treści ani plików), dopóki poprzednie nie jest
   zatwierdzone. Nauczyciel może je odsłonić uczniowi albo zatwierdzić zadanie bez zgłoszenia.
+- **Klasa idzie razem** (menu „⋯”, domyślnie wyłączone): nauczyciel wskazuje, na którym zadaniu jest klasa. Kto je skończył,
+  ma punkty od razu, ale *czeka na resztę klasy* – następne zadanie otwiera dopiero „Idziemy dalej”. Pozostali kończą
+  swoim tempem i do granicy przechodzą bez czekania. Zadań już otwartych granica nie zamyka, a „odsłoń” ją omija.
+  Włączenie trybu pokazuje klasie prośby o pomoc: czekający widzą zachętę do pomagania, a pracujący – ilu kolegów może
+  im pomóc (bez nazwisk). Granica zapisuje się z lekcją; w szablonie zaczyna od pierwszego widocznego zadania.
 - **Kolejka „Czeka na zatwierdzenie”** nad statystykami: zgłoszenia od najstarszego, z odpowiedzią ucznia,
   przyciski „Zatwierdź” i „Do poprawy”. Kliknięcie komórki tabeli (uczeń × zadanie) otwiera okno z ostatnim
   zgłoszeniem i akcjami: zatwierdź (także bez zgłoszenia), do poprawy, odsłoń zablokowane zadanie.
@@ -388,6 +393,7 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 | GET    | `/api/teacher/rooms/{kod}/saves/{nazwa}/zip` | zapis jako ZIP (trwająca lekcja – po zapisaniu) |
 | POST   | `/api/teacher/rooms/{kod}/saves/import?overwrite=` (treść: plik ZIP) | wczytanie lekcji z ZIP-a (409 `{exists}`) |
 | POST   | `/api/teacher/rooms/{kod}/tasks` `{title?}` | dodaj zadanie |
+| PUT    | `/api/teacher/rooms/{kod}/class-task` `{number}` | „Klasa idzie razem”: numer zadania klasy (null wyłącza) |
 | PUT    | `/api/teacher/rooms/{kod}/tasks/{n}` `{title?, description?, groupDescriptions?: {A?, B?, C?}, requiresApproval?}` | tytuł, treść wspólna, warianty dla grup (HTML), zatwierdzanie |
 | POST   | `/api/teacher/rooms/{kod}/students/{id}/tasks/{n}/approve` | zatwierdź zadanie (także bez zgłoszenia) |
 | POST   | `/api/teacher/rooms/{kod}/students/{id}/tasks/{n}/reject` `{comment}` | do poprawy z komentarzem |

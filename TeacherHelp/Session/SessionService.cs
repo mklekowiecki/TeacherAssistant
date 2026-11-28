@@ -43,6 +43,11 @@ public sealed class SessionService
     /// <summary>Punkty za zadanie i za pomoc – ustawiane przy starcie i w trakcie lekcji (punkty przeliczają się wstecz).</summary>
     private Scoring _scoring = Scoring.Default;
     /// <summary>
+    /// Tryb „Klasa idzie razem”: numer zadania, na którym jest klasa (granica) – dalsze otwiera dopiero nauczyciel.
+    /// Null = tryb wyłączony, każdy idzie swoim tempem.
+    /// </summary>
+    private int? _classTask;
+    /// <summary>
     /// Zmiany rąk liczone osobno: dashboard dostaje <c>_version + _helpVersion</c> (suma też rośnie), a zapis lekcji
     /// tylko <c>_version</c> – rączki nie są zapisywane, więc nie powinny wywoływać autozapisu.
     /// </summary>
@@ -103,6 +108,7 @@ public sealed class SessionService
         _rosterOnly = rosterOnly;
         _helpVisible = helpVisible;
         _scoring = scoring ?? Scoring.Default;
+        _classTask = null;
         _lesson = lesson;
         _tasks.Clear();
         _students.Clear();
@@ -172,7 +178,11 @@ public sealed class SessionService
                 var progress = student.Tasks.ToList();
                 student.Tasks.Clear();
                 foreach (var (n, p) in progress)
-                    if (map.TryGetValue(n, out var renumbered)) student.Tasks[renumbered] = p;
+                    if (map.TryGetValue(n, out var renumbered))
+                    {
+                        p.Kept = false; // granica to miejsce w kolejności – po zmianie kolejności nic jeszcze nie jest zaczęte
+                        student.Tasks[renumbered] = p;
+                    }
                 if (student.HandTask is { } h) student.HandTask = map.TryGetValue(h, out var nh) ? nh : null;
             }
             _version++;
@@ -461,14 +471,62 @@ public sealed class SessionService
 
     /// <summary>
     /// Zadanie zablokowane: poprzednie widoczne zadanie nie jest zatwierdzone, a nauczyciel tego nie odsłonił ani nie zatwierdził.
-    /// Ukryte zadania wypadają z łańcucha; pierwsze widoczne zawsze widać.
+    /// Także gdy zadanie jest za granicą klasy (<see cref="SetClassTask"/>). Ukryte zadania wypadają z łańcucha; pierwsze widoczne zawsze widać.
     /// </summary>
     private bool IsLocked(LessonStudent student, int number)
     {
         if (student.Tasks.TryGetValue(number, out var p) && (p.Unlocked || p.Status == WorkStatus.Approved)) return false;
         var previous = number - 1;
         while (previous >= 1 && IsHidden(previous)) previous--;
-        return previous >= 1 && !student.Approved(previous);
+        return previous >= 1 && (!student.Approved(previous) || IsHeld(student, number));
+    }
+
+    /// <summary>Zadanie jest za granicą klasy, a uczeń nie miał go jeszcze otwartego. Sama granica – bez zwykłej kolejności.</summary>
+    private bool IsHeld(LessonStudent student, int number) =>
+        _classTask is { } limit && number > limit && !(student.Tasks.TryGetValue(number, out var p) && p.Kept);
+
+    /// <summary>Następne widoczne zadanie po <paramref name="number"/> wstrzymuje uczniowi granica klasy.</summary>
+    private bool NextHeld(LessonStudent student, int number) =>
+        _tasks.FirstOrDefault(t => t.Number > number && !t.Hidden) is { } next && IsHeld(student, next.Number) && IsLocked(student, next.Number);
+
+    /// <summary>Uczeń czeka na resztę klasy: wszystkie otwarte zadania ma zatwierdzone, a następne wstrzymuje tylko granica.</summary>
+    private bool WaitsForClass(LessonStudent student)
+    {
+        if (_classTask is null) return false;
+        var open = _tasks.Where(t => !t.Hidden && !IsLocked(student, t.Number)).ToList();
+        return open.Count > 0 && open.All(t => student.Approved(t.Number)) && open.Any(t => NextHeld(student, t.Number));
+    }
+
+    /// <summary>Granica jako widoczne zadanie: gdy nauczyciel je ukrył – poprzednie widoczne, a gdy takiego nie ma, pierwsze widoczne.</summary>
+    private int? VisibleClassTask() => _classTask is { } limit
+        ? (_tasks.LastOrDefault(t => !t.Hidden && t.Number <= limit) ?? _tasks.FirstOrDefault(t => !t.Hidden))?.Number ?? limit
+        : null;
+
+    /// <summary>
+    /// Tryb „Klasa idzie razem”: klasa jest na zadaniu <paramref name="number"/>, dalsze się nie otwierają; null wyłącza tryb.
+    /// Zadania już otwarte zostają otwarte. Włączenie trybu pokazuje klasie prośby o pomoc. False, gdy nie ma sesji
+    /// albo widocznego zadania o tym numerze.
+    /// </summary>
+    public bool SetClassTask(int? number)
+    {
+        lock (_lock)
+        {
+            if (!_active || number is { } n && (n < 1 || n > _tasks.Count || IsHidden(n))) return false;
+            if (_classTask == number) return true;
+            if (number is { } limit)
+                foreach (var student in _students)
+                    foreach (var open in _tasks.Where(t => t.Number > limit && !t.Hidden && !IsLocked(student, t.Number)).ToList())
+                        student.Get(open.Number).Kept = true;
+            if (_classTask is null && !_helpVisible)
+            {
+                _helpVisible = true;
+                _helpVersion++;
+            }
+            _classTask = number;
+            _version++;
+        }
+        Changed?.Invoke();
+        return true;
     }
 
     /// <summary>
@@ -757,16 +815,25 @@ public sealed class SessionService
                     files.Where(f => f.TaskNumber == t.Number).ToList(), t.Description,
                     student.Category is { } c && t.GroupDescriptions?.GetValueOrDefault(c) is { } variant ? variant : null,
                     status, false, t.RequiresApproval, comment,
-                    showResult ? p!.Text : null, showResult ? p!.Images.ToList() : [], p is not null && p.CanWithdraw);
+                    showResult ? p!.Text : null, showResult ? p!.Images.ToList() : [], p is not null && p.CanWithdraw,
+                    NextHeld(student, t.Number));
             }).ToList();
             var now = Now();
             var myHand = student.HandRaisedAt.HasValue ? ToHand(student, now) : null;
             // Przy wyłączonej widoczności nie wysyłamy cudzych próśb wcale (nie tylko ich nie pokazujemy).
             var hands = _helpVisible ? Hands(now).Where(h => h.StudentId != student.Id).ToList() : [];
             return new StudentView("active", student.Name, tasks, files.Where(f => f.TaskNumber is null).ToList(), [], _rosterOnly,
-                myHand, _helpVisible, hands, student.PointsFor(_scoring), _scoring);
+                myHand, _helpVisible, hands, student.PointsFor(_scoring), _scoring, WaitsForClass(student), HelpersFor(student));
         }
     }
+
+    /// <summary>
+    /// Ilu połączonych uczniów czeka na resztę klasy i może pomóc uczniowi, który nie skończył zadania klasy.
+    /// Sama liczba – nikt nie dowiaduje się, kto skończył, a kto nie.
+    /// </summary>
+    private int HelpersFor(LessonStudent student) =>
+        _helpVisible && VisibleClassTask() is { } task && !student.Approved(task)
+            ? _students.Count(s => s != student && s.Online && !s.HandRaisedAt.HasValue && WaitsForClass(s)) : 0;
 
     public Dashboard GetDashboard()
     {
@@ -774,8 +841,8 @@ public sealed class SessionService
         {
             var students = _students.Select(s => new StudentRow(s.Id, s.FirstName, s.LastName, s.Name, s.Online, s.Done, s.Category,
                 _tasks.Select(t => s.Tasks.GetValueOrDefault(t.Number) is { } p
-                    ? new StudentTaskRow(t.Number, p.Status, IsLocked(s, t.Number), p.Text, p.Images.ToList(), p.Comment, p.SubmittedAt, p.Unlocked)
-                    : new StudentTaskRow(t.Number, WorkStatus.New, IsLocked(s, t.Number), null, [], null, null, false)).ToList(),
+                    ? new StudentTaskRow(t.Number, p.Status, IsLocked(s, t.Number), p.Text, p.Images.ToList(), p.Comment, p.SubmittedAt, p.Unlocked, HeldOnly(s, t.Number))
+                    : new StudentTaskRow(t.Number, WorkStatus.New, IsLocked(s, t.Number), null, [], null, null, false, HeldOnly(s, t.Number))).ToList(),
                 s.PointsFor(_scoring))).ToList();
             var stats = _tasks.Select(t =>
             {
@@ -784,8 +851,13 @@ public sealed class SessionService
                 return new TaskStat(t.Number, done, percent, _students.Count(s => s.StatusOf(t.Number) == WorkStatus.Submitted));
             }).ToList();
             return new Dashboard(_version + _helpVersion, _active, _tasks.ToList(), students, stats, _files.ToList(), _rosterOnly,
-                _active ? _lesson : null, Hands(Now()), _helpVisible, Started(), _scoring);
+                _active ? _lesson : null, Hands(Now()), _helpVisible, Started(), _scoring, VisibleClassTask());
         }
+
+        // Zablokowane tylko przez granicę klasy – poprzednie widoczne zadanie jest zatwierdzone.
+        bool HeldOnly(LessonStudent s, int number) =>
+            IsHeld(s, number) && IsLocked(s, number)
+            && _tasks.LastOrDefault(t => !t.Hidden && t.Number < number) is { } previous && s.Approved(previous.Number);
     }
 
     /// <summary>
@@ -819,7 +891,7 @@ public sealed class SessionService
         lock (_lock)
         {
             if (!_active || _lesson is not { } lesson) return null;
-            var state = LessonStateMapper.ToState(lesson, _rosterOnly, _tasks, _students, _files, _images, _resultImages, _scoring);
+            var state = LessonStateMapper.ToState(lesson, _rosterOnly, _tasks, _students, _files, _images, _resultImages, _scoring, _classTask);
             return new LessonSnapshot(_version, state, ExportCsv()); // Lock jest rekurencyjny
         }
     }
@@ -836,6 +908,7 @@ public sealed class SessionService
         {
             if (_active) return false;
             ResetState(active: true, restored.Lesson, restored.RosterOnly, scoring: restored.Scoring);
+            _classTask = restored.ClassTask;
             _tasks.AddRange(restored.Tasks);
             _students.AddRange(restored.Students);
             _files.AddRange(restored.Files);

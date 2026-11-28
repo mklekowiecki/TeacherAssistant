@@ -12,7 +12,8 @@ internal sealed record RestoredLesson(
     List<SharedFile> Files,
     Dictionary<string, string> Images,
     Dictionary<string, (string StudentId, string Type)> ResultImages,
-    Scoring Scoring);
+    Scoring Scoring,
+    int? ClassTask = null);
 
 /// <summary>
 /// Przekłada stan lekcji z pamięci na zapis (<c>lekcja.json</c>) i z powrotem. Przy odczycie sprawdza i normalizuje
@@ -23,7 +24,7 @@ internal static partial class LessonStateMapper
     /// <summary>Zapis lekcji. Wołać pod blokadą sesji – czyta uczniów i postęp wprost z pamięci.</summary>
     public static LessonState ToState(LessonInfo lesson, bool rosterOnly, IReadOnlyList<TaskItem> tasks, IReadOnlyList<LessonStudent> students,
         IReadOnlyList<SharedFile> files, IReadOnlyDictionary<string, string> images,
-        IReadOnlyDictionary<string, (string StudentId, string Type)> resultImages, Scoring scoring)
+        IReadOnlyDictionary<string, (string StudentId, string Type)> resultImages, Scoring scoring, int? classTask = null)
     {
         // Tylko obrazki użyte w opisach – usunięte z opisu znikają z zapisu.
         var used = ReferencedImages(tasks.SelectMany(t => t.AllDescriptions()));
@@ -35,11 +36,11 @@ internal static partial class LessonStateMapper
             students.Select(s => new LessonStateStudent(s.FirstName, s.LastName, s.Category, s.Done,
                 s.Tasks.Where(t => t.Key <= tasks.Count).OrderBy(t => t.Key).Select(t => new LessonStateProgress(
                     t.Key, t.Value.Status, t.Value.Reopened, t.Value.Text, t.Value.Images.ToList(), t.Value.Comment,
-                    t.Value.SubmittedAt, t.Value.Unlocked, t.Value.AutoApproved, t.Value.Rejected)).ToList(), s.HelpCount)).ToList(),
+                    t.Value.SubmittedAt, t.Value.Unlocked, t.Value.AutoApproved, t.Value.Rejected, t.Value.Kept)).ToList(), s.HelpCount)).ToList(),
             files.Select(f => new LessonStateFile(f.Id, f.Name, f.Size, f.TaskNumber, f.Categories)).ToList(),
             images.Where(i => used.Contains(i.Key)).Select(i => new LessonStateImage(i.Key, i.Value)).ToList(),
             resultImages.Where(i => submitted.Contains(i.Key)).Select(i => new LessonStateImage(i.Key, i.Value.Type)).ToList(),
-            scoring.PerTask, scoring.PerHelp);
+            scoring.PerTask, scoring.PerHelp, classTask);
     }
 
     /// <summary>
@@ -82,7 +83,8 @@ internal static partial class LessonStateMapper
         }
 
         return new RestoredLesson(lesson, state.RosterOnly, tasks, students, files, images, resultImages,
-            new Scoring(Points(state.PointsPerTask, "zadanie"), Points(state.PointsPerHelp, "pomoc")));
+            new Scoring(Points(state.PointsPerTask, "zadanie"), Points(state.PointsPerHelp, "pomoc")),
+            state.ClassTask is { } classTask ? Math.Clamp(classTask, 1, tasks.Count) : null);
     }
 
     /// <summary>Punkty z zapisu: brak = domyślnie 1; spoza 0…<see cref="Scoring.Max"/> = błąd zapisu.</summary>
@@ -120,7 +122,7 @@ internal static partial class LessonStateMapper
                     Status = p.Status,
                     Reopened = p.Reopened is WorkStatus.New or WorkStatus.NeedsWork ? p.Reopened : WorkStatus.New,
                     Text = text, Images = submitted, Comment = comment, SubmittedAt = p.SubmittedAt,
-                    Unlocked = p.Unlocked, AutoApproved = p.AutoApproved, Rejected = p.Rejected,
+                    Unlocked = p.Unlocked, AutoApproved = p.AutoApproved, Rejected = p.Rejected, Kept = p.Kept,
                 };
             }
         else // zapis sprzed statusów: „zrobione” = zatwierdzone
