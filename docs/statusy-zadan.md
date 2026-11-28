@@ -63,7 +63,7 @@ Przejścia:
 - Tytuł zablokowanego zadania jest widoczny (z kłódką).
 - Zadanie zatwierdzone przez nauczyciela nigdy nie jest zablokowane (nawet gdy poprzednie nie jest zatwierdzone).
 - Cofnięcie zgłoszenia przywraca poprzednią odpowiedź do edycji; po „do poprawy” pole jest puste.
-- Powiadomienie o nowym zgłoszeniu: na razie tylko kolejka z licznikiem (bez dźwięku).
+- Powiadomienie o nowym zgłoszeniu: kolejka z licznikiem i dźwięk (opis w README, „Dźwięk powiadomień”).
 
 ## 8. Plan wdrożenia (zrobione)
 

@@ -150,6 +150,11 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 - **Kolejka „Czeka na zatwierdzenie”** nad statystykami: zgłoszenia od najstarszego, z odpowiedzią ucznia,
   przyciski „Zatwierdź” i „Do poprawy”. Kliknięcie komórki tabeli (uczeń × zadanie) otwiera okno z ostatnim
   zgłoszeniem i akcjami: zatwierdź (także bez zgłoszenia), do poprawy, odsłoń zablokowane zadanie.
+- **Dźwięk powiadomień** (🔔/🔕 w nagłówku lekcji, osobno na każdym urządzeniu, domyślnie wyłączony): inny dźwięk dla prośby
+  o pomoc i inny dla zgłoszenia, tylko z otwartego pokoju. Gra, gdy dana kolejka była pusta, i przypomina co 2 minuty, dopóki
+  ktoś czeka; dotknięcie panelu odkłada przypomnienia. Wejście do pokoju i włączenie dźwięku niczego nie grają.
+  „⚠️ Dotknij, aby włączyć dźwięk” – przeglądarka wstrzymała dźwięk (np. po odświeżeniu strony). Przy HTTPS panel z włączonym
+  dźwiękiem nie pozwala zgasnąć ekranowi; po zablokowaniu tabletu lub przejściu do innej aplikacji sygnału może nie być.
 - **Autozapis**: po każdej zmianie (także gdy uczeń zaznaczy zadanie) lekcja zapisuje się na serwerze w katalogu
   `klasa_RRRR-MM-DD_temat` (data = dzień rozpoczęcia): `lekcja.json` (pełny stan: zadania, uczniowie, grupy, statusy,
   odpowiedzi i komentarze; obrazki z odpowiedzi w `rezultaty/`; starsze zapisy bez statusów – „zrobione” = zatwierdzone)

@@ -1462,6 +1462,12 @@ button.menu-item.danger { color: var(--danger); }
 .teacher-board .hands .queue-item, .teacher-board .banner-help .queue-item { align-items: center; flex-wrap: nowrap; }
 .teacher-board .banner-help .queue-main { flex: 1 1 auto; }
 
+/* Dźwięk powiadomień: mignięcie karteczki razem z sygnałem, przycisk w nagłówku */
+.teacher-board .banner.alert-flash { animation: alert-flash .5s ease-in-out 3; }
+@keyframes alert-flash { 50% { box-shadow: 0 0 0 6px var(--accent), 0 8px 16px rgba(0, 0, 0, .15); } }
+#lesson-sound.sound-blocked { background: #ffd36b; color: #1c1400; font-weight: 600; }
+
+
 @media (max-width: 1100px) {
   .tboard-body { grid-template-columns: minmax(0, 1fr); }
   .tboard-side { order: -1; flex-direction: row; flex-wrap: wrap; align-items: flex-start; padding-top: 6px; }
@@ -1473,4 +1479,5 @@ button.menu-item.danger { color: var(--danger); }
 }
 @media (prefers-reduced-motion: reduce) {
   body:not(.motion-on) .teacher-board .task-card { transition: none; }
+  body:not(.motion-on) .teacher-board .banner.alert-flash { animation: none; }
 }

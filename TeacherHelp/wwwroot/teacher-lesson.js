@@ -10,6 +10,7 @@ import { renderStudentsHead, renderStudents } from "./lesson-students.js";
 import { renderHands } from "./lesson-hands.js";
 import { renderClass } from "./lesson-class.js";
 import { renderQueue, fillCell } from "./lesson-review.js";
+import { updateAlerts, resetAlerts } from "./lesson-alerts.js";
 import { loadSaves } from "./lesson-saves.js";
 
 let enterSeq = 0; // numer ostatniego wejścia do pokoju (starsze, wciąż czekające na odpowiedź, rezygnują)
@@ -33,6 +34,7 @@ function render(d, code) {
 
   if (!d.active) {
     show("idle");
+    resetAlerts();
     if (state.idle !== true) loadSaves();
     state.idle = true;
     return;
@@ -50,6 +52,7 @@ function render(d, code) {
   renderStudentsHead(d, groups);
   renderHands(d); // przed tabelą uczniów – wiersze pokazują, kto prosi o pomoc
   renderQueue(d);
+  updateAlerts(d);
   if ($("cell-dialog").open) fillCell();
   renderStudents(d, groups);
 }
@@ -61,6 +64,7 @@ function showRoomList() {
     hub.invoke("GetDashboard", null).catch(() => {});
   }
   state.currentSave = null;
+  resetAlerts();
   show("rooms");
   refreshAddress();
 }
@@ -91,6 +95,7 @@ async function enterRoom(code) {
   state.lastVersion = -1;
   state.idle = null;
   state.saveStatus = null;
+  resetAlerts();
   renderRoomBar(target);
   refreshAddress();
   try {
@@ -140,5 +145,6 @@ export async function stop() {
   state.room = null;
   state.rooms = [];
   resetRoomsLoaded();
+  resetAlerts();
   await hub.stop();
 }
