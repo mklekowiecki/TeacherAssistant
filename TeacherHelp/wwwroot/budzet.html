@@ -42,45 +42,83 @@
       </form>
     </section>
 
-    <section id="play" class="budget hidden">
-      <div id="finished" class="card budget-finished hidden">
-        <h2>🏁 Koniec gry – sprawdźcie, jak Wam poszło!</h2>
-        <p>Jakie saldo masz po trzech miesiącach? Udało się utrzymać wynik na plusie?
-          Które decyzje najbardziej pomogły, a które zaszkodziły budżetowi?</p>
-      </div>
+    <!-- Tablica jak w lekcji: miesiące to kartki połączone nitką, z boku sytuacja gracza i stałe wydatki. -->
+    <section id="play" class="hidden">
+      <div class="board budget-board">
+        <div class="board-plaque" id="progress">
+          <div class="plaque-head">
+            <span class="plaque-title">💰 Budżet domowy</span>
+            <span id="progress-text" class="progress-text"></span>
+          </div>
+          <div class="progress-bar" role="progressbar" id="progress-bar" aria-valuemin="0" aria-valuemax="3" aria-label="Rozliczone miesiące">
+            <span id="progress-fill"></span>
+          </div>
+          <span id="plaque-hint" class="plaque-hint"></span>
+        </div>
 
-      <aside class="budget-side">
-        <section class="card">
-          <h3>Twoja sytuacja</h3>
-          <dl class="budget-profile">
-            <dt>Dochód co miesiąc</dt><dd id="income"></dd>
-            <dt>Rodzina</dt><dd id="family"></dd>
-            <dt>Majątek</dt><dd id="assets"></dd>
-          </dl>
-        </section>
-        <section class="card">
-          <h3>Stałe wydatki co miesiąc</h3>
-          <ul class="budget-rules">
-            <li>rachunki – <strong>150 zł</strong> za każdego członka rodziny</li>
-            <li>jedzenie, środki higieniczne – <strong>200 zł</strong> za każdego członka rodziny</li>
-            <li>paliwo – <strong>200 zł</strong> za każdy samochód</li>
-          </ul>
-          <p class="muted">Policz w arkuszu, ile to razem w Twojej rodzinie.</p>
-        </section>
-      </aside>
+        <div id="finished" class="class-note budget-finished hidden" aria-live="polite">
+          <h3>🏁 Koniec gry – sprawdźcie, jak Wam poszło!</h3>
+          <p>Jakie saldo masz po trzech miesiącach? Udało się utrzymać wynik na plusie?
+            Które decyzje najbardziej pomogły, a które zaszkodziły budżetowi?</p>
+        </div>
 
-      <div class="budget-months">
-        <section id="prepare" class="card budget-prepare hidden">
-          <h3>Zaczynamy!</h3>
-          <p>Poznaj swoją sytuację i przygotuj arkusz tak, jak powie prowadzący.</p>
-          <p class="muted">Pierwszy miesiąc odsłoni Ci prowadzący – strona przełączy się sama.</p>
-        </section>
-        <div id="months"></div>
+        <div class="board-body">
+          <div class="board-wall">
+            <svg id="board-string" class="board-string" aria-hidden="true"></svg>
+            <div id="tiles" class="notes"></div>
+          </div>
+          <aside class="board-side" aria-label="Twoja sytuacja i stałe wydatki">
+            <div id="prepare" class="class-note hidden">
+              <h3>🚀 Zaczynamy!</h3>
+              <p>Poznaj swoją sytuację i przygotuj arkusz tak, jak powie prowadzący.
+                Pierwszy miesiąc odsłoni Ci prowadzący – kartka otworzy się sama.</p>
+            </div>
+            <div class="materials">
+              <h3>🏠 Twoja sytuacja</h3>
+              <dl class="budget-profile">
+                <dt>Dochód co miesiąc</dt><dd id="income"></dd>
+                <dt>Rodzina</dt><dd id="family"></dd>
+                <dt>Majątek</dt><dd id="assets"></dd>
+              </dl>
+            </div>
+            <div class="hands-bar">
+              <h3>📌 Stałe wydatki co miesiąc</h3>
+              <ul class="budget-rules">
+                <li>rachunki – <strong>150 zł</strong> za każdego członka rodziny</li>
+                <li>jedzenie, środki higieniczne – <strong>200 zł</strong> za każdego członka rodziny</li>
+                <li>paliwo – <strong>200 zł</strong> za każdy samochód</li>
+              </ul>
+              <p>Policz w arkuszu, ile to razem w Twojej rodzinie.</p>
+            </div>
+          </aside>
+        </div>
       </div>
     </section>
   </main>
+
+  <!-- Okno miesiąca – ta sama kartka z zeszytu co okno misji (style z #task-view). Zakładki: odsłonięte miesiące. -->
+  <dialog id="task-view" class="task-dialog paper-dialog budget-view" aria-labelledby="task-view-title">
+    <div id="task-view-tabs" class="task-tabs" role="tablist" aria-label="Miesiąc"></div>
+    <span class="note-pin" aria-hidden="true"></span>
+    <form method="dialog" class="task-form">
+      <div class="task-view-head">
+        <div class="task-view-heading">
+          <span id="task-view-kicker" class="note-kicker"></span>
+          <h2 id="task-view-title"></h2>
+        </div>
+        <span id="task-view-status" class="stamp stamp-done hidden">Rozliczony</span>
+      </div>
+      <p id="task-view-profile" class="budget-view-profile"></p>
+      <div class="task-panel task-view-content" role="tabpanel" aria-labelledby="task-view-title">
+        <div id="task-view-body" class="rich"></div>
+      </div>
+      <p id="task-view-next" class="teacher-comment hidden"></p>
+      <div class="confirm-actions"><button type="submit" value="close">Zamknij</button></div>
+    </form>
+  </dialog>
   <script src="ui.js"></script>
   <script src="lib/signalr.min.js"></script>
+  <script src="board.js"></script>
   <script src="budzet.js"></script>
 </body>
 </html>

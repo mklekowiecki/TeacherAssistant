@@ -44,34 +44,119 @@ function setStatus(text, offline) {
   $("status").classList.toggle("offline", !!offline);
 }
 
-// Pod najnowszym miesiącem: co dalej (kolejny miesiąc odsłania prowadzący, każdemu osobno).
-function monthFooter(m) {
-  if (current.state !== "playing" || m.number !== current.month) return [];
-  return [el("p", { className: "budget-done", textContent: m.number >= MONTHS
-    ? "To był ostatni miesiąc. Sprawdź saldo i poczekaj na podsumowanie prowadzącego."
-    : "Gdy wszystko z tego miesiąca będzie w arkuszu, zgłoś się do prowadzącego – odsłoni Ci kolejny miesiąc." })];
+// ---- Tablica: kartka na każdy miesiąc (nieodsłonięte – zablokowane) ----
+const MONTH_NAMES = ["", "wrzesień", "październik", "listopad"];
+const capital = s => s[0].toUpperCase() + s.slice(1);
+const familyText = p => `${p.family} (razem ${p.persons} ${p.persons < 5 ? "osoby" : "osób"})`;
+
+// Miesiąc jest rozliczony, gdy prowadzący odsłonił następny (albo to ostatni, a gra się skończyła).
+const settled = (view, n) => n < view.month || (view.state === "finished" && n === MONTHS && view.month === MONTHS);
+
+function eventsText(n) {
+  if (n === 0) return "Spokojny miesiąc";
+  return n === 1 ? "📬 1 wydarzenie" : `📬 ${n} ${n < 5 ? "wydarzenia" : "wydarzeń"}`;
 }
 
-function renderMonth(m, isNew) {
-  const events = m.events.map(e => el("li", { className: "budget-event" + (e.choice ? " choice" : "") },
+function noteFor(number, view, previousMonth) {
+  const m = view.months.find(x => x.number === number);
+  const done = settled(view, number);
+  const current = view.state === "playing" && number === view.month;
+  const btn = el("button", { type: "button", disabled: !m,
+    className: `tile note note-${!m ? "locked" : done ? "done" : "new"}${current ? " note-current" : ""}`,
+    title: m ? "Otwórz miesiąc" : "Odsłoni go prowadzący" });
+  btn.style.setProperty("--tilt", Board.tilt(number));
+  btn.append(el("span", { className: "note-pin" }), el("span", { className: "note-kicker", textContent: `Miesiąc ${number}` }),
+    el("span", { className: "note-title", textContent: (m ? "" : "🔒 ") + capital(MONTH_NAMES[number]) }),
+    el("span", { className: "note-sub", textContent: m ? eventsText(m.events.length) : "Odsłoni go prowadzący" }));
+  if (current) btn.append(el("span", { className: "note-sub note-now", textContent: "▶ Bieżący miesiąc" }));
+  if (done) {
+    // Pieczątka „spada”, gdy miesiąc właśnie został rozliczony (nie po odświeżeniu strony).
+    const fresh = previousMonth !== null && number === previousMonth && view.month > previousMonth;
+    btn.append(el("span", { className: "stamp" + (fresh ? " stamp-drop" : ""), textContent: "Rozliczony" }));
+  }
+  btn.addEventListener("click", () => openMonth(number));
+  return el("div", { className: "tile-card" }, btn);
+}
+
+const drawString = () => Board.drawString($("board-string"), $("tiles"));
+new ResizeObserver(() => requestAnimationFrame(drawString)).observe($("tiles"));
+
+function renderProgress(view) {
+  const done = [1, 2, 3].filter(n => settled(view, n)).length;
+  $("progress-text").textContent = `Rozliczone ${done} z ${MONTHS}`;
+  $("progress-fill").style.width = `${Math.round(100 * done / MONTHS)}%`;
+  $("progress-bar").setAttribute("aria-valuenow", String(done));
+  $("progress").classList.toggle("complete", done === MONTHS);
+  $("plaque-hint").textContent = view.months.length
+    ? "👆 Kliknij kartkę, aby zobaczyć, co wydarzyło się w tym miesiącu. Cel: dodatni wynik na koniec gry."
+    : "Cel: dodatni wynik na koniec gry.";
+}
+
+// ---- Okno miesiąca ----
+let viewedMonth = 0;
+
+// Co dalej pod bieżącym miesiącem (kolejny odsłania prowadzący, każdemu osobno).
+function nextText(m) {
+  if (current.state !== "playing" || m.number !== current.month) return "";
+  return m.number >= MONTHS
+    ? "To był ostatni miesiąc. Sprawdź saldo i poczekaj na podsumowanie prowadzącego."
+    : "Gdy wszystko z tego miesiąca będzie w arkuszu, zgłoś się do prowadzącego – odsłoni Ci kolejny miesiąc.";
+}
+
+let bodyKey = null; // co pokazuje kartka – bez zmian nie rysujemy jej od nowa (zostaje przewinięcie)
+
+function fillMonth() {
+  const m = current?.months.find(x => x.number === viewedMonth);
+  if (!m) { $("task-view").close(); return; }
+  const p = current.profile;
+  $("task-view-kicker").textContent = `Miesiąc ${m.number}`;
+  $("task-view-title").textContent = capital(m.name);
+  $("task-view-status").classList.toggle("hidden", !settled(current, m.number));
+  $("task-view-profile").textContent = `👪 ${familyText(p)} · 🏠 ${p.assets}`;
+  const next = nextText(m);
+  $("task-view-next").textContent = next;
+  $("task-view-next").classList.toggle("hidden", !next);
+  const key = JSON.stringify([current.gameId, p, m, current.months.map(x => x.number)]);
+  if (key === bodyKey) return;
+  bodyKey = key;
+
+  $("task-view-tabs").replaceChildren(...current.months.map(x => {
+    const active = x.number === m.number;
+    const tab = el("button", { type: "button", className: active ? "active" : "", textContent: capital(x.name) });
+    tab.setAttribute("role", "tab");
+    tab.setAttribute("aria-selected", String(active));
+    tab.addEventListener("click", () => {
+      viewedMonth = x.number;
+      fillMonth();
+      $("task-view-tabs").querySelector(".active")?.focus(); // zakładki są narysowane od nowa
+    });
+    return tab;
+  }));
+  const events = m.events.map(e => el("li", { className: "budget-event" },
     el("div", { className: "head" },
       el("strong", { textContent: e.title }),
       ...(e.choice ? [el("span", { className: "budget-tag", textContent: "Twoja decyzja" })] : [])),
-    el("p", { textContent: e.text })));
-  return el("section", { className: "card budget-month" + (isNew ? " new" : "") },
-    el("h3", { textContent: `Miesiąc ${m.number} – ${m.name}` }),
+    el("div", { textContent: e.text })));
+  $("task-view-body").replaceChildren(
     el("ol", { className: "budget-steps" },
-      el("li", { textContent: `Dodaj do arkusza zarobki: ${zl(current.profile.income)}.` }),
+      el("li", { textContent: `Dodaj do arkusza zarobki: ${zl(p.income)}.` }),
       el("li", { textContent: "Odejmij stałe wydatki (rachunki, jedzenie, paliwo)." }),
       el("li", { textContent: events.length ? "Uwzględnij wydarzenia tego miesiąca:" : "W tym miesiącu nic się nie wydarzyło." })),
-    el("ul", { className: "budget-events" }, ...events),
-    ...monthFooter(m));
+    ...(events.length ? [el("ul", { className: "budget-events" }, ...events)] : []));
+  $("task-view-body").parentElement.scrollTop = 0;
+}
+
+function openMonth(number) {
+  viewedMonth = number;
+  fillMonth();
+  if (!$("task-view").open) $("task-view").showModal();
 }
 
 function render(view) {
   const previousMonth = current?.gameId === view.gameId ? current.month : null;
   current = view;
   $("player").textContent = view.name ?? "";
+  if (view.state !== "playing" && view.state !== "finished" && $("task-view").open) $("task-view").close();
   if (view.state === "waiting") return show("waiting");
   if (view.state === "join") {
     if (!$("name").value) $("name").value = storageGet(NAME_KEY) ?? "";
@@ -82,15 +167,17 @@ function render(view) {
 
   const p = view.profile;
   $("income").textContent = zl(p.income);
-  $("family").textContent = `${p.family} (razem ${p.persons} ${p.persons < 5 ? "osoby" : "osób"})`;
+  $("family").textContent = familyText(p);
   $("assets").textContent = p.assets;
   $("finished").classList.toggle("hidden", view.state !== "finished");
   $("prepare").classList.toggle("hidden", view.months.length > 0);
-  // Najnowszy miesiąc na górze; wyróżniony tylko, gdy właśnie się pojawił (nie po odświeżeniu strony).
-  const latest = view.months.length;
-  $("months").replaceChildren(...[...view.months].reverse()
-    .map(m => renderMonth(m, previousMonth !== null && m.number === latest && latest > previousMonth)));
+  renderProgress(view);
+  $("tiles").replaceChildren(...Array.from({ length: MONTHS }, (_, i) => noteFor(i + 1, view, previousMonth)));
   show("play");
+  requestAnimationFrame(drawString);
+  // Świeżo odsłonięty miesiąc otwiera się sam (nie po odświeżeniu strony ani po zakończeniu gry).
+  if (view.state === "playing" && previousMonth !== null && view.month > previousMonth) openMonth(view.month);
+  else if ($("task-view").open) fillMonth();
 }
 
 // Powrót do gry (np. wznowionej przez prowadzącego z pliku): gracze bez otwartej przeglądarki.

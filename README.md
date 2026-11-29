@@ -328,6 +328,8 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   wydarzeniu (ząb → darmowy dentysta, kurtki → zima).
 - Panel nauczyciela pokazuje klucz do sprawdzania: stałe wydatki, ile zostaje miesięcznie, zakres wyniku po 3 miesiącach
   (najdroższe … najtańsze decyzje) i wylosowane wydarzenia gracza z kosztem – także w miesiącach jeszcze ukrytych.
+- Wygląd jak w lekcji: miesiące to kartki na korkowej tablicy (wspólny `board.js` rysuje nitkę), a miesiąc otwiera się
+  w oknie-kartce z zeszytu – świeżo odsłonięty sam. Panel nauczyciela też jest tablicą: kartki miesięcy i dziennik graczy.
 - „Zakończ grę” odsłania wszystkim pozostałe miesiące i pytanie podsumowujące. Gracza można usunąć (losuje wtedy od nowa).
 - Stan tylko w pamięci serwera; uczeń jest rozpoznawany po identyfikatorze w `localStorage`, więc F5 nie zmienia losowania.
 - **Zapis i wznowienie gry** (jak przy lekcji): „Eksport CSV” zapisuje graczy – imię, odsłonięty miesiąc, dochód, rodzinę,

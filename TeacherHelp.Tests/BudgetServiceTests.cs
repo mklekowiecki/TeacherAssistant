@@ -74,6 +74,7 @@ public class BudgetServiceTests
         var view = s.GetStudentView("b2");
         Assert.Equal("finished", view.State);
         Assert.Equal([1, 2, 3], view.Months.Select(m => m.Number));
+        Assert.Equal(0, view.Month); // odsłonięte wszystko, ale gracz sam nie doszedł do żadnego miesiąca
     }
 
     [Fact]

@@ -596,33 +596,45 @@
       </section>
 
       <section id="budget-game" class="hidden">
-        <div class="toolbar">
-          <span id="budget-state" class="state-badge"></span>
-          <span id="budget-summary" class="survey-summary"></span>
-          <span class="spacer"></span>
-          <button id="budget-export" type="button" class="secondary">Eksport CSV</button>
-          <button id="budget-reimport" type="button" class="secondary">Wznów z pliku…</button>
-          <input id="budget-reimport-input" type="file" accept=".csv,text/csv" class="hidden">
-          <button id="budget-restart" type="button" class="secondary">Nowa gra</button>
-          <button id="budget-finish" type="button" class="danger">Zakończ grę</button>
+        <!-- Trwająca gra jako tablica (jak lekcja): wizytówka, kartki miesięcy, dziennik graczy. -->
+        <div class="board teacher-board">
+        <div class="lesson-top">
+          <div class="crumbs">
+            <h2>💰 Budżet domowy</h2>
+            <span id="budget-state" class="live-pill"></span>
+            <span id="budget-summary" class="survey-summary muted"></span>
+          </div>
+          <div class="lesson-actions">
+            <button id="budget-export" type="button" class="btn-ghost">
+              <svg class="ic" aria-hidden="true"><use href="#i-download"/></svg> Eksport CSV</button>
+            <button id="budget-reimport" type="button" class="btn-ghost">Wznów z pliku…</button>
+            <input id="budget-reimport-input" type="file" accept=".csv,text/csv" class="hidden">
+            <button id="budget-restart" type="button" class="btn-ghost">Nowa gra</button>
+            <button id="budget-finish" type="button" class="danger">Zakończ grę</button>
+          </div>
         </div>
-        <div class="table-wrap">
+        <div id="budget-cards" class="task-cards budget-cards"></div>
+        <div class="card students-card">
+          <div class="student-filter"><h3 class="journal-title">📒 Dziennik budżetów</h3></div>
+          <div class="table-wrap plain">
           <table class="budget-table">
             <thead>
               <tr>
-                <th>Gracz</th><th>Miesiąc</th><th>Dochód</th><th class="text">Rodzina</th><th class="text">Majątek</th>
-                <th title="Rachunki 150 zł i jedzenie 200 zł na osobę, paliwo 200 zł na samochód">Stałe / mies.</th>
-                <th title="Dochód minus stałe wydatki">Zostaje / mies.</th>
-                <th title="Saldo po 3 miesiącach: przy najdroższych … najtańszych decyzjach">Wynik po 3 mies.</th>
+                <th>Gracz</th><th class="text">Miesiąc</th><th class="num">Dochód</th><th class="text">Rodzina</th><th class="text">Majątek</th>
+                <th class="num" title="Rachunki 150 zł i jedzenie 200 zł na osobę, paliwo 200 zł na samochód">Stałe / mies.</th>
+                <th class="num" title="Dochód minus stałe wydatki">Zostaje / mies.</th>
+                <th class="num" title="Saldo po 3 miesiącach: przy najdroższych … najtańszych decyzjach">Wynik po 3 mies.</th>
                 <th></th>
               </tr>
             </thead>
             <tbody id="budget-tbody"></tbody>
           </table>
+          </div>
+          <p class="muted budget-legend">Klucz do sprawdzania arkuszy: „Stałe / mies.” i „Zostaje / mies.” powinny się zgadzać co do złotówki,
+            wynik końcowy zależy od decyzji (✋), więc podany jest zakres. „Wydarzenia” pokazuje wylosowane wydarzenia
+            gracza z kosztem – także w miesiącach jeszcze ukrytych.</p>
         </div>
-        <p class="muted">Klucz do sprawdzania arkuszy: „Stałe / mies.” i „Zostaje / mies.” powinny się zgadzać co do złotówki,
-          wynik końcowy zależy od decyzji (✋), więc podany jest zakres. „Wydarzenia” pokazuje wylosowane wydarzenia
-          gracza z kosztem – także w miesiącach jeszcze ukrytych.</p>
+        </div>
       </section>
     </section>
   </main>

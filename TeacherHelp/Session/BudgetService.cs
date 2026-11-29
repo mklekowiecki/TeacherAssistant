@@ -23,7 +23,8 @@ public sealed record BudgetPlayerChoice(string Id, string Name);
 
 /// <summary>
 /// Co widzi uczeń. State: "waiting" (brak gry), "join" (gra trwa, ta przeglądarka jeszcze nie dołączyła),
-/// "playing", "finished". Months – tylko miesiące już odsłonięte temu graczowi (po zakończeniu gry – wszystkie).
+/// "playing", "finished". Month – miesiąc, do którego gracz faktycznie doszedł.
+/// Months – tylko miesiące już odsłonięte temu graczowi (po zakończeniu gry – wszystkie).
 /// Available – tylko w stanie "join": gracze bez otwartej przeglądarki, za których można wrócić do gry.
 /// </summary>
 public sealed record BudgetStudentView(
@@ -455,7 +456,7 @@ public sealed class BudgetService(Random? random = null)
                     player.Months[m - 1].Select(e => new BudgetEventView(e.Title, e.Text, e.Choice)).ToList()))
                 .ToList();
             return new BudgetStudentView(_state == BudgetState.Finished ? "finished" : "playing", _gameId, player.Name,
-                player.Profile, FixedCosts(player.Profile), revealed, months, []);
+                player.Profile, FixedCosts(player.Profile), player.Month, months, []);
         }
     }
 

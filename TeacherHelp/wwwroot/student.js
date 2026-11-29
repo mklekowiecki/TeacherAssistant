@@ -160,9 +160,7 @@ function renderPoints(view) {
   $("points").title = `Zatwierdzone zadania: ${p.taskCount} · pomoc innym: ${p.helpCount}`;
 }
 
-// Kartka misji na tablicy: stan (pieczątka), lekki obrót zależny od numeru – zawsze ten sam dla danej misji.
-const NOTE_TILT = [-2.5, 1.8, -1.4, 2.6, -2, 1.2, -0.8, 2.2];
-
+// Kartka misji na tablicy: stan (pieczątka); obrót i nitka – board.js.
 function noteState(t) {
   if (t.locked) return "locked";
   switch (t.status) {
@@ -191,7 +189,7 @@ function noteFor(t, view, current) {
   const btn = document.createElement("button");
   btn.type = "button";
   btn.className = `tile note note-${state}${current ? " note-current" : ""}`;
-  btn.style.setProperty("--tilt", `${NOTE_TILT[t.number % NOTE_TILT.length]}deg`);
+  btn.style.setProperty("--tilt", Board.tilt(t.number));
   btn.dataset.number = t.number;
   btn.disabled = t.locked;
   // Poprzednia misja zrobiona, tę wstrzymuje tylko granica klasy.
@@ -229,26 +227,7 @@ function noteFor(t, view, current) {
   return card;
 }
 
-// Czerwona nitka łącząca pinezki kolejnych misji. Odcinek za rozwiązaną misją jest pełny, dalej – przerywany.
-function drawString() {
-  const svg = $("board-string");
-  const wall = svg.parentElement.getBoundingClientRect();
-  const notes = [...$("tiles").querySelectorAll(".note")];
-  const pins = notes.map(n => {
-    const r = n.querySelector(".note-pin").getBoundingClientRect();
-    return { x: r.left + r.width / 2 - wall.left, y: r.top + r.height / 2 - wall.top, done: n.classList.contains("note-done") };
-  });
-  svg.setAttribute("viewBox", `0 0 ${Math.max(1, wall.width)} ${Math.max(1, wall.height)}`);
-  const ns = "http://www.w3.org/2000/svg";
-  svg.replaceChildren(...pins.slice(1).map((p, i) => {
-    const a = pins[i];
-    const line = document.createElementNS(ns, "line");
-    line.setAttribute("x1", a.x); line.setAttribute("y1", a.y);
-    line.setAttribute("x2", p.x); line.setAttribute("y2", p.y);
-    line.setAttribute("class", a.done ? "string-done" : "string-todo");
-    return line;
-  }));
-}
+const drawString = () => Board.drawString($("board-string"), $("tiles"));
 new ResizeObserver(() => requestAnimationFrame(drawString)).observe($("tiles"));
 
 const resultImageUrl = id => `api/result-images/${encodeURIComponent(id)}?token=${encodeURIComponent(storageGet(tokenKey()) ?? "")}`;

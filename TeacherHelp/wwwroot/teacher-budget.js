@@ -14,7 +14,27 @@ function show(section) {
 }
 
 const stateText = d => d.state === "Finished" ? "Gra zakończona" : "Gra trwa";
-const monthText = m => m === 0 ? "jeszcze nie zaczął" : `${m} – ${MONTH_NAMES[m]}` + (m === MONTHS ? " ✓" : "");
+const monthText = m => m === 0 ? "nie zaczął" : MONTH_NAMES[m] + (m === MONTHS ? " ✓" : "");
+const monthClass = m => m === 0 ? "stamp-todo" : m === MONTHS ? "stamp-done" : "stamp-doing";
+
+// Kartki miesięcy nad dziennikiem: ilu graczy ma odsłonięty miesiąc i ilu jest w nim teraz.
+function renderCards(d) {
+  const n = d.players.length;
+  $("budget-cards").replaceChildren(...Array.from({ length: MONTHS }, (_, i) => {
+    const month = i + 1;
+    const reached = d.players.filter(p => p.month >= month).length;
+    const here = d.players.filter(p => p.month === month).length;
+    const bar = el("span");
+    bar.style.width = `${n ? Math.round(100 * reached / n) : 0}%`;
+    const side = el("div", { className: "tc-side" });
+    if (here && d.state === "Running") side.append(el("span", { className: "tc-badge", textContent: `${here} teraz` }));
+    return el("div", { className: "task-card" + (reached ? "" : " hidden-task") },
+      el("div", { className: "tc-head" }, el("span", { className: "tc-num", textContent: `Miesiąc ${month}` }), side),
+      el("div", { className: "tc-title", textContent: MONTH_NAMES[month] }),
+      el("div", { className: "tc-bar" }, bar),
+      el("div", { className: "tc-count" }, el("b", { textContent: reached }), ` / ${n} odsłonięte`));
+  }));
+}
 
 function renderEvents(p, month) {
   return el("div", { className: "budget-key" }, ...p.months.map(m => {
@@ -62,7 +82,7 @@ function renderPlayers(d) {
       title: "Saldo po 3 miesiącach: przy najdroższych … najtańszych decyzjach" });
     const row = el("tr", {},
       el("td", {}, el("span", { className: "online-dot" + (p.online ? " on" : ""), title: p.online ? "Strona otwarta" : "Strona zamknięta" }), p.name),
-      el("td", { className: "month" + (p.month === MONTHS ? " plus" : "") }, el("span", { textContent: monthText(p.month) }), next),
+      el("td", { className: "month" }, el("span", { className: `stamp ${monthClass(p.month)}`, textContent: monthText(p.month) }), next),
       el("td", { className: "num", textContent: zl(p.profile.income) }),
       el("td", { className: "text", textContent: p.profile.family }),
       el("td", { className: "text", textContent: p.profile.assets }),
@@ -84,14 +104,15 @@ function render(d) {
   if (d.state === "None") return show("budget-new");
 
   const running = d.state === "Running";
-  $("budget-state").textContent = (running ? "● " : "") + stateText(d);
-  $("budget-state").classList.toggle("open", running);
+  $("budget-state").textContent = stateText(d);
+  $("budget-state").classList.toggle("ended", !running);
   const done = d.players.filter(p => p.month === MONTHS).length;
   $("budget-summary").textContent = `Graczy: ${d.players.length} · skończyło: ${done}`;
   $("budget-finish").classList.toggle("hidden", !running);
   $("budget-reimport").classList.toggle("hidden", running);
   $("budget-finish").classList.toggle("danger", done < d.players.length);
   $("budget-finish").classList.toggle("success", done === d.players.length);
+  renderCards(d);
   renderPlayers(d);
   show("budget-game");
 }
