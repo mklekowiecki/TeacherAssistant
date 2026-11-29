@@ -779,7 +779,7 @@ th.comment, td.comment { text-align: left; white-space: normal; min-width: 240px
 .result-images { display: flex; gap: 8px; flex-wrap: wrap; }
 .result-images:empty { display: none; }
 .result-thumb { position: relative; display: inline-block; }
-/* Podgląd obrazka z odpowiedzi ucznia (nauczyciel) */
+/* Podgląd obrazka z odpowiedzi (ui.bindImageLink) */
 #image-dialog {
   width: 96vw; height: 96vh; max-width: none; max-height: none; padding: 0; border: 0; overflow: hidden;
   background: transparent; color: var(--text);

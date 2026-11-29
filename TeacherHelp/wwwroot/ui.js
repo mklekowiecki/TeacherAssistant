@@ -95,5 +95,48 @@
     setTimeout(close, ms ?? (kind === "error" ? 7000 : 3500));
   }
 
-  window.ui = { confirm, prompt, toast };
+  // Podgląd obrazka nad bieżącym widokiem; klik w obrazek przełącza: dopasowany / pełny rozmiar.
+  let image = null; // { dlg, view, img } – budowane przy pierwszym użyciu
+  function buildImageDialog() {
+    const dlg = Object.assign(document.createElement("dialog"), { id: "image-dialog" });
+    dlg.setAttribute("aria-label", "Podgląd obrazka");
+    const close = Object.assign(document.createElement("button"), { type: "button", id: "image-close", className: "secondary", textContent: "✕ Zamknij" });
+    const view = Object.assign(document.createElement("div"), { id: "image-view" });
+    const img = Object.assign(document.createElement("img"), { id: "image-full", title: "Kliknij, aby przełączyć pełny rozmiar" });
+    view.append(img);
+    dlg.append(close, view);
+    document.body.append(dlg);
+
+    img.addEventListener("click", ev => {
+      // Przybliżamy w miejsce kliknięcia.
+      const r = img.getBoundingClientRect();
+      const x = (ev.clientX - r.left) / r.width, y = (ev.clientY - r.top) / r.height;
+      if (!view.classList.toggle("zoomed")) return;
+      view.scrollLeft = x * img.offsetWidth - view.clientWidth / 2;
+      view.scrollTop = y * img.offsetHeight - view.clientHeight / 2;
+    });
+    close.addEventListener("click", () => dlg.close());
+    dlg.addEventListener("click", ev => {
+      if (ev.target === dlg || ev.target === view) dlg.close(); // klik w tło obok obrazka
+    });
+    dlg.addEventListener("close", () => {
+      if (!dlg.open) img.removeAttribute("src"); // „close” przychodzi z opóźnieniem – mógł się już otworzyć następny
+    });
+    return { dlg, view, img };
+  }
+
+  // ui.bindImageLink(a) – klik w link z miniaturą otwiera obrazek w oknie (Ctrl/Shift+klik nadal w nowej karcie/oknie)
+  function bindImageLink(link) {
+    link.addEventListener("click", ev => {
+      if (ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+      ev.preventDefault();
+      image ??= buildImageDialog();
+      image.view.classList.remove("zoomed");
+      image.img.alt = link.querySelector("img")?.alt ?? "";
+      image.img.src = link.href;
+      image.dlg.showModal();
+    });
+  }
+
+  window.ui = { confirm, prompt, toast, bindImageLink };
 })();

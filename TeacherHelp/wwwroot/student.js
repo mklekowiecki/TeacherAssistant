@@ -570,6 +570,7 @@ function imageThumb(id, onRemove) {
   img.src = resultImageUrl(id);
   img.alt = "Obrazek z odpowiedzi";
   link.append(img);
+  ui.bindImageLink(link);
   wrap.append(link);
   if (onRemove) {
     const remove = document.createElement("button");

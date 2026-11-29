@@ -17,38 +17,10 @@ function resultImages(ids) {
   return ids.map(id => {
     const link = el("a", { href: resultImageUrl(id), target: "_blank", rel: "noopener", className: "result-thumb" },
       el("img", { src: resultImageUrl(id), alt: "Obrazek z odpowiedzi ucznia" }));
-    link.addEventListener("click", ev => {
-      if (ev.ctrlKey || ev.metaKey || ev.shiftKey) return; // świadome otwarcie w nowej karcie/oknie
-      ev.preventDefault();
-      openImage(link.href);
-    });
+    ui.bindImageLink(link);
     return link;
   });
 }
-
-// ---- Podgląd obrazka – okno nad bieżącym widokiem; klik w obrazek przełącza: dopasowany / pełny rozmiar ----
-
-function openImage(src) {
-  $("image-view").classList.remove("zoomed");
-  $("image-full").src = src;
-  $("image-dialog").showModal();
-}
-
-$("image-full").addEventListener("click", ev => {
-  // Przybliżamy w miejsce kliknięcia.
-  const img = ev.currentTarget, view = $("image-view"), r = img.getBoundingClientRect();
-  const x = (ev.clientX - r.left) / r.width, y = (ev.clientY - r.top) / r.height;
-  if (!view.classList.toggle("zoomed")) return;
-  view.scrollLeft = x * img.offsetWidth - view.clientWidth / 2;
-  view.scrollTop = y * img.offsetHeight - view.clientHeight / 2;
-});
-$("image-close").addEventListener("click", () => $("image-dialog").close());
-$("image-dialog").addEventListener("click", ev => {
-  if (ev.target === ev.currentTarget || ev.target === $("image-view")) $("image-dialog").close(); // klik w tło obok obrazka
-});
-$("image-dialog").addEventListener("close", () => {
-  if (!$("image-dialog").open) $("image-full").removeAttribute("src"); // „close” przychodzi z opóźnieniem – mógł się już otworzyć następny
-});
 
 const studentApi = (studentId, number, action) =>
   `${roomApi()}/students/${encodeURIComponent(studentId)}/tasks/${number}/${action}`;
