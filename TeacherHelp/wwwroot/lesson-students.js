@@ -1,7 +1,7 @@
 // Panel nauczyciela, aplikacja „Lekcja” – tabela uczniów: nagłówek z zadaniami, wiersze ze stanem zadań,
 // wyszukiwanie i filtr stanu (filtr zostaje przy kolejnych zmianach z serwera), grupa i menu ucznia.
 import { $, el, api, emptyRow } from "./teacher-common.js";
-import { state, roomApi, roomLink, hasGroups } from "./lesson-state.js";
+import { state, roomApi, roomLink } from "./lesson-state.js";
 import { taskLabel, fold } from "./lesson-format.js";
 import { icon, avatar, openMenu } from "./lesson-ui.js";
 import { handOf, handTask, lowerHand } from "./lesson-hands.js";
@@ -20,11 +20,11 @@ const STUDENT_FILTERS = {
   offline: s => !s.connected,
 };
 
-// Nagłówek tabeli: uczeń, grupa (przy podziale na grupy), zadania (kliknięcie otwiera okno zadania), postęp.
-export function renderStudentsHead(d, groups) {
+// Nagłówek tabeli: uczeń, grupa (zawsze – także gdy uczniowie dopisują się sami, bez listy klasy), zadania (kliknięcie otwiera okno zadania), postęp.
+export function renderStudentsHead(d) {
   $("lesson-thead").replaceChildren(el("tr", {},
     el("th", { textContent: "Uczeń" }),
-    ...(groups ? [el("th", { textContent: "Grupa", title: "Uczeń widzi tylko pliki swojej grupy i pliki dla wszystkich" })] : []),
+    el("th", { textContent: "Grupa", title: "Uczeń widzi tylko pliki i treść swojej grupy oraz te dla wszystkich" }),
     ...d.tasks.map(t => {
       const th = el("th", { className: `task${t.hidden ? " hidden-task" : ""}`, textContent: `Zad. ${t.number}`,
         title: `${taskLabel(t)}${t.hidden ? " · ukryte przed uczniami" : ""} – kliknij, aby edytować` });
@@ -38,7 +38,7 @@ export function renderStudentsHead(d, groups) {
     el("th", { className: "row-menu-col" })));
 }
 
-export function renderStudents(d, groups) {
+export function renderStudents(d) {
   for (const btn of $("student-show").querySelectorAll("button")) {
     const key = btn.dataset.show;
     btn.querySelector(".pill-count").textContent = d.students.filter(STUDENT_FILTERS[key]).length;
@@ -49,7 +49,7 @@ export function renderStudents(d, groups) {
   const filtered = visible.length !== d.students.length;
   $("student-filter-count").textContent = filtered ? `Widać ${visible.length} z ${d.students.length}` : "";
 
-  const columns = 5 + (groups ? 1 : 0) + d.tasks.length;
+  const columns = 6 + d.tasks.length;
   if (!visible.length) {
     $("lesson-tbody").replaceChildren(d.students.length === 0
       ? emptyRow(columns, { icon: "👋", title: "Nikt jeszcze nie dołączył", text: "Uczniowie wchodzą pod adres:", code: roomLink(state.room) })
@@ -57,10 +57,10 @@ export function renderStudents(d, groups) {
     return;
   }
 
-  $("lesson-tbody").replaceChildren(...visible.map(s => studentRow(d, s, groups)));
+  $("lesson-tbody").replaceChildren(...visible.map(s => studentRow(d, s)));
 }
 
-function studentRow(d, s, groups) {
+function studentRow(d, s) {
   const progress = s.progress ?? [];
   const done = progress.filter(p => p?.status === "Approved").length;
   const percent = d.tasks.length ? Math.round(done * 100 / d.tasks.length) : 0;
@@ -90,7 +90,7 @@ function studentRow(d, s, groups) {
 
   return el("tr", { className: s.connected ? "" : "offline" },
     el("td", { className: "student-col" }, who),
-    ...(groups ? [categoryCell(s)] : []),
+    categoryCell(s),
     ...d.tasks.map(t => cellFor(s, t, t.number === current)),
     progressCell,
     helpCell(s),
@@ -140,7 +140,7 @@ function cellFor(s, t, current) {
 }
 
 function categoryCell(s) {
-  const select = el("select", { title: `Grupa: ${s.name}` },
+  const select = el("select", { title: `Grupa: ${s.name}`, ariaLabel: `Grupa: ${s.name}` },
     el("option", { value: "", textContent: "—" }),
     ...["A", "B", "C"].map(c => el("option", { value: c, textContent: c })));
   select.value = s.category ?? "";
@@ -180,7 +180,7 @@ function clearFilterButton() {
 
 function rerenderStudents() {
   const d = state.lastDashboard;
-  if (d?.active) renderStudents(d, hasGroups(d));
+  if (d?.active) renderStudents(d);
 }
 
 $("student-search").addEventListener("input", () => { studentQuery = $("student-search").value; rerenderStudents(); });

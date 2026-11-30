@@ -205,7 +205,8 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 - Przy wysyłaniu pliku można zaznaczyć grupy (kilka naraz); bez zaznaczenia plik widzą wszyscy.
   Uczeń widzi tylko pliki dla wszystkich i dla swojej grupy, a swojej grupy nie widzi wcale.
 - Pobranie pliku wymaga tokenu ucznia i sprawdza grupę – link przesłany koledze z innej grupy nie zadziała
-  (zalogowany nauczyciel pobiera wszystko). Grupę ucznia można zmienić w tabeli (kolumna „Grupa”).
+  (zalogowany nauczyciel pobiera wszystko). Grupę ucznia można ustawić i zmienić w tabeli (kolumna „Grupa”),
+  także bez wczytanej listy klasy, gdy uczniowie dopisują się sami.
 - `wyniki.csv` ma wtedy kolumnę `Kategoria`; wznowienie z takiego pliku CSV przywraca grupy i tryb listy
   (zapis lekcji w `lekcja.json` przywraca je zawsze).
 

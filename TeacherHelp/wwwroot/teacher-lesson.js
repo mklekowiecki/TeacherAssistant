@@ -43,18 +43,17 @@ function render(d, code) {
   state.idle = false;
   state.lastDashboard = d;
 
-  const groups = hasGroups(d);
   renderHeader(d);
   renderFiles(d);
-  renderRosterState(d, groups);
+  renderRosterState(d, hasGroups(d));
   renderClass(d);
   renderTaskCards(d);
-  renderStudentsHead(d, groups);
+  renderStudentsHead(d);
   renderHands(d); // przed tabelą uczniów – wiersze pokazują, kto prosi o pomoc
   renderQueue(d);
   updateAlerts(d);
   if ($("cell-dialog").open) fillCell();
-  renderStudents(d, groups);
+  renderStudents(d);
 }
 
 function showRoomList() {

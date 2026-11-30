@@ -15,5 +15,5 @@ export const roomApi = () => `api/teacher/rooms/${encodeURIComponent(state.room)
 export const roomLink = code => `${studentBase()}/lekcja?pokoj=${encodeURIComponent(code)}`;
 export const saveUrl = (name, action = "") => `${roomApi()}/saves/${encodeURIComponent(name)}${action}`;
 
-// Kolumna „Grupa” i liczniki grup tylko przy podziale na grupy (wczytana lista klasy albo ktoś ma już grupę).
+// Liczniki grup w oknie „Lista klasy i grupy” tylko przy podziale na grupy (wczytana lista klasy albo ktoś ma już grupę).
 export const hasGroups = d => d.rosterOnly || d.students.some(s => s.category);
