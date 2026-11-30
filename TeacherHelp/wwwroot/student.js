@@ -268,6 +268,7 @@ function render(view, sentToken) {
   renderProgress(view.tasks);
   celebrateApproved(view.tasks);
   lastTasks = view.tasks;
+  showCooldowns();
   if ($("task-view").open) fillTaskView(); // nauczyciel zmienił treść albo status, gdy uczeń czyta zadanie
   show("tasks");
   requestAnimationFrame(drawString); // nitka po ułożeniu kartek (statusy mogły się zmienić bez zmiany rozmiaru)
@@ -302,6 +303,27 @@ function tickHands() {
 }
 setInterval(tickHands, 1000);
 
+// Po własnym opuszczeniu ręki albo cofnięciu zgłoszenia ponowić można dopiero po chwili (pilnuje tego serwer) – przyciski odliczają.
+let handCooldown = 0;
+let toggling = false;
+let submitting = false;
+const cooldownLeft = seconds => Math.max(0, Math.ceil((seconds ?? 0) - (performance.now() - handsReceivedAt) / 1000));
+
+function showCooldowns() {
+  const hand = myHand ? 0 : cooldownLeft(handCooldown);
+  for (const id of ["task-view-hand", "class-note-hand"]) {
+    const btn = $(id);
+    btn.disabled = toggling || hand > 0;
+    if (!myHand) btn.textContent = hand ? `✋ Pomóż za ${hand} s` : "✋ Pomóż";
+  }
+  const t = lastTasks.find(x => x.number === viewedTask);
+  const wait = t && editable(t) ? cooldownLeft(t.submitCooldown) : 0;
+  $("result-submit").disabled = submitting || uploading > 0 || wait > 0;
+  if (t) $("result-submit").textContent = wait ? `Wyślesz ponownie za ${wait} s`
+    : t.requiresApproval ? "Wyślij do sprawdzenia" : "Zakończ zadanie ✓";
+}
+setInterval(showCooldowns, 1000);
+
 // Pomoc przy zadaniu ma sens, dopóki nie jest zrobione i uczeń może je otworzyć.
 const canAskHelp = t => !t.locked && t.status !== "Approved";
 let helpVisible = false;
@@ -325,6 +347,7 @@ function fillHandButton(btn, number) {
 function renderHands(view) {
   handsReceivedAt = performance.now();
   myHand = view.myHand ?? null;
+  handCooldown = view.handCooldown ?? 0;
   helpVisible = !!view.helpVisible;
   // Nagłówek: tylko informacja, że czekam (i przy którym zadaniu) – rękę opuszcza się w oknie zadania.
   const wait = $("hand-wait");
@@ -383,6 +406,7 @@ $("class-note-hand").addEventListener("click", () => { if (classNoteTask) toggle
 
 async function toggleHand(number, btn) {
   const lower = !!myHand && myHand.taskNumber === number;
+  toggling = true;
   btn.disabled = true;
   try {
     const token = storageGet(tokenKey());
@@ -393,8 +417,9 @@ async function toggleHand(number, btn) {
     console.error(e);
     ui.toast("Brak połączenia z serwerem – spróbuj jeszcze raz.", "error");
   } finally {
-    btn.disabled = false;
+    toggling = false;
     await refresh();
+    showCooldowns();
   }
 }
 $("task-view-hand").addEventListener("click", () => toggleHand(viewedTask, $("task-view-hand")));
@@ -479,7 +504,7 @@ function fillTaskView() {
   $("result-edit").classList.toggle("hidden", !canEdit);
   $("result-view").classList.toggle("hidden", canEdit);
   $("result-withdraw").classList.toggle("hidden", !t.canWithdraw);
-  $("result-submit").textContent = t.requiresApproval ? "Wyślij do sprawdzenia" : "Zakończ zadanie ✓";
+  showCooldowns();
   $("result-hint").textContent = t.nextHeld
     ? (t.requiresApproval ? "Nauczyciel sprawdzi zgłoszenie. " : "Odpowiedź nie jest obowiązkowa. ") + "Następne zadanie otworzy się, gdy klasa pójdzie dalej."
     : t.requiresApproval
@@ -570,7 +595,7 @@ function renderDraftImages() {
     renderDraftImages();
   })));
   $("result-busy").classList.toggle("hidden", uploading === 0);
-  $("result-submit").disabled = uploading > 0;
+  showCooldowns();
   markAnswerTab();
 }
 
@@ -753,7 +778,8 @@ $("result-submit").addEventListener("click", async () => {
     no: "Jeszcze nie",
   });
   if (!ok) return;
-  $("result-submit").disabled = true;
+  submitting = true;
+  showCooldowns();
   try {
     const error = await connection.invoke("Submit", room, storageGet(tokenKey()), t.number, d.text, d.images);
     if (error) {
@@ -767,8 +793,9 @@ $("result-submit").addEventListener("click", async () => {
     console.error(e);
     $("result-error").textContent = "Brak połączenia z serwerem.";
   } finally {
-    $("result-submit").disabled = false;
+    submitting = false;
     await refresh();
+    showCooldowns();
   }
 });
 

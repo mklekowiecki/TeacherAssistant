@@ -1439,12 +1439,30 @@ button.menu-item.danger { color: var(--danger); }
 .teacher-board .queue-item { gap: 8px; padding: 8px 10px; border: 0; border-radius: 6px; background: var(--surface); }
 .teacher-board .queue-item:first-child { padding-top: 8px; }
 .teacher-board .queue-main { min-width: 0; flex: 1 1 100%; }
-.teacher-board .queue-main .result-text { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
-.teacher-board .queue-main .result-images img { max-width: 100%; max-height: 110px; }
 .teacher-board .queue-actions { margin-left: auto; }
 .teacher-board .queue-actions button { min-height: 32px; padding: 3px 10px; font-size: .85rem; }
 .teacher-board .hands .queue-item, .teacher-board .banner-help .queue-item { align-items: center; flex-wrap: nowrap; }
 .teacher-board .banner-help .queue-main { flex: 1 1 auto; }
+
+/* Do sprawdzenia: wiersz na zgłoszenie; miejsce na 3 wiersze i „+ N kolejnych” jest zawsze, bez przewijania w środku */
+.queue-box { min-height: 140px; }
+.queue-rows { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+#queue-empty { margin: 0; padding: 8px 4px; }
+.teacher-board button.queue-row {
+  display: flex; align-items: center; gap: 8px; width: 100%; height: 44px; min-height: 0; padding: 0 10px; border: 0; border-radius: 6px;
+  background: var(--surface); color: var(--text); text-align: left; font-weight: 600;
+}
+.queue-row > * { flex: none; }
+.queue-row .queue-name { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.queue-row .muted { font-weight: 400; font-size: .85rem; }
+.queue-row .queue-time { min-width: 2.6em; text-align: right; font-variant-numeric: tabular-nums; }
+.queue-dot { width: 10px; height: 10px; border: 2px solid var(--warn); border-radius: 50%; }
+.queue-row.unseen .queue-dot { background: var(--warn); }
+.teacher-board button.queue-more { width: 100%; height: 40px; min-height: 0; margin-top: 4px; padding: 0; border: 0; background: transparent; color: var(--text); font-weight: 600; }
+.queue-more.off { visibility: hidden; }
+/* Nieotwarte zgłoszenie miga, dopóki nauczyciel go nie otworzy */
+.teacher-board button:is(.queue-row, .queue-more, .cell-pill).unseen { animation: unseen-blink 1.2s step-end infinite; }
+@keyframes unseen-blink { 50% { background: #ffb41f; color: #2c1a00; } }
 
 /* Dźwięk powiadomień: mignięcie karteczki razem z sygnałem, przycisk w nagłówku */
 .teacher-board .banner.alert-flash { animation: alert-flash .5s ease-in-out 3; }
@@ -1464,6 +1482,7 @@ button.menu-item.danger { color: var(--danger); }
 @media (prefers-reduced-motion: reduce) {
   body:not(.motion-on) .teacher-board .task-card { transition: none; }
   body:not(.motion-on) .teacher-board .banner.alert-flash { animation: none; }
+  body:not(.motion-on) .teacher-board button:is(.queue-row, .queue-more, .cell-pill).unseen { animation: none; background: #ffb41f; color: #2c1a00; }
 }
 
 /* ---- Gra „Budżet domowy” na tablicy: kartki miesięcy, okno miesiąca, dziennik graczy ---- */

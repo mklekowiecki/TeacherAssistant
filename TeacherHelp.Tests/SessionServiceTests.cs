@@ -108,6 +108,7 @@ public class SessionServiceTests
         Assert.Null(s.Submit(token, 1, "x = -5", null));
         Assert.Equal("Sprawdź znak", TaskOf(s, token, 1).Comment); // komentarz zostaje przy nowym zgłoszeniu
         Assert.True(s.Withdraw(token, 1));
+        s.Now = () => DateTime.UtcNow.AddSeconds(SessionService.CooldownSeconds + 1);
         Assert.Equal(WorkStatus.NeedsWork, TaskOf(s, token, 1).Status); // wraca do „do poprawy”
         Assert.Equal("x = -5", TaskOf(s, token, 1).ResultText);
         Assert.Null(s.Submit(token, 1, "x = -5", null));

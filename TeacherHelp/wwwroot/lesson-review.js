@@ -1,8 +1,8 @@
-// Panel nauczyciela, aplikacja „Lekcja” – sprawdzanie zgłoszeń: kolejka nad tabelą, okno ucznia × zadanie
+// Panel nauczyciela, aplikacja „Lekcja” – sprawdzanie zgłoszeń: lista zgłoszeń, okno ucznia × zadanie
 // i okno „do poprawy” z komentarzem.
 import { $, el, api } from "./teacher-common.js";
 import { state, roomApi } from "./lesson-state.js";
-import { taskLabel, formatTime } from "./lesson-format.js";
+import { taskLabel, formatTime, formatWait, plural } from "./lesson-format.js";
 
 export const STATUS_LABELS = {
   New: "Nowe",
@@ -25,28 +25,81 @@ function resultImages(ids) {
 const studentApi = (studentId, number, action) =>
   `${roomApi()}/students/${encodeURIComponent(studentId)}/tasks/${number}/${action}`;
 
-// Zgłoszenia czekające na nauczyciela – najstarsze na górze (uczniowie czekają na odblokowanie).
+// ---- Lista „Do sprawdzenia”: jeden wiersz na zgłoszenie, najstarsze na górze. Dotknięcie otwiera okno ucznia × zadanie. ----
+// Nieotwarte zgłoszenie miga (tu i w tabeli), dopóki nauczyciel raz go nie otworzy; potem czeka bez migania.
+
+const SHORT_LIST = 3; // tyle wierszy widać bez rozwijania – lista ma stałą wysokość, więc nic pod palcem nie skacze
+
+let queueItems = [];
+let queueExpanded = false;
+let queueSignature = null;
+let queueReceivedAt = 0;
+
+/** Zgłoszenie, którego nauczyciel jeszcze nie otworzył. */
+export const isUnseen = p => p?.status === "Submitted" && !p.seen;
+
+/** Miganie w jednym rytmie: element narysowany od nowa włącza się w trwającą fazę. */
+export function blink(node) {
+  node.classList.add("unseen");
+  node.style.animationDelay = `-${Math.round(performance.now() % 1200)}ms`;
+}
+
+// Zapis wczytany po dniach: zamiast setek minut – godzina zgłoszenia.
+const waitText = (p, elapsed) => p.waitingSeconds + elapsed < 3600 ? formatWait(p.waitingSeconds + elapsed) : formatTime(p.submittedAt);
+
+function tickQueue() {
+  const elapsed = (performance.now() - queueReceivedAt) / 1000;
+  const times = $("queue-list").querySelectorAll(".queue-time");
+  times.forEach((node, i) => { if (queueItems[i]) node.textContent = waitText(queueItems[i].p, elapsed); });
+}
+setInterval(tickQueue, 1000);
+
 export function renderQueue(d) {
-  const tasksByNumber = new Map(d.tasks.map(t => [t.number, t]));
-  const items = d.students.flatMap(s => (s.progress ?? [])
+  queueItems = d.students.flatMap(s => (s.progress ?? [])
     .filter(p => p.status === "Submitted")
-    .map(p => ({ s, p, t: tasksByNumber.get(p.number) })))
+    .map(p => ({ s, p, t: d.tasks.find(t => t.number === p.number) })))
     .sort((a, b) => (a.p.submittedAt ?? "").localeCompare(b.p.submittedAt ?? ""));
-  $("queue").classList.toggle("hidden", items.length === 0);
-  $("queue-head").textContent = `Do sprawdzenia · ${items.length}`;
-  $("queue-list").replaceChildren(...items.map(({ s, p, t }) => {
-    const approve = el("button", { type: "button", className: "success", textContent: "✓ Zatwierdź" });
-    approve.addEventListener("click", () => approveTask(s.id, p.number));
-    const reject = el("button", { type: "button", className: "danger", textContent: "↺ Do poprawy" });
-    reject.addEventListener("click", () => openReject(s, t));
-    const main = el("div", { className: "queue-main" },
-      el("div", {}, el("b", { textContent: s.name }), el("span", { className: "muted", textContent: ` · ${taskLabel(t)} · ${formatTime(p.submittedAt)}` })));
-    if (p.text) main.append(el("p", { className: "result-text", textContent: p.text }));
-    if (p.images.length) main.append(el("div", { className: "result-images" }, ...resultImages(p.images)));
-    if (!p.text && !p.images.length) main.append(el("span", { className: "muted", textContent: "bez odpowiedzi" }));
-    if (p.comment) main.append(el("span", { className: "muted", textContent: `Wcześniej: „${p.comment}”` }));
-    return el("li", { className: "queue-item" }, main, el("div", { className: "queue-actions" }, reject, approve));
+  queueReceivedAt = performance.now();
+  if (queueItems.length <= SHORT_LIST) queueExpanded = false;
+  // Bez zmian nie rysujemy od nowa – wymiana wiersza w trakcie dotknięcia zgubiłaby kliknięcie.
+  const signature = JSON.stringify([state.room, queueItems.map(({ s, p, t }) => [s.id, s.name, p.number, t?.title, p.submittedAt, p.seen])]);
+  if (signature !== queueSignature) {
+    queueSignature = signature;
+    drawQueue();
+  } else tickQueue();
+}
+
+function drawQueue() {
+  const unseen = queueItems.filter(x => isUnseen(x.p)).length;
+  $("queue-head").textContent = `Do sprawdzenia · ${queueItems.length}` + (unseen ? ` (nowe: ${unseen})` : "");
+  $("queue-empty").classList.toggle("hidden", queueItems.length > 0);
+  const shown = queueExpanded ? queueItems : queueItems.slice(0, SHORT_LIST);
+  $("queue-list").replaceChildren(...shown.map(({ s, p, t }) => {
+    const row = el("button", { type: "button", className: "queue-row",
+      title: `${s.name} · ${taskLabel(t)}${isUnseen(p) ? " – nowe" : " – otwarte, czeka na decyzję"}` },
+      el("span", { className: "queue-dot", ariaHidden: "true" }),
+      el("span", { className: "queue-name", textContent: s.name }),
+      el("span", { className: "muted", textContent: `zad. ${p.number}` }),
+      el("span", { className: "muted queue-time" }),
+      el("span", { ariaHidden: "true", textContent: "›" }));
+    row.setAttribute("aria-label", row.title);
+    if (isUnseen(p)) blink(row);
+    row.addEventListener("click", () => openCell(s.id, p.number));
+    return el("li", {}, row);
   }));
+  const more = $("queue-more"), rest = queueItems.slice(SHORT_LIST);
+  more.classList.toggle("off", rest.length === 0); // miejsce zostaje
+  more.textContent = queueExpanded ? "Zwiń" : `+ ${rest.length} ${plural(rest.length, "kolejne", "kolejne", "kolejnych")}`;
+  more.classList.remove("unseen");
+  if (!queueExpanded && rest.some(x => isUnseen(x.p))) blink(more);
+  more.setAttribute("aria-expanded", String(queueExpanded));
+  tickQueue();
+}
+$("queue-more").addEventListener("click", () => { queueExpanded = !queueExpanded; drawQueue(); });
+
+function markSeen(studentId, number) {
+  // Zgłoszenie mogło zostać cofnięte albo rozpatrzone na innym urządzeniu – wtedy nie ma czego oznaczać.
+  api("POST", studentApi(studentId, number, "seen")).catch(() => {});
 }
 
 // ---- Okno ucznia × zadanie (z komórki tabeli) – odświeżane przy każdym dashboardzie, dopóki jest otwarte ----
@@ -67,6 +120,7 @@ export function fillCell() {
   const p = s?.progress?.[openedCell.number - 1];
   if (!s || !t || !p) { $("cell-dialog").close(); return; }
   $("cell-title").textContent = `${s.name} · ${taskLabel(t)}`;
+  if (isUnseen(p)) markSeen(s.id, t.number); // także gdy nowe zgłoszenie przyszło przy otwartym oknie
   const locked = p.locked && p.status !== "Approved";
   $("cell-status").textContent = locked ? (p.held ? "🤝 Czeka na resztę klasy – otworzy się po „Idziemy dalej”" : "🔒 Zablokowane – poprzednie zadanie nie jest zatwierdzone") : STATUS_LABELS[p.status];
   $("cell-status").className = "task-status " + ({ Approved: "done", Submitted: "pending", NeedsWork: "needs" }[p.status] ?? "");

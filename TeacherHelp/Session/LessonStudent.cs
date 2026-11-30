@@ -21,6 +21,8 @@ internal sealed class LessonStudent(string id, string? token, string firstName, 
     public DateTime? HandRaisedAt { get; set; }
     /// <summary>Zadanie, przy którym uczeń poprosił o pomoc (null = przycisk w nagłówku – liczy się bieżące zadanie).</summary>
     public int? HandTask { get; set; }
+    /// <summary>Kiedy uczeń sam opuścił rękę – przez chwilę nie może poprosić znowu. Tylko w pamięci.</summary>
+    public DateTime? HandLoweredAt { get; set; }
     /// <summary>Ile razy uczeń pomógł innym – liczy nauczyciel (+/−), zapisywane razem z lekcją.</summary>
     public int HelpCount { get; set; }
 
@@ -42,6 +44,10 @@ internal sealed class TaskProgress
     public List<string> Images { get; set; } = [];
     public string? Comment { get; set; }
     public DateTime? SubmittedAt { get; set; }
+    /// <summary>Kiedy uczeń cofnął zgłoszenie – przez chwilę nie może zgłosić znowu. Tylko w pamięci.</summary>
+    public DateTime? WithdrawnAt { get; set; }
+    /// <summary>Nauczyciel otworzył ostatnie zgłoszenie (na którymkolwiek urządzeniu). Tylko w pamięci.</summary>
+    public bool Seen { get; set; }
     /// <summary>Nauczyciel odsłonił zadanie, choć poprzednie nie jest zatwierdzone.</summary>
     public bool Unlocked { get; set; }
     /// <summary>

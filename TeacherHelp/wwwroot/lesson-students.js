@@ -5,7 +5,7 @@ import { state, roomApi, roomLink, hasGroups } from "./lesson-state.js";
 import { taskLabel, fold } from "./lesson-format.js";
 import { icon, avatar, openMenu } from "./lesson-ui.js";
 import { handOf, handTask, lowerHand } from "./lesson-hands.js";
-import { openCell, STATUS_LABELS } from "./lesson-review.js";
+import { openCell, isUnseen, blink, STATUS_LABELS } from "./lesson-review.js";
 import { openTask } from "./lesson-task-dialog.js";
 
 let studentQuery = "";
@@ -134,6 +134,7 @@ function cellFor(s, t, current) {
     : current ? ["doing", "W toku", "w toku"]
     : ["todo", "—", "jeszcze nie zaczęte"];
   const btn = el("button", { type: "button", className: `cell-pill ${kind}`, textContent: text, title: `${s.name} · ${taskLabel(t)}: ${label}` });
+  if (isUnseen(p)) blink(btn);
   btn.addEventListener("click", () => openCell(s.id, t.number));
   return el("td", { className: `cell${t.hidden ? " hidden-task" : ""}` }, btn);
 }

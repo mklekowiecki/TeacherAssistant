@@ -250,10 +250,14 @@
 
         </div>
         <aside class="tboard-side" aria-label="Zgłoszenia do sprawdzenia i prośby o pomoc">
-          <div id="queue" class="banner banner-queue hidden">
+          <div id="queue" class="banner banner-queue">
             <h3 class="banner-row"><svg class="ic banner-icon" aria-hidden="true"><use href="#i-clock"/></svg>
               <span id="queue-head"></span></h3>
-            <ul id="queue-list" class="queue-list banner-list"></ul>
+            <div class="queue-box">
+              <ul id="queue-list" class="queue-rows"></ul>
+              <p id="queue-empty" class="muted">Nic do sprawdzenia</p>
+            </div>
+            <button id="queue-more" type="button" class="queue-more off"></button>
           </div>
           <div id="hands" class="banner banner-help hidden">
             <h3 class="banner-row"><svg class="ic banner-icon" aria-hidden="true"><use href="#i-hand"/></svg>

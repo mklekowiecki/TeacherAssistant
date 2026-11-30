@@ -186,6 +186,10 @@ internal static class LessonEndpoints
         lessonApi.MapPost("/students/{id}/tasks/{number:int}/unlock", (string id, int number, Room room) =>
             room.Session.Unlock(id, number) ? Results.NoContent() : Results.Conflict("Zadanie jest już odsłonięte albo nie ma takiego ucznia."));
 
+        // Nauczyciel otworzył zgłoszenie – przestaje migać (na wszystkich urządzeniach).
+        lessonApi.MapPost("/students/{id}/tasks/{number:int}/seen", (string id, int number, Room room) =>
+            room.Session.MarkSeen(id, number) ? Results.NoContent() : Results.Conflict("To zadanie nie czeka na sprawdzenie."));
+
         // Rączka: nauczyciel opuszcza prośbę ucznia o pomoc i decyduje, czy klasa widzi prośby (można zmienić w trakcie lekcji).
         lessonApi.MapDelete("/students/{id}/hand", (string id, Room room) =>
             room.Session.LowerHandByTeacher(id) ? Results.NoContent() : Results.NotFound("Ten uczeń nie prosi już o pomoc."));

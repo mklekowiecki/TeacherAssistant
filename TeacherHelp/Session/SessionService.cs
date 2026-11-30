@@ -429,6 +429,7 @@ public sealed class SessionService
         student.Token = null;
         student.Connections.Clear();
         student.HandRaisedAt = null; // za ucznia może wrócić ktoś inny
+        student.HandLoweredAt = null;
         student.HandTask = null;
         return true;
     });
@@ -549,7 +550,10 @@ public sealed class SessionService
                 return "Nie udało się dołączyć obrazka – wklej go jeszcze raz.";
             var p = student.Get(number);
             if (p.Status is WorkStatus.Submitted or WorkStatus.Approved) return "To zadanie jest już zgłoszone.";
+            if (CooldownLeft(p.WithdrawnAt) is > 0 and var wait) return $"Zgłoszenie zostało cofnięte – wyślij ponownie za {wait} s.";
             var auto = !_tasks[number - 1].RequiresApproval;
+            p.Seen = false;
+            p.WithdrawnAt = null;
             p.Reopened = p.Status;
             p.Status = auto ? WorkStatus.Approved : WorkStatus.Submitted;
             p.AutoApproved = auto;
@@ -570,8 +574,27 @@ public sealed class SessionService
         if (!_active || student is null || IsHidden(number) || !student.Tasks.TryGetValue(number, out var p) || !p.CanWithdraw) return false;
         p.Status = p.Reopened;
         p.AutoApproved = false;
+        p.WithdrawnAt = Now();
         return true;
     });
+
+    /// <summary>
+    /// Nauczyciel otworzył zgłoszenie – przestaje migać na wszystkich jego urządzeniach. Nie zmienia lekcji, więc nie wywołuje
+    /// zapisu. False, gdy zadanie nie czeka na sprawdzenie.
+    /// </summary>
+    public bool MarkSeen(string studentId, int number)
+    {
+        lock (_lock)
+        {
+            if (!_active || _students.FirstOrDefault(s => s.Id == studentId) is not { } student
+                || !student.Tasks.TryGetValue(number, out var p) || p.Status != WorkStatus.Submitted) return false;
+            if (p.Seen) return true;
+            p.Seen = true;
+            _helpVersion++;
+        }
+        Changed?.Invoke();
+        return true;
+    }
 
     /// <summary>Nauczyciel zatwierdza zadanie – także bez zgłoszenia (uczeń utknął). Odsłania następne zadanie.</summary>
     public bool Approve(string studentId, int number) => Teacher(studentId, number, p =>
@@ -648,7 +671,13 @@ public sealed class SessionService
 
     public const string HelpHidden = "Nauczyciel wyłączył prośby o pomoc widoczne dla klasy.";
 
-    /// <summary>Uczeń podnosi rękę. False, gdy nie ma ucznia albo ręka już jest podniesiona.</summary>
+    /// <summary>Ile sekund po własnym wycofaniu (opuszczenie ręki, cofnięcie zgłoszenia) uczeń nie może ponowić – hamulec na klikanie w kółko.</summary>
+    public const int CooldownSeconds = 15;
+
+    private int CooldownLeft(DateTime? since) =>
+        since is { } t ? Math.Clamp((int)Math.Ceiling(CooldownSeconds - (Now() - t).TotalSeconds), 0, CooldownSeconds) : 0;
+
+    /// <summary>Uczeń podnosi rękę. False, gdy nie ma ucznia, ręka już jest podniesiona albo uczeń dopiero co sam ją opuścił.</summary>
     public bool RaiseHand(string? token) => Hand(() => FindByToken(token), raise: true);
 
     /// <summary>
@@ -662,6 +691,7 @@ public sealed class SessionService
             if (!_active || FindByToken(token) is not { } student) return false;
             if (!_tasks.Any(t => t.Number == number && !t.Hidden)) return false;
             if (student.HandRaisedAt.HasValue && student.HandTask == number) return false;
+            if (!student.HandRaisedAt.HasValue && CooldownLeft(student.HandLoweredAt) > 0) return false;
             student.HandRaisedAt ??= Now();
             student.HandTask = number;
             _helpVersion++;
@@ -671,17 +701,19 @@ public sealed class SessionService
     }
 
     /// <summary>Uczeń opuszcza swoją rękę.</summary>
-    public bool LowerHand(string? token) => Hand(() => FindByToken(token), raise: false);
+    public bool LowerHand(string? token) => Hand(() => FindByToken(token), raise: false, byStudent: true);
 
     /// <summary>Nauczyciel opuszcza rękę ucznia (podszedł albo prośba jest nieaktualna).</summary>
     public bool LowerHandByTeacher(string studentId) => Hand(() => _students.FirstOrDefault(s => s.Id == studentId), raise: false);
 
-    private bool Hand(Func<LessonStudent?> find, bool raise)
+    private bool Hand(Func<LessonStudent?> find, bool raise, bool byStudent = false)
     {
         lock (_lock)
         {
             if (!_active || find() is not { } student || student.HandRaisedAt.HasValue == raise) return false;
+            if (raise && CooldownLeft(student.HandLoweredAt) > 0) return false;
             student.HandRaisedAt = raise ? Now() : null;
+            student.HandLoweredAt = byStudent ? Now() : null;
             student.HandTask = null;
             _helpVersion++;
         }
@@ -816,14 +848,14 @@ public sealed class SessionService
                     student.Category is { } c && t.GroupDescriptions?.GetValueOrDefault(c) is { } variant ? variant : null,
                     status, false, t.RequiresApproval, comment,
                     showResult ? p!.Text : null, showResult ? p!.Images.ToList() : [], p is not null && p.CanWithdraw,
-                    NextHeld(student, t.Number));
+                    NextHeld(student, t.Number), CooldownLeft(p?.WithdrawnAt));
             }).ToList();
             var now = Now();
             var myHand = student.HandRaisedAt.HasValue ? ToHand(student, now) : null;
             // Przy wyłączonej widoczności nie wysyłamy cudzych próśb wcale (nie tylko ich nie pokazujemy).
             var hands = _helpVisible ? Hands(now).Where(h => h.StudentId != student.Id).ToList() : [];
             return new StudentView("active", student.Name, tasks, files.Where(f => f.TaskNumber is null).ToList(), [], _rosterOnly,
-                myHand, _helpVisible, hands, student.PointsFor(_scoring), _scoring, WaitsForClass(student), HelpersFor(student));
+                myHand, _helpVisible, hands, student.PointsFor(_scoring), _scoring, WaitsForClass(student), HelpersFor(student), CooldownLeft(student.HandLoweredAt));
         }
     }
 
@@ -839,9 +871,11 @@ public sealed class SessionService
     {
         lock (_lock)
         {
+            var now = Now();
             var students = _students.Select(s => new StudentRow(s.Id, s.FirstName, s.LastName, s.Name, s.Online, s.Done, s.Category,
                 _tasks.Select(t => s.Tasks.GetValueOrDefault(t.Number) is { } p
-                    ? new StudentTaskRow(t.Number, p.Status, IsLocked(s, t.Number), p.Text, p.Images.ToList(), p.Comment, p.SubmittedAt, p.Unlocked, HeldOnly(s, t.Number))
+                    ? new StudentTaskRow(t.Number, p.Status, IsLocked(s, t.Number), p.Text, p.Images.ToList(), p.Comment, p.SubmittedAt, p.Unlocked, HeldOnly(s, t.Number),
+                        p.Seen, p.SubmittedAt is { } at ? (int)Math.Clamp((now - at).TotalSeconds, 0, int.MaxValue) : 0)
                     : new StudentTaskRow(t.Number, WorkStatus.New, IsLocked(s, t.Number), null, [], null, null, false, HeldOnly(s, t.Number))).ToList(),
                 s.PointsFor(_scoring))).ToList();
             var stats = _tasks.Select(t =>
@@ -851,7 +885,7 @@ public sealed class SessionService
                 return new TaskStat(t.Number, done, percent, _students.Count(s => s.StatusOf(t.Number) == WorkStatus.Submitted));
             }).ToList();
             return new Dashboard(_version + _helpVersion, _active, _tasks.ToList(), students, stats, _files.ToList(), _rosterOnly,
-                _active ? _lesson : null, Hands(Now()), _helpVisible, Started(), _scoring, VisibleClassTask());
+                _active ? _lesson : null, Hands(now), _helpVisible, Started(), _scoring, VisibleClassTask());
         }
 
         // Zablokowane tylko przez granicę klasy – poprzednie widoczne zadanie jest zatwierdzone.

@@ -147,9 +147,12 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   swoim tempem i do granicy przechodzą bez czekania. Zadań już otwartych granica nie zamyka, a „odsłoń” ją omija.
   Włączenie trybu pokazuje klasie prośby o pomoc: czekający widzą zachętę do pomagania, a pracujący – ilu kolegów może
   im pomóc (bez nazwisk). Granica zapisuje się z lekcją; w szablonie zaczyna od pierwszego widocznego zadania.
-- **Kolejka „Czeka na zatwierdzenie”** nad statystykami: zgłoszenia od najstarszego, z odpowiedzią ucznia,
-  przyciski „Zatwierdź” i „Do poprawy”. Kliknięcie komórki tabeli (uczeń × zadanie) otwiera okno z ostatnim
+- **Lista „Do sprawdzenia”**: jeden wiersz na zgłoszenie, od najstarszego (trzy widoczne, reszta po „+ N kolejnych”).
+  Nowe zgłoszenie miga na liście i w tabeli, dopóki nauczyciel raz go nie otworzy (wspólnie dla wszystkich jego urządzeń).
+  Kliknięcie wiersza albo komórki tabeli (uczeń × zadanie) otwiera okno z ostatnim
   zgłoszeniem i akcjami: zatwierdź (także bez zgłoszenia), do poprawy, odsłoń zablokowane zadanie.
+- **Hamulec na klikanie w kółko**: uczeń, który sam opuścił rękę, może znowu poprosić o pomoc po 15 sekundach; tak samo
+  ponowne zgłoszenie zadania po własnym cofnięciu. Opuszczenie ręki przez nauczyciela lub „Idę pomóc” nie włącza odliczania.
 - **Dźwięk powiadomień** (🔔/🔕 w nagłówku lekcji, osobno na każdym urządzeniu, domyślnie wyłączony): inny dźwięk dla prośby
   o pomoc i inny dla zgłoszenia, tylko z otwartego pokoju. Gra, gdy dana kolejka była pusta, i przypomina co 2 minuty, dopóki
   ktoś czeka; dotknięcie panelu odkłada przypomnienia. Wejście do pokoju i włączenie dźwięku niczego nie grają.

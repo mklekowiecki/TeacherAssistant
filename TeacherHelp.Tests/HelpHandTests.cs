@@ -81,6 +81,7 @@ public class HelpHandTests
         Assert.Equal(new HandView(aniaId, "Ania Kowalska", 2, 30), s.GetStudentView(ania).MyHand);
 
         Assert.True(s.LowerHand(ania));
+        s.Now = () => DateTime.UtcNow.AddSeconds(SessionService.CooldownSeconds + 1);
         Assert.True(s.RaiseHand(ania)); // z nagłówka – znowu bieżące zadanie
         Assert.Equal(2, s.GetDashboard().Hands![0].TaskNumber);
     }
@@ -103,10 +104,79 @@ public class HelpHandTests
         Assert.False(s.LowerHand(ania));
         Assert.Empty(s.GetDashboard().Hands!);
 
+        s.Now = () => DateTime.UtcNow.AddSeconds(SessionService.CooldownSeconds + 1);
         s.RaiseHand(ania);
         Assert.True(s.LowerHandByTeacher(aniaId));
         Assert.False(s.LowerHandByTeacher(aniaId));
         Assert.Empty(s.GetDashboard().Hands!);
+    }
+
+    [Fact]
+    public void Student_who_lowered_the_hand_waits_before_asking_again()
+    {
+        var (s, ania, bartek, _) = Lesson();
+        var now = DateTime.UtcNow;
+        s.Now = () => now;
+        s.RaiseHandFor(ania, 1);
+        Assert.True(s.RaiseHandFor(ania, 2)); // przeniesienie prośby nie czeka
+        s.LowerHand(ania);
+        Assert.Equal(15, s.GetStudentView(ania).HandCooldown);
+        Assert.Equal(0, s.GetStudentView(bartek).HandCooldown);
+        now = now.AddSeconds(14.5);
+        Assert.False(s.RaiseHand(ania));
+        Assert.False(s.RaiseHandFor(ania, 1));
+        Assert.Equal(1, s.GetStudentView(ania).HandCooldown);
+        now = now.AddSeconds(0.5);
+        Assert.True(s.RaiseHandFor(ania, 1));
+    }
+
+    [Fact]
+    public void Hand_lowered_by_teacher_or_helper_can_be_raised_at_once()
+    {
+        var (s, ania, bartek, aniaId) = Lesson();
+        s.RaiseHand(ania);
+        s.LowerHandByTeacher(aniaId);
+        Assert.True(s.RaiseHand(ania));
+        Assert.Null(s.HelpWith(bartek, aniaId).Error);
+        Assert.True(s.RaiseHand(ania));
+    }
+
+    [Fact]
+    public void Withdrawn_task_can_be_submitted_again_after_a_while()
+    {
+        var s = new SessionService();
+        s.Start(2, requireApproval: true);
+        var ania = s.Join("Ania", "Kowalska", C()).Token!;
+        var now = DateTime.UtcNow;
+        s.Now = () => now;
+        Assert.Null(s.Submit(ania, 1, null, null));
+        s.Withdraw(ania, 1);
+        Assert.Equal(15, s.GetStudentView(ania).Tasks[0].SubmitCooldown);
+        Assert.NotNull(s.Submit(ania, 1, null, null));
+        now = now.AddSeconds(15);
+        Assert.Null(s.Submit(ania, 1, null, null));
+        s.Reject(s.GetDashboard().Students[0].Id, 1, "popraw");
+        Assert.Null(s.Submit(ania, 1, null, null)); // po „do poprawy” od razu
+    }
+
+    [Fact]
+    public void Submission_is_unseen_until_opened_and_again_after_resubmitting()
+    {
+        var s = new SessionService();
+        s.Start(1, requireApproval: true);
+        var ania = s.Join("Ania", "Kowalska", C()).Token!;
+        var id = s.GetDashboard().Students[0].Id;
+        bool Seen() => s.GetDashboard().Students[0].Progress![0].Seen;
+        Assert.False(s.MarkSeen(id, 1)); // jeszcze nie zgłoszone
+        s.Submit(ania, 1, null, null);
+        Assert.False(Seen());
+        var version = s.GetDashboard().Version;
+        Assert.True(s.MarkSeen(id, 1));
+        Assert.True(Seen());
+        Assert.True(s.GetDashboard().Version > version);
+        s.Reject(id, 1, "popraw");
+        s.Submit(ania, 1, null, null);
+        Assert.False(Seen());
     }
 
     [Fact]
