@@ -107,20 +107,26 @@ stats.addEventListener("dragstart", ev => {
   ev.dataTransfer.setData("text/plain", String(draggedTask));
 });
 // Podgląd na żywo: przeciągany kafelek przesuwa się między pozostałe.
-stats.addEventListener("dragover", ev => {
-  if (draggedTask === null) return;
-  ev.preventDefault();
-  ev.dataTransfer.dropEffect = "move";
+function previewAt(ev) {
   const dragged = stats.querySelector(".task-card.dragging");
-  const target = ev.target.closest?.(".task-card");
+  const target = ev.target.closest?.("#stats .task-card");
   if (!dragged || !target || target === dragged) return;
   const r = target.getBoundingClientRect();
   const after = ev.clientX > r.left + r.width / 2;
   target[after ? "after" : "before"](dragged);
-});
-stats.addEventListener("drop", ev => {
+}
+// Nasłuchujemy na całej stronie: kafelek puszczony obok (margines, odstęp pod kafelkami) też zostaje tam, gdzie
+// pokazuje go podgląd – inaczej widoczna już zmiana po cichu by przepadła.
+document.addEventListener("dragover", ev => {
   if (draggedTask === null) return;
   ev.preventDefault();
+  ev.dataTransfer.dropEffect = "move";
+  previewAt(ev);
+});
+document.addEventListener("drop", ev => {
+  if (draggedTask === null) return;
+  ev.preventDefault();
+  previewAt(ev); // przy szybkim ruchu ostatni dragover bywa jeszcze nad innym kafelkiem
   const dragged = stats.querySelector(".task-card.dragging");
   const from = draggedTask;
   const to = [...stats.children].indexOf(dragged) + 1;
@@ -130,7 +136,7 @@ stats.addEventListener("drop", ev => {
   else redraw();
 });
 stats.addEventListener("dragend", () => {
-  if (draggedTask === null) return; // upuszczone w kafelkach – obsłużył drop
-  draggedTask = null; // upuszczone poza nimi – wracamy do kolejności z serwera
+  if (draggedTask === null) return; // upuszczone – obsłużył drop
+  draggedTask = null; // Esc albo puszczone poza stroną – wracamy do kolejności z serwera
   redraw();
 });

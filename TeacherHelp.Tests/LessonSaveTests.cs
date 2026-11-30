@@ -498,4 +498,20 @@ public class LessonSaveTests : IDisposable
         for (var i = 0; i < 100 && !condition(); i++) await Task.Delay(50);
         Assert.True(condition());
     }
+
+    [Fact]
+    public void Task_order_changed_just_before_end_is_saved()
+    {
+        var s = new SessionService();
+        var store = new LessonStore(_root);
+        using var saver = new LessonAutoSaver(s, store, NullLogger<LessonAutoSaver>.Instance);
+        s.Start(3, Lesson());
+        for (var i = 1; i <= 3; i++) s.RenameTask(i, $"T{i}");
+        saver.SaveNow();
+
+        Assert.True(s.MoveTask(3, 1));
+        Assert.True(saver.EndSession());
+
+        Assert.Equal(["T3", "T1", "T2"], store.Load(Lesson().SaveName).Tasks.Select(t => t.Title));
+    }
 }
