@@ -1,6 +1,6 @@
 // Panel nauczyciela, aplikacja „Lekcja” – lista pokoi (#lekcja): kafelki, dodanie, zmiana nazwy, usunięcie.
 import { $, el, api, setTileInfo } from "./teacher-common.js";
-import { state, roomLink } from "./lesson-state.js";
+import { state, roomLink, lastRoom } from "./lesson-state.js";
 import { icon, copyLink } from "./lesson-ui.js";
 
 // Obietnica pierwszej listy pokoi – wejście z adresu #lekcja/<kod> czeka na nią.
@@ -33,11 +33,15 @@ export function drawRooms() {
 
   $("rooms-empty").classList.toggle("hidden", rooms.length > 0);
   $("rooms-wrap").classList.remove("hidden"); // kafelek „Nowy pokój” jest zawsze
-  $("rooms-list").replaceChildren(...rooms.map(roomTile));
+
+  // Ostatnio używany pokój tej przeglądarki – na górze listy i z odznaką, żeby łatwo było do niego wrócić.
+  const last = rooms.length > 1 ? lastRoom() : null;
+  const ordered = last ? [...rooms].sort((a, b) => (a.code === last ? -1 : 0) - (b.code === last ? -1 : 0)) : rooms;
+  $("rooms-list").replaceChildren(...ordered.map(r => roomTile(r, r.code === last)));
 }
 
 // Kafelek pokoju: nazwa, kod, stan (trwająca lekcja – zielony), link dla uczniów z kopiowaniem, akcje.
-function roomTile(r) {
+function roomTile(r, isLast) {
   const button = (content, className, onClick, label) => {
     const b = el("button", { type: "button", className, title: label ?? "" });
     if (label) b.setAttribute("aria-label", label);
@@ -54,7 +58,8 @@ function roomTile(r) {
     el("div", { className: "room-tile-head" },
       el("span", { className: `app-icon ${live ? "tone-green" : "tone-blue"}` }, icon("i-door")),
       el("code", { className: "room-tile-code", title: "Kod pokoju", textContent: r.code })),
-    el("h3", { className: "room-tile-name", textContent: r.name }),
+    el("h3", { className: "room-tile-name" }, r.name,
+      ...(isLast ? [el("span", { className: "badge", title: "Ostatni pokój otwarty w tej przeglądarce", textContent: "Ostatnio używany" })] : [])),
     el("span", {
       className: "room-tile-state",
       textContent: live ? (r.lesson ? `trwa: ${r.lesson.className} · ${r.lesson.topic}` : "trwa lekcja") : "wolny",

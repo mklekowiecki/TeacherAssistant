@@ -184,8 +184,25 @@
           <div id="saves-error" class="error"></div>
           <p id="saves-empty" class="muted hidden">Brak zapisanych lekcji.</p>
           <div id="saves-wrap" class="table-wrap hidden">
+            <div class="student-filter saves-filter">
+              <label class="search-box">
+                <svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>
+                <input id="saves-search" type="search" placeholder="Szukaj klasy lub tematu" aria-label="Szukaj w zapisanych lekcjach" autocomplete="off">
+              </label>
+              <div id="saves-class-filter" class="filter-pills hidden" role="group" aria-label="Klasa"></div>
+              <span id="saves-filter-count" class="muted"></span>
+            </div>
             <table class="saves">
-              <thead><tr><th>Klasa</th><th>Data</th><th>Temat</th><th>Zadań</th><th>Uczniów</th><th>Plików</th><th>Zmieniono</th><th></th></tr></thead>
+              <thead id="saves-thead"><tr>
+                <th data-sort="className">Klasa</th>
+                <th data-sort="date">Data</th>
+                <th data-sort="topic">Temat</th>
+                <th data-sort="tasks">Zadań</th>
+                <th data-sort="students">Uczniów</th>
+                <th data-sort="files">Plików</th>
+                <th data-sort="modified" aria-sort="descending">Zmieniono</th>
+                <th></th>
+              </tr></thead>
               <tbody id="saves-list"></tbody>
             </table>
           </div>

@@ -17,3 +17,9 @@ export const saveUrl = (name, action = "") => `${roomApi()}/saves/${encodeURICom
 
 // Liczniki grup w oknie „Lista klasy i grupy” tylko przy podziale na grupy (wczytana lista klasy albo ktoś ma już grupę).
 export const hasGroups = d => d.rosterOnly || d.students.some(s => s.category);
+
+// Ostatni pokój tej przeglądarki: lesson-rooms.js go wyróżnia na liście, teacher-lesson.js wchodzi do niego bez
+// pytania „W tym pokoju trwa lekcja…”.
+const LAST_ROOM_KEY = "teacherhelp.lastRoom";
+export const lastRoom = () => { try { return localStorage.getItem(LAST_ROOM_KEY); } catch { return null; } };
+export const rememberRoom = code => { try { localStorage.setItem(LAST_ROOM_KEY, code); } catch { /* bez zapamiętywania */ } };

@@ -362,6 +362,15 @@ td.actions button { padding: 2px 8px; font-size: .8rem; }
 .lesson-import[open] summary { margin-bottom: 12px; }
 table.saves td:nth-child(3) { text-align: left; white-space: normal; overflow-wrap: anywhere; }
 table.saves td.broken { color: var(--danger); text-align: left; }
+.saves-filter { padding: 10px 12px; border-bottom: 1px solid var(--border); margin-bottom: 0; }
+table.saves th[data-sort] { cursor: pointer; user-select: none; }
+table.saves th[data-sort]:hover { color: var(--accent); }
+table.saves th[data-sort]::after { content: ""; display: inline-block; width: 1em; margin-left: 2px; opacity: .35; }
+table.saves th[data-sort][aria-sort="ascending"]::after { content: "▲"; opacity: 1; }
+table.saves th[data-sort][aria-sort="descending"]::after { content: "▼"; opacity: 1; }
+table.saves tr.save-recent td:first-child { box-shadow: inset 3px 0 var(--accent); }
+tr.saves-divider td { position: static; text-align: center; background: var(--bar-bg); }
+tr.saves-divider button { font-size: .85rem; }
 .confirm-actions.wrap { flex-wrap: wrap; }
 #idle .error:empty { min-height: 0; margin: 0; }
 .zip-form { margin-top: 14px; }

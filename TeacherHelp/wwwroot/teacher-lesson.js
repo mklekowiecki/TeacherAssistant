@@ -2,7 +2,7 @@
 // #lekcja – lista pokoi, #lekcja/<kod> – lekcja w pokoju (każdy pokój ma własną lekcję i własne zapisy).
 // Ten moduł prowadzi nawigację i hub; poszczególne części ekranu są w modułach lesson-*.js.
 import { $, dashboardHub, refreshAddress } from "./teacher-common.js";
-import { state, hasGroups } from "./lesson-state.js";
+import { state, hasGroups, lastRoom, rememberRoom } from "./lesson-state.js";
 import { renderRooms, drawRooms, renderRoomBar, waitForRooms, resetRoomsLoaded } from "./lesson-rooms.js";
 import { renderHeader, renderFiles, renderRosterState, onSaveStatus } from "./lesson-header.js";
 import { renderTaskCards } from "./lesson-tasks.js";
@@ -14,11 +14,6 @@ import { updateAlerts, resetAlerts } from "./lesson-alerts.js";
 import { loadSaves } from "./lesson-saves.js";
 
 let enterSeq = 0; // numer ostatniego wejścia do pokoju (starsze, wciąż czekające na odpowiedź, rezygnują)
-
-// Ostatni pokój tej przeglądarki – do niego wchodzimy bez pytania „W tym pokoju trwa lekcja…”.
-const LAST_ROOM_KEY = "teacherhelp.lastRoom";
-const lastRoom = () => { try { return localStorage.getItem(LAST_ROOM_KEY); } catch { return null; } };
-const rememberRoom = code => { try { localStorage.setItem(LAST_ROOM_KEY, code); } catch { /* bez zapamiętywania */ } };
 
 function show(section) {
   for (const id of ["rooms", "idle", "session"]) $(id).classList.toggle("hidden", id !== section);
@@ -66,6 +61,7 @@ function showRoomList() {
   resetAlerts();
   show("rooms");
   refreshAddress();
+  drawRooms(); // od nowa – żeby odznaka „Ostatnio używany” nadążała za pokojem, z którego właśnie wyszliśmy
 }
 
 // Wejście do pokoju z adresu #lekcja/<kod>. Do pokoju z trwającą lekcją (nie ostatniego z tej przeglądarki) – z pytaniem.
