@@ -57,18 +57,27 @@ function eventsText(n) {
   return n === 1 ? "📬 1 wydarzenie" : `📬 ${n} ${n < 5 ? "wydarzenia" : "wydarzeń"}`;
 }
 
+function calendarGrid(events) {
+  const lit = Math.min(events, 14);
+  return el("div", { className: "calendar-grid" }, ...Array.from({ length: 14 }, (_, i) =>
+    el("span", { className: i < lit ? "has-event" : "" })));
+}
+
 function noteFor(number, view, previousMonth) {
   const m = view.months.find(x => x.number === number);
   const done = settled(view, number);
   const current = view.state === "playing" && number === view.month;
   const btn = el("button", { type: "button", disabled: !m,
-    className: `tile note note-${!m ? "locked" : done ? "done" : "new"}${current ? " note-current" : ""}`,
+    className: `tile calendar-tile${!m ? " calendar-locked" : ""}${current ? " calendar-current" : ""}`,
     title: m ? "Otwórz miesiąc" : "Odsłoni go prowadzący" });
-  btn.style.setProperty("--tilt", Board.tilt(number));
-  btn.append(el("span", { className: "note-pin" }), el("span", { className: "note-kicker", textContent: `Miesiąc ${number}` }),
-    el("span", { className: "note-title", textContent: (m ? "" : "🔒 ") + capital(MONTH_NAMES[number]) }),
-    el("span", { className: "note-sub", textContent: m ? eventsText(m.events.length) : "Odsłoni go prowadzący" }));
-  if (current) btn.append(el("span", { className: "note-sub note-now", textContent: "▶ Bieżący miesiąc" }));
+  btn.append(
+    el("div", { className: "calendar-rings" }, el("span", {}), el("span", {}), el("span", {})),
+    el("div", { className: "calendar-head" },
+      el("span", { className: "calendar-kicker", textContent: `Miesiąc ${number}` }),
+      el("span", { className: "calendar-month", textContent: (m ? "" : "🔒 ") + capital(MONTH_NAMES[number]) })),
+    calendarGrid(m ? m.events.length : 0),
+    el("span", { className: "calendar-sub", textContent: m ? eventsText(m.events.length) : "Odsłoni go prowadzący" }));
+  if (current) btn.append(el("span", { className: "calendar-sub calendar-now", textContent: "▶ Bieżący miesiąc" }));
   if (done) {
     // Pieczątka „spada”, gdy miesiąc właśnie został rozliczony (nie po odświeżeniu strony).
     const fresh = previousMonth !== null && number === previousMonth && view.month > previousMonth;
@@ -77,9 +86,6 @@ function noteFor(number, view, previousMonth) {
   btn.addEventListener("click", () => openMonth(number));
   return el("div", { className: "tile-card" }, btn);
 }
-
-const drawString = () => Board.drawString($("board-string"), $("tiles"));
-new ResizeObserver(() => requestAnimationFrame(drawString)).observe($("tiles"));
 
 function renderProgress(view) {
   const done = [1, 2, 3].filter(n => settled(view, n)).length;
@@ -174,7 +180,6 @@ function render(view) {
   renderProgress(view);
   $("tiles").replaceChildren(...Array.from({ length: MONTHS }, (_, i) => noteFor(i + 1, view, previousMonth)));
   show("play");
-  requestAnimationFrame(drawString);
   // Świeżo odsłonięty miesiąc otwiera się sam (nie po odświeżeniu strony ani po zakończeniu gry).
   if (view.state === "playing" && previousMonth !== null && view.month > previousMonth) openMonth(view.month);
   else if ($("task-view").open) fillMonth();

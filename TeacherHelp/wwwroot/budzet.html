@@ -42,7 +42,7 @@
       </form>
     </section>
 
-    <!-- Tablica jak w lekcji: miesiące to kartki połączone nitką, z boku sytuacja gracza i stałe wydatki. -->
+    <!-- Tablica przypięta do korka: miesiące to kartki kalendarza, z boku sytuacja gracza i stałe wydatki. -->
     <section id="play" class="hidden">
       <div class="board budget-board">
         <div class="board-plaque" id="progress">
@@ -64,7 +64,6 @@
 
         <div class="board-body">
           <div class="board-wall">
-            <svg id="board-string" class="board-string" aria-hidden="true"></svg>
             <div id="tiles" class="notes"></div>
           </div>
           <aside class="board-side" aria-label="Twoja sytuacja i stałe wydatki">
@@ -118,7 +117,6 @@
   </dialog>
   <script src="ui.js"></script>
   <script src="lib/signalr.min.js"></script>
-  <script src="board.js"></script>
   <script src="budzet.js"></script>
 </body>
 </html>

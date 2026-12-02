@@ -24,15 +24,16 @@ function renderCards(d) {
     const month = i + 1;
     const reached = d.players.filter(p => p.month >= month).length;
     const here = d.players.filter(p => p.month === month).length;
-    const bar = el("span");
-    bar.style.width = `${n ? Math.round(100 * reached / n) : 0}%`;
-    const side = el("div", { className: "tc-side" });
-    if (here && d.state === "Running") side.append(el("span", { className: "tc-badge", textContent: `${here} teraz` }));
-    return el("div", { className: "task-card" + (reached ? "" : " hidden-task") },
-      el("div", { className: "tc-head" }, el("span", { className: "tc-num", textContent: `Miesiąc ${month}` }), side),
-      el("div", { className: "tc-title", textContent: MONTH_NAMES[month] }),
-      el("div", { className: "tc-bar" }, bar),
-      el("div", { className: "tc-count" }, el("b", { textContent: reached }), ` / ${n} odsłonięte`));
+    const lit = Math.round(14 * (n ? reached / n : 0));
+    const card = el("div", { className: "tile calendar-tile" + (reached ? "" : " calendar-locked") },
+      el("div", { className: "calendar-rings" }, el("span", {}), el("span", {}), el("span", {})),
+      el("div", { className: "calendar-head" },
+        el("span", { className: "calendar-kicker", textContent: `Miesiąc ${month}` }),
+        el("span", { className: "calendar-month", textContent: MONTH_NAMES[month] })),
+      el("div", { className: "calendar-grid" }, ...Array.from({ length: 14 }, (_, j) => el("span", { className: j < lit ? "has-event" : "" }))),
+      el("span", { className: "calendar-sub" }, el("b", { textContent: reached }), ` / ${n} odsłonięte`));
+    if (here && d.state === "Running") card.append(el("span", { className: "calendar-sub calendar-now", textContent: `${here} teraz` }));
+    return card;
   }));
 }
 

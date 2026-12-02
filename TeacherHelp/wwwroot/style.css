@@ -1488,7 +1488,6 @@ button.menu-item.danger { color: var(--danger); }
 /* ---- Gra „Budżet domowy” na tablicy: kartki miesięcy, okno miesiąca, dziennik graczy ---- */
 .budget-board .board-body { grid-template-columns: minmax(0, 1fr) 270px; }
 .budget-board .notes { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
-.budget-board .tile.note { min-height: 190px; }
 .budget-board .hands-bar p { margin: 10px 0 0; font-size: .85rem; }
 .budget-board .budget-finished { max-width: 760px; margin: 0 auto 26px; transform: rotate(.4deg); }
 /* Okno miesiąca: tekst na liniach zeszytu co 28 px */
@@ -1504,10 +1503,6 @@ button.menu-item.danger { color: var(--danger); }
 .budget-view.paper-dialog .teacher-comment { flex: none; max-width: min(100%, 520px); margin: 12px 4px 0; font-weight: 600; transform: rotate(.6deg); }
 /* Tablica nauczyciela: kartki miesięcy nie są klikalne */
 .teacher-board .budget-cards { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
-.teacher-board .budget-cards .task-card, .teacher-board .budget-cards .task-card:hover {
-  cursor: default; transform: rotate(var(--tilt)); box-shadow: 0 2px 3px rgba(0, 0, 0, .28), 0 10px 18px rgba(0, 0, 0, .16);
-}
-.budget-cards .tc-title { text-transform: capitalize; }
 .budget-legend { margin: 0; padding: 12px 16px; font-size: .85rem; }
 .teacher-board .budget-table :is(th, td) { padding: 6px 5px; border-bottom-color: var(--line); }
 .teacher-board .budget-table th { font-size: .8rem; color: var(--muted); }
@@ -1524,5 +1519,36 @@ button.menu-item.danger { color: var(--danger); }
 }
 @media (max-width: 560px) {
   .budget-board .notes { grid-template-columns: minmax(0, 1fr); }
-  .budget-board .tile.note { min-height: 0; }
+  .budget-board .tile.calendar-tile { min-height: 0; }
 }
+
+/* ---- Budżet: kartki miesięcy jako kalendarz (odróżnienie od tablicy misji w Zadaniach) ---- */
+.tile.calendar-tile {
+  align-items: stretch; justify-content: flex-start; gap: 0; min-height: 190px; padding: 0;
+  border: 0; border-radius: 8px; background: var(--paper); color: var(--paper-text); text-align: left;
+  overflow: hidden; transform: none; box-shadow: 0 2px 3px rgba(0, 0, 0, .28), 0 10px 18px rgba(0, 0, 0, .16);
+  transition: transform .15s, box-shadow .15s;
+}
+.tile.calendar-tile:hover:not(:disabled), .tile.calendar-tile:focus-visible {
+  transform: translateY(-4px); z-index: 2; border-color: transparent;
+  box-shadow: 0 4px 6px rgba(0, 0, 0, .3), 0 18px 30px rgba(0, 0, 0, .25);
+}
+.tile.calendar-tile:active:not(:disabled) { transform: translateY(-1px); }
+.budget-cards .tile.calendar-tile, .budget-cards .tile.calendar-tile:hover, .budget-cards .tile.calendar-tile:focus-visible {
+  cursor: default; transform: none; box-shadow: 0 2px 3px rgba(0, 0, 0, .28), 0 10px 18px rgba(0, 0, 0, .16);
+}
+.calendar-rings { display: flex; justify-content: center; gap: 12px; padding-top: 7px; }
+.calendar-rings span { width: 9px; height: 9px; border-radius: 50%; background: var(--frame); box-shadow: inset 0 1px 1px rgba(0, 0, 0, .4); }
+.calendar-head { margin-top: 5px; padding: 6px 12px 8px; background: linear-gradient(180deg, var(--pin), var(--string)); color: #fff; text-align: center; }
+.calendar-kicker { display: block; font-size: .7rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; opacity: .9; }
+.calendar-month { display: block; font-size: 1.08rem; font-weight: 800; margin-top: 1px; overflow-wrap: anywhere; }
+.calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; padding: 10px 12px; }
+.calendar-grid span { aspect-ratio: 1; border-radius: 3px; background: rgba(0, 0, 0, .08); }
+.calendar-grid span.has-event { background: var(--stamp-done); opacity: .85; }
+.calendar-sub { display: block; margin-top: auto; padding: 0 12px 12px; font-size: .8rem; color: var(--paper-muted); }
+.calendar-now { color: #1f56c4; font-weight: 700; padding: 0 12px 10px; }
+.calendar-current { outline: 3px dashed #2f6fdf; outline-offset: 4px; }
+.tile.calendar-locked { background: var(--secret); cursor: not-allowed; }
+.calendar-locked .calendar-head { background: linear-gradient(180deg, #9a9a9a, #707070); }
+.calendar-locked .calendar-grid span { background: rgba(0, 0, 0, .1); }
+.calendar-locked .calendar-month { opacity: .85; }
