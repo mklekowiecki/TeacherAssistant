@@ -67,6 +67,16 @@ działa pod `localhost`, ale uczniowie jej nie widzą. Najprościej przy pierwsz
 New-NetFirewallRule -DisplayName "Teacher Help" -Direction Inbound -Protocol TCP -LocalPort 80 -Action Allow -Profile Private,Domain
 ```
 
+### Pakiet MSIX (Windows)
+
+`deploy/msix/Build-Msix.ps1` buduje pakiet (x64, self-contained) w `dist/msix-<commit>`. Bez certyfikatu jest niepodpisany –
+instalacja na Windows 11, w PowerShellu administratora: `Add-AppxPackage -Path <plik.msix> -AllowUnsigned`.
+Z `-CertificateThumbprint` pakiet jest podpisany; komputer musi ufać temu certyfikatowi.
+
+- Start z menu Start („Lekcja Informatyki”): pierwsze uruchomienie pyta o hasło, potem otwiera panel. Zamknięcie okna kończy serwer.
+- Ustawienia (hasło, port w `Urls`, `PublicUrl`) i zapisy leżą w `%USERPROFILE%\TeacherHelp` i zostają po odinstalowaniu.
+- Zapora: pakiet zgłasza regułę dla portu 80 w sieciach prywatnych i domenowych; przy innym porcie regułę trzeba dodać samemu.
+
 ### Linux (serwer w szkole, Raspberry Pi albo VPS w internecie)
 
 Skrypt `deploy/install-linux.sh` (Ubuntu/Debian; na innych dystrybucjach z `dnf`) instaluje aplikację jako usługę
