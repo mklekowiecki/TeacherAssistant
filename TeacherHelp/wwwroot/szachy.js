@@ -2,6 +2,8 @@
 // Ekrany: wybór zestawu → twórcy zestawu → partia. Zasady: chess.js. Plansza rysowana tylko przy zmianie
 // (render na żądanie), figury jako InstancedMesh – po jednym na typ i kolor (12 wywołań rysowania).
 // Stan partii (lista ruchów) zapisuje się w przeglądarce osobno dla każdego zestawu.
+// Partia przez sieć (?partia=KOD, widz: ?ogladaj=KOD): ruchy idą przez serwer (/hubs/chess), który pilnuje
+// kolejności; legalność sprawdza chess.js w obu przeglądarkach.
 import { Chess } from "./lib/chess/chess.js";
 import * as M from "./chess-models.js";
 import { createBoardMesh, pieceTextures, BOARD_STYLES } from "./chess-board.js";
@@ -17,6 +19,15 @@ const Store = {
   del(k) { delete this.mem[k]; try { localStorage.removeItem(k); } catch { /* pamięć zastępcza */ } },
 };
 const gameKey = id => `teacherhelp.szachy.partia.${id}`;
+const BROWSER_KEY = "teacherhelp.szachy.przegladarka";
+const NAME_KEY = "teacherhelp.szachy.imie";
+const MY_GAMES_KEY = "teacherhelp.szachy.moje-partie";
+// getRandomValues działa też po zwykłym HTTP (crypto.randomUUID wymaga HTTPS).
+const browserId = Store.get(BROWSER_KEY) ?? (() => {
+  const id = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, "0")).join("");
+  Store.set(BROWSER_KEY, id);
+  return id;
+})();
 const SETTINGS_KEY = "teacherhelp.szachy.ustawienia";
 
 const settings = Object.assign({ autoRotate: true, free: false, top: false, side: "w", board: "wood", pieceTexture: false },
@@ -36,10 +47,12 @@ let game = new Chess();
 let selected = null;   // zaznaczone pole
 let legal = [];        // dozwolone ruchy z zaznaczonego pola
 let animating = false;
+// Partia przez sieć: { code, color: "w" | "b" | null (widz), view: stan z serwera, flagged, endShown }; null – jeden ekran.
+let net = null;
 
 // ===== Ekrany =====
 function showScreen(id) {
-  for (const s of ["screen-sets", "screen-credits", "screen-game"]) $(s).hidden = s !== id;
+  for (const s of ["screen-sets", "screen-join", "screen-credits", "screen-game"]) $(s).hidden = s !== id;
 }
 const loading = on => { $("loading").hidden = !on; };
 
@@ -59,8 +72,10 @@ function confirmBox(text) {
 
 // ===== Start: zestaw z adresu (?zestaw=) albo lista =====
 async function boot() {
-  const id = new URLSearchParams(location.search).get("zestaw");
-  if (id) await openSet(id);
+  const q = new URLSearchParams(location.search);
+  if (q.get("partia")) await joinGame(q.get("partia"), null);
+  else if (q.get("ogladaj")) await watchGame(q.get("ogladaj"));
+  else if (q.get("zestaw")) await openSet(q.get("zestaw"));
   else await showSets();
 }
 
@@ -72,6 +87,7 @@ async function showSets(message = "") {
     if (res.ok) sets = await res.json();
   } catch { /* pusta lista */ }
   loading(false);
+  renderMyGames();
   const list = $("set-list");
   list.replaceChildren();
   if (message) list.append(Object.assign(document.createElement("p"), { className: "error", textContent: message }));
@@ -94,20 +110,26 @@ async function showSets(message = "") {
   showScreen("screen-sets");
 }
 
+/** Wczytuje zestaw i jego modele (wyjątek z komunikatem dla ucznia, gdy się nie da). */
+async function useSet(id) {
+  if (set?.id === id && geometries) return;
+  const res = await fetch(`api/chess/sets/${encodeURIComponent(id)}`);
+  if (!res.ok) throw new Error("Nie ma takiego zestawu – mógł zostać usunięty.");
+  const loaded = await res.json();
+  if (!loaded.complete) throw new Error(`Zestaw „${loaded.name}” nie ma jeszcze wszystkich figur.`);
+  const geo = await M.loadSet(loaded);
+  const broken = M.PIECE_TYPES.filter(t => !geo[t]);
+  if (broken.length) throw new Error(`Nie udało się wczytać figur: ${broken.map(t => M.PIECE_NAMES[t].toLowerCase()).join(", ")}.`);
+  set = loaded;
+  geometries = geo;
+  scales = M.pieceScales(set, geometries);
+  document.title = `Szachy 3D – ${set.name}`;
+}
+
 async function openSet(id) {
   loading(true);
   try {
-    const res = await fetch(`api/chess/sets/${encodeURIComponent(id)}`);
-    if (!res.ok) throw new Error("Nie ma takiego zestawu – mógł zostać usunięty.");
-    const loaded = await res.json();
-    if (!loaded.complete) throw new Error(`Zestaw „${loaded.name}” nie ma jeszcze wszystkich figur.`);
-    const geo = await M.loadSet(loaded);
-    const broken = M.PIECE_TYPES.filter(t => !geo[t]);
-    if (broken.length) throw new Error(`Nie udało się wczytać figur: ${broken.map(t => M.PIECE_NAMES[t].toLowerCase()).join(", ")}.`);
-    set = loaded;
-    geometries = geo;
-    scales = M.pieceScales(set, geometries);
-    document.title = `Szachy 3D – ${set.name}`;
+    await useSet(id);
     loadGame();
     if (board) board.rebuildPieces();
     showCredits();
@@ -132,6 +154,7 @@ function loadGame() {
 }
 
 function saveGame() {
+  if (net) return; // partia sieciowa jest na serwerze
   const moves = game.history({ verbose: true }).map(m => ({ from: m.from, to: m.to, ...(m.promotion ? { promotion: m.promotion } : {}) }));
   Store.set(gameKey(set.id), JSON.stringify({ moves }));
 }
@@ -150,10 +173,12 @@ function showCredits() {
         className: authors.length ? "" : "muted" }));
     return div;
   }));
-  const started = game.history().length > 0;
+  const started = game.history().length > 0 || !!net;
   $("credits-continue").hidden = !started;
+  $("credits-continue").textContent = net ? "Wróć do partii" : "Kontynuuj partię";
+  $("credits-new").hidden = $("credits-net").hidden = !!net;
   $("credits-new").classList.toggle("primary", !started);
-  $("credits-new").textContent = started ? "Nowa partia" : "Zagraj";
+  $("credits-new").textContent = started ? "Nowa partia" : "Zagraj na tym ekranie";
   showScreen("screen-credits");
   credits ??= createCredits();
   credits.show();
@@ -208,6 +233,7 @@ $("credits-new").addEventListener("click", async () => {
   enterGame();
 });
 $("credits-sets").addEventListener("click", () => { location.href = "szachy"; });
+$("credits-net").addEventListener("click", () => showJoin("create"));
 
 function newGame() {
   game = new Chess();
@@ -338,7 +364,7 @@ function createBoard() {
   let controls = null;
   const camTween = { active: false, id: 0 }; // id – nowsza animacja kamery przerywa starszą
   function presetFor() {
-    const side = settings.autoRotate ? game.turn() : settings.side;
+    const side = net?.color ?? (settings.autoRotate ? game.turn() : settings.side);
     const s = side === "w" ? 1 : -1;
     const k = Math.max(1, 1.3 / camera.aspect);
     if (settings.top) return { pos: new THREE.Vector3(0, 16 * k, 0.01 * s), target: new THREE.Vector3(0, 0, 0), up: new THREE.Vector3(0, 0, -s) };
@@ -468,7 +494,7 @@ function onTap(sq) {
   const piece = game.get(sq);
   if (!piece) { clearSelection(); return; }
   showCaption(piece);
-  if (piece.color === game.turn() && !game.isGameOver() && selected !== sq) {
+  if (piece.color === game.turn() && !game.isGameOver() && canMove() && selected !== sq) {
     selected = sq;
     legal = game.moves({ square: sq, verbose: true });
   } else {
@@ -492,13 +518,23 @@ async function tryMove(from, to) {
     promotion = await choosePromotion(game.turn());
     if (!promotion) return;
   }
+  if (!canMove()) return; // w czasie wyboru promocji przyszła zmiana z serwera
+  const ply = game.history().length;
   let move;
   try { move = game.move({ from, to, promotion }); } catch { return; }
   selected = null;
   legal = [];
   saveGame();
   hideCaption();
-  // Animacja: przesuwana figura (przy roszadzie także wieża) leci z pola startowego.
+  if (net) sendMove(ply, move);
+  await animateMove(move);
+  afterMove();
+}
+
+/** Animacja: przesuwana figura (przy roszadzie także wieża) leci z pola startowego. */
+async function animateMove(move) {
+  // Karta w tle nie dostaje klatek animacji – ruch przeciwnika ma się pojawić od razu, a koniec partii zgłosić.
+  if (document.hidden) return;
   const paths = { [move.to]: squarePos(move.from) };
   if (move.flags.includes("k") || move.flags.includes("q")) {
     const rank = move.color === "w" ? "1" : "8";
@@ -517,7 +553,16 @@ async function tryMove(from, to) {
     requestAnimationFrame(step);
   });
   animating = false;
+}
+
+function afterMove() {
   refresh();
+  if (net) {
+    reportEnd();
+    if (pendingView) { const v = pendingView; pendingView = null; applyServer(v); }
+    else if (!net.color && settings.autoRotate) board.setCamera(true);
+    return;
+  }
   if (game.isGameOver()) showEnd();
   else if (settings.autoRotate) board.setCamera(true);
 }
@@ -570,6 +615,7 @@ function refresh() {
   $("turn-text").textContent = over ? "Koniec partii" : `Ruch: ${COLOR_NAMES[turn]}`;
   $("status-text").textContent = statusText();
   $("btn-undo").disabled = game.history().length === 0;
+  if (net) netUi();
   $("btn-auto").setAttribute("aria-pressed", String(settings.autoRotate));
   $("btn-free").setAttribute("aria-pressed", String(settings.free));
   const history = game.history();
@@ -582,6 +628,8 @@ function refresh() {
 }
 
 function showEnd() {
+  if (net) { showNetEnd(); return; }
+  for (const id of ["end-new", "end-undo"]) $(id).hidden = false;
   const text = statusText();
   $("end-title").textContent = text;
   $("end-text").textContent = game.isCheckmate() ? "Gratulacje! Partia zapisana – można ją jeszcze cofnąć albo zacząć nową." : "Partia zakończona.";
@@ -590,6 +638,7 @@ function showEnd() {
 
 // ===== Przyciski =====
 function undo() {
+  if (net) { netOffer("undo"); return; }
   if (!game.history().length) return;
   game.undo();
   selected = null;
@@ -605,7 +654,7 @@ $("end-undo").addEventListener("click", undo);
 
 // Widok: przy obrocie po ruchu – przełącza perspektywę / z góry; bez obrotu – białe, czarne, z góry (białe), z góry (czarne).
 $("btn-view").addEventListener("click", () => {
-  if (settings.autoRotate) settings.top = !settings.top;
+  if (settings.autoRotate || net?.color) settings.top = !settings.top;
   else {
     const order = [["w", false], ["b", false], ["w", true], ["b", true]];
     const i = order.findIndex(([s, t]) => s === settings.side && t === settings.top);
@@ -634,6 +683,7 @@ $("btn-menu").addEventListener("click", () => { $("dlg-menu").hidden = false; })
 $("menu-close").addEventListener("click", () => { $("dlg-menu").hidden = true; });
 $("menu-credits").addEventListener("click", () => { $("dlg-menu").hidden = true; showCredits(); });
 $("end-credits").addEventListener("click", () => { $("dlg-end").hidden = true; showCredits(); });
+$("end-close").addEventListener("click", () => { $("dlg-end").hidden = true; });
 $("menu-sets").addEventListener("click", () => { location.href = "szachy"; });
 const boardLabel = () => { $("menu-board").textContent = `Plansza: ${BOARD_STYLES[settings.board] ?? BOARD_STYLES.wood}`; };
 boardLabel();
@@ -666,5 +716,345 @@ const askNewGame = async () => {
 };
 $("menu-new").addEventListener("click", askNewGame);
 $("end-new").addEventListener("click", askNewGame);
+
+// ===== Partia przez sieć =====
+let hub = null;
+let pendingView = null;   // stan z serwera, który przyszedł w trakcie animacji
+let joinMode = "join";    // "join" | "create"
+let joinColor = "r";
+
+/** Czy ta przeglądarka może teraz ruszyć figurą (jeden ekran – zawsze; sieć – tylko swoim kolorem, gdy partia trwa). */
+function canMove() {
+  if (!net) return true;
+  return !!net.color && net.view.status === "playing" && !net.view.result && game.turn() === net.color && !net.broken;
+}
+
+const myGames = () => { try { return JSON.parse(Store.get(MY_GAMES_KEY)) ?? []; } catch { return []; } };
+function rememberGame(view, color) {
+  const list = myGames().filter(g => g.code !== view.code);
+  list.unshift({ code: view.code, set: view.setName, color });
+  Store.set(MY_GAMES_KEY, JSON.stringify(list.slice(0, 6)));
+}
+function forgetGame(code) { Store.set(MY_GAMES_KEY, JSON.stringify(myGames().filter(g => g.code !== code))); }
+
+function renderMyGames() {
+  $("my-games").replaceChildren(...myGames().map(g => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.textContent = `↩ Wróć do partii ${g.code} – ${g.set} (${COLOR_NAMES[g.color] ?? "widz"})`;
+    btn.addEventListener("click", () => { location.href = `szachy?partia=${g.code}`; });
+    return btn;
+  }));
+}
+$("sets-join").addEventListener("click", () => showJoin("join"));
+
+// ----- Ekran zakładania / dołączania -----
+function showJoin(mode, code = "", error = "") {
+  joinMode = mode;
+  const create = mode === "create";
+  $("join-title").textContent = create ? "Nowa partia przez sieć" : "Dołącz do partii";
+  $("join-intro").textContent = create
+    ? `Zestaw „${set.name}”. Po założeniu dostaniesz kod – przeciwnik wpisze go na swoim urządzeniu.`
+    : "Wpisz kod, który widzi przeciwnik na swoim ekranie.";
+  $("join-code-row").hidden = create;
+  $("join-code").value = code;
+  $("join-name").value = Store.get(NAME_KEY) ?? "";
+  $("join-colors").hidden = !create;
+  $("join-go").textContent = create ? "Załóż partię" : "Dołącz";
+  $("join-watch").hidden = create;
+  $("join-error").textContent = error;
+  showScreen("screen-join");
+  (create || code ? $("join-name") : $("join-code")).focus();
+}
+$("join-colors").addEventListener("click", ev => {
+  const btn = ev.target.closest("button[data-color]");
+  if (!btn) return;
+  joinColor = btn.dataset.color;
+  for (const b of $("join-colors").querySelectorAll("button")) b.setAttribute("aria-pressed", String(b === btn));
+});
+$("join-back").addEventListener("click", () => {
+  history.replaceState(null, "", location.pathname);
+  if (joinMode === "create" && set) showCredits(); else showSets();
+});
+$("join-code").addEventListener("input", () => { $("join-code").value = $("join-code").value.toUpperCase().replace(/[^A-Z0-9]/g, ""); });
+$("join-form").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const name = $("join-name").value.trim();
+  if (!name) { $("join-error").textContent = "Wpisz swoje imię."; $("join-name").focus(); return; }
+  Store.set(NAME_KEY, name);
+  if (joinMode === "create") await createGame(name);
+  else {
+    const code = $("join-code").value.trim();
+    if (code.length !== 4) { $("join-error").textContent = "Kod ma 4 znaki."; $("join-code").focus(); return; }
+    await joinGame(code, name);
+  }
+});
+$("join-watch").addEventListener("click", () => {
+  const code = $("join-code").value.trim();
+  if (code.length !== 4) { $("join-error").textContent = "Kod ma 4 znaki."; return; }
+  watchGame(code);
+});
+
+// ----- Połączenie z serwerem -----
+async function connectHub() {
+  if (hub) return hub;
+  hub = new signalR.HubConnectionBuilder()
+    .withUrl("hubs/chess")
+    .withAutomaticReconnect({ nextRetryDelayInMilliseconds: () => 2000 })
+    .build();
+  hub.on("game", view => { if (net && view.code === net.code) applyServer(view); });
+  hub.on("deleted", code => {
+    if (net?.code !== code) return;
+    forgetGame(code);
+    info("Nauczyciel usunął tę partię.", () => { location.href = "szachy"; });
+  });
+  hub.on("kicked", code => {
+    if (net?.code !== code) return;
+    forgetGame(code);
+    net.color = null;
+    clearSelection();
+    info("Nauczyciel odłączył cię od tej partii. Możesz ją dalej oglądać.");
+    refresh();
+  });
+  hub.onreconnecting(() => { if (net) { net.offline = true; netUi(); } });
+  hub.onreconnected(async () => {
+    if (!net) return;
+    net.offline = false;
+    // Nowe połączenie – trzeba na nowo wejść do grupy partii (i dostać aktualny stan).
+    const res = net.color ? await hub.invoke("Join", browserId, net.code, null) : await hub.invoke("Watch", net.code);
+    if (res.ok) applyServer(res.game); else netUi();
+  });
+  hub.onclose(() => { if (net) { net.offline = true; netUi(); } });
+  for (let attempt = 0; ; attempt++) {
+    try { await hub.start(); return hub; }
+    catch (e) {
+      if (attempt >= 4) { hub = null; throw new Error("Nie udało się połączyć z serwerem."); }
+      await new Promise(r => setTimeout(r, 1500));
+    }
+  }
+}
+
+async function call(method, ...args) {
+  try {
+    const res = await (await connectHub()).invoke(method, ...args);
+    return res;
+  } catch (e) {
+    return { ok: false, error: e.message || "Brak połączenia z serwerem." };
+  }
+}
+
+async function createGame(name) {
+  loading(true);
+  const res = await call("Create", browserId, set.id, name, joinColor === "r" ? null : joinColor);
+  loading(false);
+  if (!res.ok) { $("join-error").textContent = res.error; return; }
+  await startNet(res);
+}
+
+/** Dołączenie z kodem; name == null – próba powrotu na swoje miejsce (adres ?partia=KOD po odświeżeniu). */
+async function joinGame(code, name) {
+  loading(true);
+  const res = await call("Join", browserId, code, name);
+  loading(false);
+  if (res.ok) { await startNet(res); return; }
+  if (/Nie ma partii/.test(res.error)) forgetGame(code.toUpperCase());
+  history.replaceState(null, "", location.pathname);
+  // Bez imienia serwer nie posadzi nowego gracza – pokaż formularz z wpisanym kodem.
+  showJoin("join", code.toUpperCase(), name === null && /Wpisz imię/.test(res.error) ? "" : res.error);
+  $("join-watch").hidden = !/oglądać/.test(res.error);
+}
+
+async function watchGame(code) {
+  loading(true);
+  const res = await call("Watch", code);
+  loading(false);
+  if (!res.ok) {
+    history.replaceState(null, "", location.pathname);
+    await showSets(res.error);
+    return;
+  }
+  await startNet(res);
+}
+
+async function startNet(res) {
+  const view = res.game;
+  try {
+    loading(true);
+    await useSet(view.setId);
+  } catch (e) {
+    loading(false);
+    await showSets(e.message);
+    return;
+  }
+  loading(false);
+  net = { code: view.code, color: res.color, view, flagged: new Set(), endShown: !!view.result, broken: false, offline: false };
+  if (res.color) rememberGame(view, res.color);
+  history.replaceState(null, "", `?${res.color ? "partia" : "ogladaj"}=${view.code}`);
+  document.title = `Szachy 3D – partia ${view.code}`;
+  game = new Chess();
+  selected = null;
+  legal = [];
+  enterGame();
+  applyServer(view);
+}
+
+// ----- Stan z serwera -----
+const moveKey = m => `${m.from}${m.to}${m.promotion ?? ""}`;
+
+/**
+ * Dopasowuje partię do listy ruchów z serwera. Jeden nowy ruch (przeciwnika) – z animacją; inna różnica
+ * (cofnięcie, powrót po przerwie) – odtworzenie od początku. Nielegalny ruch: zgłoszenie dla nauczyciela.
+ */
+function applyServer(view) {
+  if (animating) { pendingView = view; return; }
+  net.view = view;
+  const mine = game.history({ verbose: true }).map(moveKey);
+  const theirs = view.moves.map(moveKey);
+  let same = 0;
+  while (same < mine.length && same < theirs.length && mine[same] === theirs[same]) same++;
+
+  if (same === mine.length && theirs.length === mine.length + 1 && !net.broken) {
+    const m = view.moves.at(-1);
+    let move = null;
+    try { move = game.move({ from: m.from, to: m.to, promotion: m.promotion ?? undefined }); } catch { /* niżej */ }
+    if (move) {
+      clearSelection();
+      animateMove(move).then(afterMove);
+      return;
+    }
+  }
+  if (same !== mine.length || theirs.length !== mine.length) {
+    game = new Chess();
+    net.broken = false;
+    for (let i = 0; i < view.moves.length; i++) {
+      const m = view.moves[i];
+      try { game.move({ from: m.from, to: m.to, promotion: m.promotion ?? undefined }); }
+      catch { net.broken = true; flagMove(i, m); break; }
+    }
+    selected = null;
+    legal = [];
+  }
+  refresh();
+  reportEnd();
+  netCamera();
+}
+
+/** Widz z obrotem po ruchu: kamera do strony, która ma ruch. Gracz patrzy zawsze od swojej strony. */
+function netCamera() {
+  if (!net.color && settings.autoRotate) board.setCamera(true);
+}
+
+function flagMove(ply, m) {
+  if (net.flagged.has(ply) || !net.color) return;
+  net.flagged.add(ply);
+  call("Flag", browserId, net.code, ply, `nielegalny ruch ${m.from}-${m.to}${m.promotion ?? ""}`);
+}
+
+function sendMove(ply, move) {
+  call("Move", browserId, net.code, ply, move.from, move.to, move.promotion ?? null).then(res => {
+    // Serwer odrzucił (np. partia zmieniła się w międzyczasie) – wracamy do jego stanu.
+    if (!res.ok) { if (res.game) applyServer(res.game); info(res.error); }
+  });
+}
+
+/** Koniec z zasad (mat, pat, remisy) zgłaszają przeglądarki graczy – serwer zapisuje wynik. */
+function reportEnd() {
+  if (!net?.color || net.view.result || !game.isGameOver()) return;
+  const kind = game.isCheckmate() ? "checkmate" : game.isStalemate() ? "stalemate" : game.isInsufficientMaterial() ? "insufficient"
+    : game.isThreefoldRepetition() ? "threefold" : game.isDrawByFiftyMoves() ? "fifty" : null;
+  if (kind) call("ReportEnd", browserId, net.code, game.history().length, kind);
+}
+
+async function netOffer(kind) {
+  if (!net?.color) return;
+  if (kind === "resign" && !await confirmBox("Na pewno poddać partię?")) return;
+  if (kind === "draw" && !await confirmBox("Zaproponować przeciwnikowi remis?")) return;
+  const res = kind === "resign" ? await call("Resign", browserId, net.code) : await call("Offer", browserId, net.code, kind);
+  if (!res.ok) info(res.error);
+}
+$("btn-draw").addEventListener("click", () => netOffer("draw"));
+$("btn-resign").addEventListener("click", () => netOffer("resign"));
+$("offer-yes").addEventListener("click", () => { $("dlg-offer").hidden = true; call("Answer", browserId, net.code, true); });
+$("offer-no").addEventListener("click", () => { $("dlg-offer").hidden = true; call("Answer", browserId, net.code, false); });
+
+function info(text, then = null) {
+  $("info-text").textContent = text;
+  $("dlg-info").hidden = false;
+  $("info-ok").onclick = () => { $("dlg-info").hidden = true; then?.(); };
+}
+
+const el = (tag, props = {}, ...children) => { const n = Object.assign(document.createElement(tag), props); n.append(...children); return n; };
+
+/** Pasek graczy, kod, oczekiwanie na przeciwnika, prośby – po każdej zmianie stanu. */
+function netUi() {
+  const v = net.view;
+  const player = (side, seat) => el("div", { className: "player" + (net.color === side ? " me" : "") },
+    el("span", { className: "turn-dot " + (side === "w" ? "white" : "black") }),
+    el("b", { textContent: seat.name ?? "— wolne miejsce —" }),
+    seat.name ? el("span", { className: seat.online ? "online" : "offline", textContent: seat.online ? "● połączony" : "○ rozłączony" }) : "");
+  const bar = $("net-bar");
+  bar.replaceChildren(player("w", v.white), player("b", v.black),
+    el("div", { className: "meta", textContent: `Partia ${v.code}${v.spectators ? ` · oglądających: ${v.spectators}` : ""}` }));
+  if (net.offline) bar.append(el("div", { className: "warn", textContent: "Brak połączenia z serwerem – łączę ponownie…" }));
+  if (net.broken) bar.append(el("div", { className: "warn", textContent: "Nielegalny ruch – zgłoszony nauczycielowi" }));
+  bar.hidden = false;
+
+  const over = !!v.result;
+  const playing = !!net.color && !over;
+  $("btn-undo").hidden = $("btn-draw").hidden = $("btn-resign").hidden = !playing;
+  $("btn-undo").textContent = "↶ Poproś o cofnięcie";
+  const myMoves = Math.floor((game.history().length + (net.color === "w" ? 1 : 0)) / 2);
+  $("btn-undo").disabled = !playing || v.status !== "playing" || !!v.offer || myMoves === 0;
+  $("btn-draw").disabled = !playing || v.status !== "playing" || !!v.offer;
+  $("btn-resign").disabled = !playing || v.status !== "playing";
+  $("btn-auto").hidden = !!net.color;
+  $("menu-new").hidden = true;
+  $("menu-sets").textContent = "Wyjdź z partii";
+
+  if (over) $("turn-text").textContent = "Koniec partii";
+  else if (v.status === "waiting") $("turn-text").textContent = "Czekamy na drugiego gracza";
+  else if (net.color) $("turn-text").textContent = game.turn() === net.color ? "Twój ruch" : "Ruch przeciwnika";
+  if (over) $("status-text").textContent = v.result;
+
+  // Okienko na środku / u dołu: kod do przekazania, prośba czekająca na odpowiedź.
+  const note = $("net-note");
+  note.className = "net-note";
+  if (!over && v.status === "waiting") {
+    const link = `${location.origin}${location.pathname}?partia=${v.code}`;
+    note.replaceChildren(el("p", { textContent: net.color ? "Kod tej partii – przeciwnik wpisuje go w Szachy 3D → Dołącz:" : "Partia czeka na drugiego gracza. Kod:" }),
+      el("div", { className: "code", textContent: v.code }), el("p", { className: "link", textContent: link }));
+    note.hidden = false;
+  } else if (!over && v.offer) {
+    const what = v.offer.kind === "undo" ? "cofnięcie ruchu" : "remis";
+    if (v.offer.by === net.color) {
+      const cancel = el("button", { type: "button", textContent: "Wycofaj prośbę" });
+      cancel.addEventListener("click", () => call("CancelOffer", browserId, net.code));
+      note.replaceChildren(el("p", { textContent: `Czekasz na odpowiedź przeciwnika: ${what}.` }), cancel);
+    } else note.replaceChildren(el("p", { textContent: `${COLOR_NAMES[v.offer.by] === "białe" ? "Białe" : "Czarne"} proszą o ${what}.` }));
+    note.classList.add("bottom");
+    note.hidden = false;
+  } else note.hidden = true;
+
+  // Prośba przeciwnika – okno z odpowiedzią (tylko u gracza, który odpowiada).
+  const ask = !over && v.offer && net.color && v.offer.by !== net.color;
+  if (ask) $("offer-text").textContent = v.offer.kind === "undo"
+    ? `${v[v.offer.by === "w" ? "white" : "black"].name} prosi o cofnięcie ostatniego ruchu. Zgadzasz się?`
+    : `${v[v.offer.by === "w" ? "white" : "black"].name} proponuje remis. Zgadzasz się?`;
+  $("dlg-offer").hidden = !ask;
+
+  if (over && !net.endShown) { net.endShown = true; showNetEnd(); }
+  if (!over) { net.endShown = false; }
+}
+
+function showNetEnd() {
+  const v = net.view;
+  if (!v.result) return;
+  const won = net.color && (v.score === "1-0" ? "w" : v.score === "0-1" ? "b" : null);
+  $("end-title").textContent = v.result;
+  $("end-text").textContent = !net.color ? `${v.white.name ?? "białe"} – ${v.black.name ?? "czarne"}: ${v.score.replaceAll("1/2", "½")}`
+    : won === net.color ? "Gratulacje – wygrana!" : won ? "Tym razem przegrana – gratulacje dla przeciwnika." : "Partia zakończona remisem.";
+  $("end-new").hidden = $("end-undo").hidden = true;
+  $("dlg-end").hidden = false;
+}
 
 boot();

@@ -1595,4 +1595,17 @@ button.menu-item.danger { color: var(--danger); }
 .chess-preview-card h3 { margin: 0 0 8px; }
 .chess-preview { display: block; width: 100%; height: 360px; border-radius: 10px; background: var(--bar-bg); touch-action: none; }
 .chess-preview-card p { font-size: .85rem; margin: 8px 0 0; }
+.chess-games-card { margin-top: 16px; }
+.chess-game-row { flex-wrap: wrap; }
+.chess-game-row.flagged { border-color: var(--danger); }
+.chess-game-row .actions { flex-wrap: wrap; }
+.chess-code { font-size: 1.3rem; font-weight: 800; letter-spacing: .12em; padding: 4px 10px; border-radius: 8px; background: var(--bar-bg); }
+.chess-seats { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.chess-seat { display: inline-flex; align-items: center; gap: 6px; }
+.chess-dot { width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--border); }
+.chess-dot.white { background: #f1e6cf; }
+.chess-dot.black { background: #34363d; }
+.chess-online { font-size: .78rem; color: var(--muted); }
+.chess-online.on { color: var(--done); }
+.chess-flag { color: var(--danger); font-size: .85rem; font-weight: 600; }
 @media (max-width: 900px) { .chess-editor { grid-template-columns: 1fr; } .chess-preview-card { position: static; } }

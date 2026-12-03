@@ -28,6 +28,7 @@ nauczyciela z podstroną (np. `/lekcja`).
 | Gra „Wyścig do 60” (projektor) | `http://localhost/wyscig`                |
 | Gra „Bitwa na Ćwiartkach” (tablica) | `http://localhost/statki`          |
 | Gra „Szachy 3D” (tablica)    | `http://localhost/szachy`                    |
+| Uczniowie – Szachy 3D przez sieć | `http://<IP-komputera-nauczyciela>/szachy` (`?partia=KOD`, widz `?ogladaj=KOD`) |
 | Dzwonek (zegar lekcji, tylko nauczyciel) | `http://localhost/dzwonek`     |
 
 Panel nauczyciela sam pokazuje adresy dla uczniów (z adresami kart sieciowych komputera) przy każdej aplikacji.
@@ -347,7 +348,22 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   nic nie kosztuje (na zaokrągleniach bywa widoczny szew); dwie tekstury 512 px to ok. 3 MB pamięci karty graficznej.
 - Pod tablice interaktywne: rysowanie tylko przy zmianie, gęstość pikseli najwyżej 1,5, figury jako `InstancedMesh`, bez cieni –
   cała scena to ok. 14 wywołań rysowania.
-  Stan partii zapisuje się w `localStorage` osobno dla każdego zestawu. Biblioteki (three.js, chess.js) są w `wwwroot/lib/`.
+  Stan partii na jednym ekranie zapisuje się w `localStorage` osobno dla każdego zestawu. Biblioteki (three.js, chess.js)
+  są w `wwwroot/lib/`.
+- Partia przez sieć (dwa urządzenia, para uczniów; kilkanaście partii naraz): uczeń wybiera zestaw → „Zagraj przez sieć”,
+  wpisuje imię i kolor (białe, czarne, losowo) i dostaje 4-znakowy kod (bez I, L, O, 0, 1). Drugi uczeń: „Dołącz do partii
+  z kodem” albo adres `/szachy?partia=KOD`. Plansza stoi od strony gracza, rusza się tylko swoimi figurami; jest prośba
+  o cofnięcie (przeciwnik się zgadza), propozycja remisu i poddanie, bez zegara. Widz (np. tablica): `/szachy?ogladaj=KOD`.
+- Serwer (`ChessGameService`, hub `/hubs/chess`) pilnuje kolejności: ruch przyjmuje tylko od gracza na ruchu i z aktualnym
+  numerem półruchu. Legalność sprawdza `chess.js` w obu przeglądarkach – nielegalny ruch przeciwnika przeglądarka zgłasza,
+  a partia dostaje ostrzeżenie w panelu. Mat, pat i remisy z zasad zgłaszają przeglądarki, tekst wyniku układa serwer.
+- Gracz jest rozpoznawany po losowym identyfikatorze przeglądarki (`localStorage`), więc po odświeżeniu albo na następnej
+  lekcji wraca na swoje miejsce (na stronie gry są przyciski „Wróć do partii …”). Dwie karty jednej przeglądarki to ten sam gracz.
+- Zapis: `zapisy/szachy-partie/<KOD>.json` (partie przetrwają restart serwera). Przy starcie serwer usuwa partie zakończone
+  ponad 14 dni temu i nieruszane od 30 dni; limit 300 partii.
+- Panel (`#szachy`, sekcja „Partie przez sieć”, na żywo przez `/hubs/chess-teacher`): gracze z oznaczeniem połączenia, stan,
+  ostrzeżenia; „Pokaż na tablicy” (tryb widza), „Odłącz” (zwalnia miejsce, ruchy zostają – ktoś może dołączyć z kodem)
+  i „Usuń”. Kafelek pokazuje liczbę partii w toku.
 
 **Gra „Budżet domowy” (scenariusz 6 harcerskiego tutoringu)**
 - Osobna aplikacja w panelu (kafelek „Budżet domowy”); uczniowie wchodzą na `/budzet` (plik `budzet.html`).

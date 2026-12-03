@@ -53,6 +53,10 @@ builder.Services.AddSingleton(new BudgetService());
 builder.Services.AddHostedService<BudgetNotifier>();
 // Szachy 3D: zestawy figur z modeli STL uczniów, obok zapisów lekcji (szachy/<id>/zestaw.json + <typ>.stl).
 builder.Services.AddSingleton(sp => new ChessSetStore(Path.Combine(savesPath, "szachy"), sp.GetRequiredService<TimeProvider>()));
+// Partie na dwóch urządzeniach: szachy-partie/<KOD>.json – przetrwają restart serwera do następnej lekcji.
+builder.Services.AddSingleton(sp => new ChessGameService(Path.Combine(savesPath, "szachy-partie"),
+    sp.GetRequiredService<ChessSetStore>(), sp.GetRequiredService<TimeProvider>()));
+builder.Services.AddHostedService<ChessGameNotifier>();
 builder.Services.AddSignalR()
     .AddJsonProtocol(o => o.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services
@@ -140,6 +144,8 @@ app.MapHub<SurveyStudentHub>("/hubs/survey");
 app.MapHub<SurveyTeacherHub>("/hubs/survey-teacher");
 app.MapHub<BudgetStudentHub>("/hubs/budget");
 app.MapHub<BudgetTeacherHub>("/hubs/budget-teacher");
+app.MapHub<ChessHub>("/hubs/chess");
+app.MapHub<ChessTeacherHub>("/hubs/chess-teacher");
 
 // Endpointy API â€“ kaÅ¼da grupa w osobnym pliku w Endpoints/.
 var teacher = app.MapGroup("/api/teacher");

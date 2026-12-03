@@ -13,9 +13,38 @@
   <section id="screen-sets" class="screen" hidden>
     <div class="panel">
       <h1>♞ Szachy 3D</h1>
-      <p class="muted">Wybierz zestaw figur. Zestawy przygotowuje nauczyciel w panelu (Gry → Szachy 3D).</p>
+      <div class="net-start">
+        <button id="sets-join" type="button" class="big primary">Dołącz do partii z kodem</button>
+        <div id="my-games" class="my-games"></div>
+      </div>
+      <p class="muted">Albo wybierz zestaw figur – zagracie na jednym ekranie albo założysz partię przez sieć. Zestawy przygotowuje nauczyciel w panelu (Gry → Szachy 3D).</p>
       <div id="set-list" class="set-list"></div>
     </div>
+  </section>
+
+  <!-- Partia przez sieć: założenie (imię, kolor) albo dołączenie (kod, imię) -->
+  <section id="screen-join" class="screen" hidden>
+    <form id="join-form" class="panel join" autocomplete="off">
+      <h1 id="join-title">Partia przez sieć</h1>
+      <p id="join-intro" class="muted"></p>
+      <label id="join-code-row">Kod partii
+        <input id="join-code" class="code-input" maxlength="4" inputmode="text" autocapitalize="characters" spellcheck="false">
+      </label>
+      <label>Twoje imię
+        <input id="join-name" maxlength="30" spellcheck="false">
+      </label>
+      <div id="join-colors" class="choice" role="radiogroup" aria-label="Kolor figur">
+        <button type="button" data-color="w" aria-pressed="false"><span class="turn-dot white"></span> Białe</button>
+        <button type="button" data-color="b" aria-pressed="false"><span class="turn-dot black"></span> Czarne</button>
+        <button type="button" data-color="r" aria-pressed="true">🎲 Losowo</button>
+      </div>
+      <p id="join-error" class="error"></p>
+      <div class="dialog-actions">
+        <button id="join-go" type="submit" class="big primary">Dołącz</button>
+        <button id="join-watch" type="button" class="big" hidden>Tylko oglądaj</button>
+        <button id="join-back" type="button" class="big ghost">Wróć</button>
+      </div>
+    </form>
   </section>
 
   <!-- Twórcy zestawu – przed partią i na żądanie -->
@@ -28,6 +57,7 @@
       <div class="credits-actions">
         <button id="credits-continue" type="button" class="big primary">Kontynuuj partię</button>
         <button id="credits-new" type="button" class="big">Nowa partia</button>
+        <button id="credits-net" type="button" class="big">Zagraj przez sieć</button>
         <button id="credits-sets" type="button" class="big ghost">Inny zestaw</button>
       </div>
       <p id="credits-error" class="error"></p>
@@ -45,12 +75,16 @@
       </div>
       <div class="hud-buttons">
         <button id="btn-undo" type="button" title="Cofnij ostatni ruch">↶ Cofnij</button>
+        <button id="btn-draw" type="button" title="Zaproponuj przeciwnikowi remis" hidden>½ Remis</button>
+        <button id="btn-resign" type="button" title="Poddaj partię" hidden>🏳 Poddaj</button>
         <button id="btn-view" type="button" title="Zmień widok planszy">👁 Widok</button>
         <button id="btn-auto" type="button" aria-pressed="true" title="Po ruchu obracaj planszę do gracza, który ma ruch">⟳ Obrót po ruchu</button>
         <button id="btn-free" type="button" aria-pressed="false" title="Obracaj planszę palcem lub myszą">✋ Swobodny widok</button>
         <button id="btn-menu" type="button" title="Twórcy zestawu, nowa partia, inny zestaw">☰ Menu</button>
       </div>
     </div>
+    <div id="net-bar" class="net-bar" hidden></div>
+    <div id="net-note" class="net-note" hidden></div>
     <div id="caption" class="caption" hidden></div>
     <div id="moves" class="moves" aria-label="Ostatnie ruchy"></div>
   </section>
@@ -71,6 +105,7 @@
         <button id="end-new" type="button" class="big primary">Nowa partia</button>
         <button id="end-undo" type="button" class="big">Cofnij ruch</button>
         <button id="end-credits" type="button" class="big ghost">Twórcy zestawu</button>
+        <button id="end-close" type="button" class="big ghost">Obejrzyj planszę</button>
       </div>
     </div>
   </div>
@@ -96,8 +131,26 @@
       </div>
     </div>
   </div>
+  <div id="dlg-offer" class="overlay" hidden>
+    <div class="dialog">
+      <h2 id="offer-text"></h2>
+      <div class="dialog-actions">
+        <button id="offer-yes" type="button" class="big primary">Zgoda</button>
+        <button id="offer-no" type="button" class="big">Nie</button>
+      </div>
+    </div>
+  </div>
+  <div id="dlg-info" class="overlay" hidden>
+    <div class="dialog">
+      <h2 id="info-text"></h2>
+      <div class="dialog-actions">
+        <button id="info-ok" type="button" class="big primary">OK</button>
+      </div>
+    </div>
+  </div>
   <div id="loading" class="loading" hidden>Wczytywanie figur…</div>
 
+  <script src="lib/signalr.min.js"></script>
   <script type="module" src="szachy.js"></script>
 </body>
 </html>

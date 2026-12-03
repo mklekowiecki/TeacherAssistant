@@ -55,6 +55,14 @@ internal static class ChessEndpoints
         sets.MapDelete("/{id}", (string id, ChessSetStore store) =>
             store.Delete(id) ? Results.NoContent() : Results.NotFound());
 
+        // Partie przez sieć: lista (też na żywo przez /hubs/chess-teacher), odłączenie gracza, usunięcie partii.
+        var games = secured.MapGroup("/chess/games");
+        games.MapGet("", (ChessGameService service) => Results.Ok(service.List()));
+        games.MapPost("/{code}/kick/{color}", (string code, string color, ChessGameService service) =>
+            service.Kick(code, color) ? Results.NoContent() : Results.NotFound());
+        games.MapDelete("/{code}", (string code, ChessGameService service) =>
+            service.Delete(code) ? Results.NoContent() : Results.NotFound());
+
         return secured;
     }
 

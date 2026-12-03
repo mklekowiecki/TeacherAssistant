@@ -1,7 +1,8 @@
 // Panel nauczyciela – Szachy 3D: konfigurator zestawów figur z modeli STL uczniów.
 // #szachy – lista zestawów, #szachy/<id> – edycja zestawu (6 figur: plik, autorzy, korekta skali) z podglądem 3D.
-// Sama gra jest osobną stroną (/szachy) – na tablicę, bez logowania.
-import { $, el, api, errorText, unauthorized, setTileInfo, emptyState } from "./teacher-common.js";
+// Sama gra jest osobną stroną (/szachy) – na tablicę, bez logowania. Pod zestawami: partie przez sieć na żywo
+// (hub /hubs/chess-teacher) – pokaż na tablicy, odłącz gracza, usuń partię.
+import { $, el, api, errorText, unauthorized, setTileInfo, emptyState, dashboardHub } from "./teacher-common.js";
 
 const TYPES = ["pawn", "rook", "knight", "bishop", "queen", "king"];
 const NAMES = { pawn: "Pion", rook: "Wieża", knight: "Skoczek", bishop: "Goniec", queen: "Hetman", king: "Król" };
@@ -12,6 +13,7 @@ let sets = [];
 let current = null;  // edytowany zestaw
 let preview = null;  // podgląd 3D – three.js ładowany dopiero przy pierwszej edycji
 let previewToken = 0;
+let games = [];      // partie przez sieć (z huba)
 
 const missing = set => TYPES.filter(t => !set.pieces[t]?.file).length;
 const complete = set => missing(set) === 0;
@@ -24,13 +26,17 @@ function show(section) {
   for (const id of ["chess-list", "chess-edit"]) $(id).classList.toggle("hidden", id !== section);
 }
 
+const hub = dashboardHub("hubs/chess-teacher", list => { games = list; updateTile(); renderGames(); });
+
 export async function start() {
-  await loadSets();
+  await Promise.all([loadSets(), hub.start()]);
 }
 
 export async function stop() {
   sets = [];
+  games = [];
   current = null;
+  await hub.stop();
 }
 
 export async function onShow(id) {
@@ -60,9 +66,73 @@ async function loadSets() {
     ui.toast(e.message, "error");
     return;
   }
-  const ready = sets.filter(complete).length;
-  setTileInfo("szachy", sets.length ? `Zestawów: ${sets.length} · gotowych do gry: ${ready}` : "Brak zestawów – dodaj pierwszy");
+  updateTile();
   renderList();
+}
+
+function updateTile() {
+  const ready = sets.filter(complete).length;
+  const live = games.filter(g => g.status !== "finished").length;
+  setTileInfo("szachy", sets.length
+    ? `Zestawów: ${sets.length} · gotowych do gry: ${ready}` + (live ? ` · partii w toku: ${live}` : "")
+    : "Brak zestawów – dodaj pierwszy", live > 0);
+}
+
+// ===== Partie przez sieć =====
+
+const STATUS = { waiting: "czeka na gracza", playing: "w toku", finished: "zakończona" };
+
+function seatView(game, side) {
+  const seat = side === "w" ? game.white : game.black;
+  const label = side === "w" ? "Białe" : "Czarne";
+  const box = el("span", { className: "chess-seat" },
+    el("span", { className: "chess-dot " + (side === "w" ? "white" : "black"), title: label }),
+    el("b", { textContent: seat.name ?? "wolne miejsce", className: seat.name ? "" : "muted" }));
+  if (seat.name) box.append(el("span", { className: "chess-online " + (seat.online ? "on" : ""), textContent: seat.online ? "połączony" : "rozłączony" }));
+  return box;
+}
+
+function renderGames() {
+  if (!games.length) {
+    $("chess-games").replaceChildren(emptyState({ icon: "🌐", title: "Nie ma partii przez sieć",
+      text: "Uczniowie zakładają je w grze – wybierają zestaw i „Zagraj przez sieć”." }));
+    return;
+  }
+  $("chess-games").replaceChildren(...games.map(g => {
+    const moves = g.moves.length;
+    const turn = moves % 2 === 0 ? "białe" : "czarne";
+    const info = g.result ?? (g.status === "waiting" ? STATUS.waiting : `ruch: ${turn}`);
+    const show = el("a", { className: "button-link", href: `szachy?ogladaj=${g.code}`, target: "_blank", rel: "noopener",
+      textContent: "Pokaż na tablicy" });
+    // Odłączanie ma sens tylko w trwającej partii (zakończonej nikt już nie zajmie).
+    const kicks = g.status === "finished" ? [] : ["w", "b"].filter(side => (side === "w" ? g.white : g.black).name).map(side => {
+      const name = (side === "w" ? g.white : g.black).name;
+      const btn = el("button", { type: "button", className: "secondary", textContent: `Odłącz ${name}`,
+        title: "Zwalnia miejsce – ruchy zostają, ktoś inny (albo ten sam uczeń) może dołączyć z kodem" });
+      btn.addEventListener("click", async () => {
+        if (!await ui.confirm(`Odłączyć ${name} od partii ${g.code}?
+Ruchy zostaną, a miejsce przy ${side === "w" ? "białych" : "czarnych"} będzie wolne.`, { yes: "Odłącz" })) return;
+        try { await api("POST", `api/teacher/chess/games/${g.code}/kick/${side}`); } catch (e) { ui.toast(e.message, "error"); }
+      });
+      return btn;
+    });
+    const del = el("button", { type: "button", className: "danger", textContent: "Usuń" });
+    del.addEventListener("click", async () => {
+      if (!await ui.confirm(`Usunąć partię ${g.code}?
+Uczniowie nie będą mogli do niej wrócić.`, { yes: "Usuń", danger: true })) return;
+      try { await api("DELETE", `api/teacher/chess/games/${g.code}`); } catch (e) { ui.toast(e.message, "error"); }
+    });
+    return el("div", { className: "chess-set-row chess-game-row" + (g.flag ? " flagged" : "") },
+      el("code", { className: "chess-code", textContent: g.code }),
+      el("div", { className: "chess-set-main" },
+        el("div", { className: "chess-seats" }, seatView(g, "w"), el("span", { className: "muted", textContent: "–" }), seatView(g, "b")),
+        el("span", { className: "muted", textContent: `${g.setName} · ${info} · ruchów: ${Math.ceil(moves / 2)}` +
+          (g.spectators ? ` · oglądających: ${g.spectators}` : "") + ` · zmiana ${dateText(g.modified)}` }),
+        ...(g.flag ? [el("span", { className: "chess-flag", textContent: `⚠ ${g.flag}` })] : [])),
+      el("span", { className: "stamp " + (g.status === "finished" ? "stamp-done" : g.status === "playing" ? "stamp-doing" : "stamp-pending"),
+        textContent: STATUS[g.status] }),
+      el("div", { className: "actions" }, show, ...kicks, del));
+  }));
 }
 
 // ===== Lista zestawów =====
