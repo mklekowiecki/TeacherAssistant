@@ -40,7 +40,36 @@ export function prepare(geometry) {
   geometry.translate(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2);
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
+  addBoxUVs(geometry);
   return geometry;
+}
+
+/**
+ * Współrzędne tekstury (STL ich nie ma) – rzut na sześcian, liczony raz przy wczytaniu, więc rysowanie nic
+ * nie kosztuje. Każdy trójkąt bierze teksturę z kierunku, w który najbardziej patrzy; na bokach U biegnie
+ * w górę figury (słoje drewna wzdłuż figury). Cała figura mieści się w jednym kafelku (0..1), bez powtórzeń.
+ * Na zaokrągleniach bywa widoczny szew – cena za zerowy koszt rysowania.
+ */
+function addBoxUVs(geometry) {
+  const pos = geometry.attributes.position;
+  const b = geometry.boundingBox;
+  const size = b.getSize(new THREE.Vector3());
+  const d = Math.max(size.x, size.y, size.z) || 1;
+  const uv = new Float32Array(pos.count * 2);
+  const a = new THREE.Vector3(), b2 = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3();
+  const nx = v => (v.x - b.min.x) / d, ny = v => (v.y - b.min.y) / d, nz = v => (v.z - b.min.z) / d;
+  for (let i = 0; i + 2 < pos.count; i += 3) {
+    a.fromBufferAttribute(pos, i); b2.fromBufferAttribute(pos, i + 1); c.fromBufferAttribute(pos, i + 2);
+    n.subVectors(c, b2).cross(a.clone().sub(b2));
+    const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z);
+    [a, b2, c].forEach((v, k) => {
+      const j = (i + k) * 2;
+      if (ay >= ax && ay >= az) { uv[j] = nx(v); uv[j + 1] = nz(v); }       // góra / spód
+      else if (ax >= az) { uv[j] = ny(v); uv[j + 1] = nz(v); }               // boki lewo / prawo
+      else { uv[j] = ny(v); uv[j + 1] = nx(v); }                             // przód / tył
+    });
+  }
+  geometry.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
 }
 
 export function loadGeometry(url) {

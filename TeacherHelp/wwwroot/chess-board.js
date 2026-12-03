@@ -38,14 +38,17 @@ function noise2(seed) {
 const mix = (a, b, t) => a + (b - a) * t;
 
 // Kafelek materiału: drewno – słoje wzdłuż osi X; marmur – ukośne żyłki.
-function materialTile(style, base, seed) {
-  const canvas = Object.assign(document.createElement("canvas"), { width: TILE, height: TILE });
+// size > TILE – ten sam wzór w większej rozdzielczości (figury oglądane z bliska).
+function materialTile(style, base, seed, size = TILE) {
+  const canvas = Object.assign(document.createElement("canvas"), { width: size, height: size });
   const ctx = canvas.getContext("2d");
-  const img = ctx.createImageData(TILE, TILE);
+  const img = ctx.createImageData(size, size);
   const fbm = noise2(seed);
   const strength = PALETTE[style].grain;
-  for (let y = 0; y < TILE; y++)
-    for (let x = 0; x < TILE; x++) {
+  const q = TILE / size;
+  for (let py = 0; py < size; py++)
+    for (let px = 0; px < size; px++) {
+      const x = px * q, y = py * q;
       let shade;
       if (style === "wood") {
         const n = fbm(x / 90, y / 14);
@@ -58,7 +61,7 @@ function materialTile(style, base, seed) {
         const cloud = fbm(x / 120, y / 120, 3);
         shade = 1 - strength * (vein ** 10) - 0.12 * (cloud - 0.5);
       }
-      const i = (y * TILE + x) * 4;
+      const i = (py * size + px) * 4;
       // Żyłki/słoje ciemniejsze na jasnym materiale, jaśniejsze na ciemnym marmurze.
       const k = style === "marble" && base[0] < 128 ? 2 - shade : shade;
       img.data[i] = Math.min(255, base[0] * k);
@@ -68,6 +71,27 @@ function materialTile(style, base, seed) {
     }
   ctx.putImageData(img, 0, 0);
   return canvas;
+}
+
+// Materiał figur: jaśniejszy i ciemniejszy od pól planszy, żeby figura nie zlewała się z polem.
+const PIECE_PALETTE = {
+  wood: { white: [238, 214, 168], black: [64, 42, 28] },     // bukszpan / heban
+  marble: { white: [242, 240, 234], black: [44, 48, 52] },
+};
+
+/**
+ * Tekstury figur (opcja w grze): po jednej na kolor, 512 px (~2,8 MB w karcie graficznej razem).
+ * Współrzędne tekstury dostają figury przy wczytaniu (chess-models.js, rzut na sześcian).
+ */
+export function pieceTextures(style, renderer) {
+  const p = PIECE_PALETTE[style] ?? PIECE_PALETTE.wood;
+  const make = (base, seed) => {
+    const texture = new THREE.CanvasTexture(materialTile(PIECE_PALETTE[style] ? style : "wood", base, seed, 512));
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+    return texture;
+  };
+  return { white: make(p.white, 51), black: make(p.black, 67) };
 }
 
 /** Tekstura całej planszy: rama, 64 pola (słoje na przemian wzdłuż i w poprzek, jak w intarsji) i opis a–h, 1–8. */

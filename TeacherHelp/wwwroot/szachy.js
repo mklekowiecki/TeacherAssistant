@@ -4,7 +4,7 @@
 // Stan partii (lista ruchów) zapisuje się w przeglądarce osobno dla każdego zestawu.
 import { Chess } from "./lib/chess/chess.js";
 import * as M from "./chess-models.js";
-import { createBoardMesh, BOARD_STYLES } from "./chess-board.js";
+import { createBoardMesh, pieceTextures, BOARD_STYLES } from "./chess-board.js";
 
 const { THREE } = M;
 const $ = id => document.getElementById(id);
@@ -19,7 +19,7 @@ const Store = {
 const gameKey = id => `teacherhelp.szachy.partia.${id}`;
 const SETTINGS_KEY = "teacherhelp.szachy.ustawienia";
 
-const settings = Object.assign({ autoRotate: true, free: false, top: false, side: "w", board: "wood" },
+const settings = Object.assign({ autoRotate: true, free: false, top: false, side: "w", board: "wood", pieceTexture: false },
   (() => { try { return JSON.parse(Store.get(SETTINGS_KEY)) ?? {}; } catch { return {}; } })());
 const saveSettings = () => Store.set(SETTINGS_KEY, JSON.stringify(settings));
 
@@ -185,6 +185,7 @@ function createCredits() {
       M.PIECE_TYPES.forEach((t, i) => {
         const x = (i - (M.PIECE_TYPES.length - 1) / 2) * SPACING;
         const mesh = M.pieceMesh(geometries[t], scales[t], "white");
+        applyPieceLook(mesh.material, "white", view.renderer);
         mesh.position.set(x, 0, 0);
         mesh.rotation.y = -0.45; // trochę z boku – widać, że to bryła
         group.add(mesh);
@@ -257,6 +258,12 @@ function createBoard() {
     }
   }
   const dummy = new THREE.Object3D();
+  function refreshPieceLook() {
+    for (const type of M.PIECE_TYPES)
+      for (const color of ["white", "black"]) applyPieceLook(meshes[type][color].material, color, view.renderer);
+    view.requestRender();
+  }
+  refreshPieceLook();
 
   function rebuildPieces() {
     for (const type of M.PIECE_TYPES)
@@ -428,10 +435,30 @@ function createBoard() {
     view, rebuildPieces, placePieces, updateMarks, setCamera,
     setFree,
     setBoardStyle(style) { const used = boardMesh.setStyle(style); view.requestRender(); return used; },
+    refreshPieceLook,
   };
 }
 
 const SQ = M.SQUARE;
+
+// ===== Wygląd figur: gładki kolor albo tekstura (drewno / marmur jak plansza) =====
+// Tekstury są wspólne dla planszy i ekranu twórców; powstają przy pierwszym włączeniu i przy zmianie stylu.
+let pieceTex = null; // { style, white, black }
+function currentPieceTextures(renderer) {
+  if (!settings.pieceTexture) return null;
+  if (pieceTex?.style !== settings.board) {
+    pieceTex?.white.dispose();
+    pieceTex?.black.dispose();
+    pieceTex = { style: settings.board, ...pieceTextures(settings.board, renderer) };
+  }
+  return pieceTex;
+}
+function applyPieceLook(material, color, renderer) {
+  const tex = currentPieceTextures(renderer);
+  material.map = tex ? tex[color] : null;
+  material.color.setHex(tex ? 0xffffff : M.COLORS[color]);
+  material.needsUpdate = true;
+}
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
 
 // ===== Ruchy =====
@@ -612,9 +639,22 @@ const boardLabel = () => { $("menu-board").textContent = `Plansza: ${BOARD_STYLE
 boardLabel();
 $("menu-board").addEventListener("click", () => {
   const styles = Object.keys(BOARD_STYLES);
-  settings.board = board.setBoardStyle(styles[(styles.indexOf(settings.board) + 1) % styles.length]);
+  const next = styles[(styles.indexOf(settings.board) + 1) % styles.length];
+  settings.board = board ? board.setBoardStyle(next) : next;
   saveSettings();
   boardLabel();
+  board?.refreshPieceLook(); // tekstura figur idzie za stylem planszy
+});
+const piecesLabel = () => {
+  $("menu-pieces").textContent = settings.pieceTexture ? "Figury: z teksturą" : "Figury: gładkie";
+  $("menu-pieces").setAttribute("aria-pressed", String(settings.pieceTexture));
+};
+piecesLabel();
+$("menu-pieces").addEventListener("click", () => {
+  settings.pieceTexture = !settings.pieceTexture;
+  saveSettings();
+  piecesLabel();
+  board?.refreshPieceLook();
 });
 const askNewGame = async () => {
   $("dlg-menu").hidden = true;

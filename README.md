@@ -342,6 +342,9 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   remisy), cofanie ruchu, notacja po polsku, widok od strony gracza z obrotem po ruchu, z góry albo swobodny.
 - Plansza: drewno albo marmur (Menu → „Plansza”), tekstura generowana w przeglądarce (`chess-board.js`) – bez plików graficznych
   i licencji. Plansza z ramą i opisem pól to jedna płyta z jedną teksturą 1440 px (ok. 11 MB pamięci karty graficznej).
+- Figury: domyślnie gładkie (kolor najlepiej pokazuje bryłę), opcjonalnie z teksturą drewna lub marmuru jak plansza
+  (Menu → „Figury”). STL nie ma współrzędnych tekstury – liczymy je raz przy wczytaniu rzutem na sześcian, więc rysowanie
+  nic nie kosztuje (na zaokrągleniach bywa widoczny szew); dwie tekstury 512 px to ok. 3 MB pamięci karty graficznej.
 - Pod tablice interaktywne: rysowanie tylko przy zmianie, gęstość pikseli najwyżej 1,5, figury jako `InstancedMesh`, bez cieni –
   cała scena to ok. 14 wywołań rysowania.
   Stan partii zapisuje się w `localStorage` osobno dla każdego zestawu. Biblioteki (three.js, chess.js) są w `wwwroot/lib/`.
