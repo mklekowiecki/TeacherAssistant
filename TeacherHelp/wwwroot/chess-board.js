@@ -1,19 +1,33 @@
-// Szachy 3D – plansza z teksturą generowaną w przeglądarce (drewno albo marmur): bez plików graficznych,
+// Szachy 3D – plansza z teksturą generowaną w przeglądarce (kilka gotowych stylów): bez plików graficznych,
 // bez pobierania i bez licencji. Cała plansza z ramą i opisem pól to JEDNA płyta z jedną teksturą
 // (1 wywołanie rysowania zamiast 64 pól) plus prostopadłościan pod spodem.
 import * as THREE from "three";
 
-export const BOARD_STYLES = { wood: "drewno", marble: "marmur" };
+/**
+ * Gotowe style (plansza i, osobno, figury). pattern – wzór: słoje drewna, żyłki marmuru albo ziarno granitu.
+ * light / dark – pola, frame – rama, grain – siła wzoru, text – opis pól, side – bok płyty,
+ * white / black – materiał figur (jaśniejszy i ciemniejszy od pól, żeby figura nie zlewała się z polem).
+ * Nowy styl = nowy wpis tutaj; zapisany w przeglądarce klucz, którego już nie ma, wraca do "wood".
+ */
+export const BOARD_STYLES = {
+  wood: { label: "Dąb", pattern: "wood", light: [222, 190, 140], dark: [112, 68, 38], frame: [70, 42, 24], grain: 0.32,
+    text: "#f1dfbd", side: 0x3b2414, white: [238, 214, 168], black: [64, 42, 28] },
+  walnut: { label: "Orzech", pattern: "wood", light: [204, 160, 108], dark: [82, 50, 30], frame: [44, 28, 18], grain: 0.4,
+    text: "#ecd2a8", side: 0x2a1a10, white: [228, 198, 152], black: [56, 34, 22] },
+  ebony: { label: "Klon i heban", pattern: "wood", light: [238, 222, 188], dark: [48, 36, 30], frame: [104, 66, 36], grain: 0.24,
+    text: "#f4e6c8", side: 0x3e2716, white: [244, 230, 200], black: [40, 30, 26] },
+  marble: { label: "Marmur zielony", pattern: "marble", light: [236, 233, 226], dark: [70, 88, 84], frame: [44, 46, 52], grain: 0.55,
+    text: "#e8e6e1", side: 0x26282d, white: [242, 240, 234], black: [44, 48, 52] },
+  marbleBw: { label: "Marmur czarno-biały", pattern: "marble", light: [242, 240, 236], dark: [50, 50, 56], frame: [30, 30, 34],
+    grain: 0.5, text: "#e8e6e1", side: 0x1c1c20, white: [246, 244, 240], black: [36, 36, 42] },
+  granite: { label: "Granit", pattern: "granite", light: [206, 200, 192], dark: [94, 88, 86], frame: [56, 52, 52], grain: 0.55,
+    text: "#ecebe8", side: 0x2c2a2a, white: [218, 212, 204], black: [62, 58, 58] },
+};
+const styleOf = key => BOARD_STYLES[key] ?? BOARD_STYLES.wood;
 
 const PX = 160;              // pikseli na pole – 9 pól (8 + 2 × pół pola ramy) = 1440 px, ok. 11 MB w karcie graficznej
 const SIZE = 9 * PX;
 const TILE = 256;            // kafelek materiału, z którego wycinamy pola i listwy ramy
-
-// Kolory: [jasny, ciemny] materiał pola, rama, żyłki/słoje, opis pól i bok płyty.
-const PALETTE = {
-  wood: { light: [222, 190, 140], dark: [112, 68, 38], frame: [70, 42, 24], grain: 0.32, text: "#f1dfbd", side: 0x3b2414 },
-  marble: { light: [236, 233, 226], dark: [70, 88, 84], frame: [44, 46, 52], grain: 0.55, text: "#e8e6e1", side: 0x26282d },
-};
 
 // ===== Szum wartości (value noise) – deterministyczny, żeby plansza wyglądała zawsze tak samo =====
 function noise2(seed) {
@@ -37,24 +51,30 @@ function noise2(seed) {
 
 const mix = (a, b, t) => a + (b - a) * t;
 
-// Kafelek materiału: drewno – słoje wzdłuż osi X; marmur – ukośne żyłki.
+// Kafelek materiału: drewno – słoje wzdłuż osi X; marmur – ukośne żyłki; granit – drobne ziarno.
 // size > TILE – ten sam wzór w większej rozdzielczości (figury oglądane z bliska).
 function materialTile(style, base, seed, size = TILE) {
   const canvas = Object.assign(document.createElement("canvas"), { width: size, height: size });
   const ctx = canvas.getContext("2d");
   const img = ctx.createImageData(size, size);
   const fbm = noise2(seed);
-  const strength = PALETTE[style].grain;
+  const { pattern, grain: strength } = styleOf(style);
   const q = TILE / size;
   for (let py = 0; py < size; py++)
     for (let px = 0; px < size; px++) {
       const x = px * q, y = py * q;
       let shade;
-      if (style === "wood") {
+      if (pattern === "wood") {
         const n = fbm(x / 90, y / 14);
         const rings = 0.5 + 0.5 * Math.sin((y / TILE * 6 + n * 2.4) * Math.PI * 2);
         const fibre = fbm(x / 6, y / 1.2, 2);
         shade = 1 - strength * (rings ** 4) - 0.08 * (fibre - 0.5);
+      } else if (pattern === "granite") {
+        const n = fbm(x / 2.2, y / 2.2, 2) / 0.75;          // dwie oktawy dają 0..0,75 – rozciągamy do 0..1
+        const cloud = fbm(x / 70, y / 70, 3);
+        const speck = Math.max(0, n - 0.56) * 3.2;          // ciemne ziarna
+        const spark = Math.max(0, 0.38 - n) * 2.2;          // jasne ziarna
+        shade = 1 - strength * speck + 0.3 * spark - 0.12 * (cloud - 0.5);
       } else {
         const n = fbm(x / 48, y / 48, 5);
         const vein = 1 - Math.abs(Math.sin((x + y) / 70 + n * 7));
@@ -63,7 +83,7 @@ function materialTile(style, base, seed, size = TILE) {
       }
       const i = (py * size + px) * 4;
       // Żyłki/słoje ciemniejsze na jasnym materiale, jaśniejsze na ciemnym marmurze.
-      const k = style === "marble" && base[0] < 128 ? 2 - shade : shade;
+      const k = pattern === "marble" && base[0] < 128 ? 2 - shade : shade;
       img.data[i] = Math.min(255, base[0] * k);
       img.data[i + 1] = Math.min(255, base[1] * k);
       img.data[i + 2] = Math.min(255, base[2] * k);
@@ -73,20 +93,15 @@ function materialTile(style, base, seed, size = TILE) {
   return canvas;
 }
 
-// Materiał figur: jaśniejszy i ciemniejszy od pól planszy, żeby figura nie zlewała się z polem.
-const PIECE_PALETTE = {
-  wood: { white: [238, 214, 168], black: [64, 42, 28] },     // bukszpan / heban
-  marble: { white: [242, 240, 234], black: [44, 48, 52] },
-};
-
 /**
  * Tekstury figur (opcja w grze): po jednej na kolor, 512 px (~2,8 MB w karcie graficznej razem).
  * Współrzędne tekstury dostają figury przy wczytaniu (chess-models.js, rzut na sześcian).
  */
 export function pieceTextures(style, renderer) {
-  const p = PIECE_PALETTE[style] ?? PIECE_PALETTE.wood;
+  const key = BOARD_STYLES[style] ? style : "wood";
+  const p = styleOf(key);
   const make = (base, seed) => {
-    const texture = new THREE.CanvasTexture(materialTile(PIECE_PALETTE[style] ? style : "wood", base, seed, 512));
+    const texture = new THREE.CanvasTexture(materialTile(key, base, seed, 512));
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
     return texture;
@@ -94,9 +109,20 @@ export function pieceTextures(style, renderer) {
   return { white: make(p.white, 51), black: make(p.black, 67) };
 }
 
+/** Próbka stylu do okna wyboru: jasne i ciemne pole obok siebie (małe – liczy się w ułamku sekundy). */
+export function swatch(style, kind = "board") {
+  const p = styleOf(style);
+  const canvas = Object.assign(document.createElement("canvas"), { width: 96, height: 48 });
+  const ctx = canvas.getContext("2d");
+  const [a, b] = kind === "pieces" ? [p.white, p.black] : [p.light, p.dark];
+  ctx.drawImage(materialTile(style, a, 11, 64), 0, 0, 48, 48);
+  ctx.drawImage(materialTile(style, b, 23, 64), 48, 0, 48, 48);
+  return canvas;
+}
+
 /** Tekstura całej planszy: rama, 64 pola (słoje na przemian wzdłuż i w poprzek, jak w intarsji) i opis a–h, 1–8. */
 export function boardTexture(style, renderer) {
-  const p = PALETTE[style] ?? PALETTE.wood;
+  const p = styleOf(style);
   const canvas = Object.assign(document.createElement("canvas"), { width: SIZE, height: SIZE });
   const ctx = canvas.getContext("2d");
   const tiles = { light: materialTile(style, p.light, 11), dark: materialTile(style, p.dark, 23), frame: materialTile(style, p.frame, 37) };
@@ -173,11 +199,11 @@ export function createBoardMesh(renderer, style = "wood") {
   side.position.y = -0.151;
   group.add(top, side);
   group.setStyle = s => {
-    const next = PALETTE[s] ? s : "wood";
+    const next = BOARD_STYLES[s] ? s : "wood";
     top.material.map?.dispose();
     top.material.map = boardTexture(next, renderer);
     top.material.needsUpdate = true;
-    side.material.color.setHex(PALETTE[next].side);
+    side.material.color.setHex(BOARD_STYLES[next].side);
     return next;
   };
   group.setStyle(style);

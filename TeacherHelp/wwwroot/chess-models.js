@@ -17,14 +17,21 @@ export const COLORS = { white: 0xf1e6cf, black: 0x34363d, light: 0xe9d6b0, dark:
 
 /** Bok pola planszy w jednostkach sceny. */
 export const SQUARE = 1;
-/** Najszersza podstawa w zestawie zajmuje taką część pola. */
-const FOOTPRINT = 0.78;
+/** Typowa (środkowa) podstawa w zestawie zajmuje taką część pola – najszersze figury wychodzą wtedy ok. 0,75–0,85 pola. */
+const MEDIAN_FOOTPRINT = 0.66;
+/** Figura szersza niż taka część pola wystaje na sąsiednie pola – konfigurator ostrzega. */
+export const MAX_FOOTPRINT = 0.98;
 
 const loader = new STLLoader();
 const cache = new Map(); // adres modelu (z wersją zestawu) → Promise<BufferGeometry>
 
-/** Adres modelu figury; ?v= z datą zmiany zestawu – podmieniony model nie przyjdzie z pamięci podręcznej. */
-export const pieceUrl = (set, type) => `api/chess/sets/${set.id}/${type}.stl?v=${encodeURIComponent(set.modified)}`;
+/**
+ * Adres modelu figury; ?v= z chwilą wgrania TEJ figury – podmieniony model nie przyjdzie z pamięci podręcznej,
+ * a zmiana autorów, skali czy nazwy zestawu nie każe pobierać i przeliczać modeli od nowa (przy 20 MB na figurę
+ * i wolnym łączu to robi różnicę). Zestawy sprzed tej zmiany nie mają daty – wtedy stała wersja.
+ */
+export const pieceUrl = (set, type) =>
+  `api/chess/sets/${set.id}/${type}.stl?v=${encodeURIComponent(set.pieces[type]?.uploaded ?? "0")}`;
 
 /**
  * Model gotowy do postawienia na polu: STL ma oś Z do góry (jak w drukarkach 3D), scena – Y.
@@ -92,18 +99,32 @@ export async function loadSet(set) {
   return Object.fromEntries(entries.filter(Boolean));
 }
 
+/** Szerokość podstawy modelu w jego własnych jednostkach (bez skali). */
+const modelWidth = geometry => {
+  const size = geometry.boundingBox.getSize(new THREE.Vector3());
+  return Math.max(size.x, size.z);
+};
+
 /**
- * Skala każdej figury: jedna wspólna dla zestawu (najszersza podstawa po korekcie mieści się w polu),
- * pomnożona przez korektę figury z konfiguratora. Proporcje między figurami zostają takie, jak zrobili je uczniowie.
+ * Skala każdej figury: jedna wspólna dla zestawu, pomnożona przez korektę figury z konfiguratora.
+ * Wspólną skalę wyznacza mediana szerokości modeli PRZED korektą – dzięki temu korekta zmienia tylko swoją
+ * figurę (pozostałe stoją w miejscu), a jedna figura w innych jednostkach nie psuje skali reszty.
+ * Proporcje między figurami zostają takie, jak zrobili je uczniowie.
  */
 export function pieceScales(set, geometries) {
-  const footprint = t => {
-    const size = geometries[t].boundingBox.getSize(new THREE.Vector3());
-    return Math.max(size.x, size.z) * (set.pieces[t]?.scale ?? 1);
-  };
-  const widest = Math.max(...Object.keys(geometries).map(footprint), 1e-9);
-  const base = SQUARE * FOOTPRINT / widest;
+  const widths = Object.values(geometries).map(modelWidth).sort((a, b) => a - b);
+  if (!widths.length) return {};
+  const mid = widths.length >> 1;
+  const median = widths.length % 2 ? widths[mid] : (widths[mid - 1] + widths[mid]) / 2;
+  const base = SQUARE * MEDIAN_FOOTPRINT / Math.max(median, 1e-9);
   return Object.fromEntries(Object.keys(geometries).map(t => [t, base * (set.pieces[t]?.scale ?? 1)]));
+}
+
+/** Figury, których podstawa wychodzi poza pole: { typ: szerokość w polach }. */
+export function oversizedPieces(geometries, scales) {
+  return Object.fromEntries(Object.keys(geometries)
+    .map(t => [t, modelWidth(geometries[t]) * scales[t] / SQUARE])
+    .filter(([, w]) => w > MAX_FOOTPRINT));
 }
 
 export const pieceMaterial = color => new THREE.MeshLambertMaterial({ color: COLORS[color] });

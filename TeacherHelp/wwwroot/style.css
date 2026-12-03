@@ -1582,6 +1582,8 @@ button.menu-item.danger { color: var(--danger); }
 .chess-piece { display: grid; gap: 10px; align-content: start; transition: outline-color .15s; outline: 3px dashed transparent; outline-offset: -3px; }
 .chess-piece.missing { border-style: dashed; }
 .chess-piece.drop { outline-color: var(--accent); }
+.chess-piece.oversize { border-color: var(--danger); }
+.chess-oversize { margin: 0; color: var(--danger); font-size: .85rem; font-weight: 600; }
 .chess-piece-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .chess-piece-head h3 { margin: 0; }
 .chess-piece-head .stamp { align-self: center; margin: 0; }

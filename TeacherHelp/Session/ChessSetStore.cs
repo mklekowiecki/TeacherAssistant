@@ -4,8 +4,12 @@ using System.Text.Json;
 
 namespace TeacherHelp.Session;
 
-/// <summary>Jedna figura zestawu. File == null – model jeszcze niewgrany (autorów można wpisać wcześniej).</summary>
-public sealed record ChessPiece(string? File, string? OriginalName, IReadOnlyList<string> Authors, int Triangles, double Scale)
+/// <summary>
+/// Jedna figura zestawu. File == null – model jeszcze niewgrany (autorów można wpisać wcześniej).
+/// Uploaded – chwila wgrania modelu: wersja w adresie pliku, więc zmiana autorów czy skali nie każe pobierać modeli od nowa.
+/// </summary>
+public sealed record ChessPiece(string? File, string? OriginalName, IReadOnlyList<string> Authors, int Triangles, double Scale,
+    DateTime? Uploaded = null)
 {
     public static ChessPiece Empty { get; } = new(null, null, [], 0, 1);
 }
@@ -133,6 +137,7 @@ public sealed class ChessSetStore
             if (Load(id) is not { } set) return null;
             var file = type + ".stl";
             WriteAtomic(Path.Combine(DirFor(id)!, file), stl);
+            var now = _clock.GetUtcNow().UtcDateTime;
             var pieces = set.Pieces.ToDictionary();
             pieces[type] = pieces[type] with
             {
@@ -140,8 +145,9 @@ public sealed class ChessSetStore
                 OriginalName = CleanFileName(originalName),
                 Triangles = info.Triangles,
                 Scale = 1,
+                Uploaded = now,
             };
-            var result = set with { Pieces = pieces, Modified = _clock.GetUtcNow().UtcDateTime };
+            var result = set with { Pieces = pieces, Modified = now };
             Write(result);
             return result;
         }
@@ -185,7 +191,8 @@ public sealed class ChessSetStore
             var pieces = PieceTypes.ToDictionary(t => t, t =>
                 stored.Pieces?.GetValueOrDefault(t) is { } p
                     ? new ChessPiece(p.File == t + ".stl" ? p.File : null, p.OriginalName, CleanAuthors(p.Authors ?? []),
-                        Math.Max(0, p.Triangles), double.IsFinite(p.Scale) && p.Scale is >= MinScale and <= MaxScale ? p.Scale : 1)
+                        Math.Max(0, p.Triangles), double.IsFinite(p.Scale) && p.Scale is >= MinScale and <= MaxScale ? p.Scale : 1,
+                        p.File == t + ".stl" ? p.Uploaded : null)
                     : ChessPiece.Empty);
             return new ChessSet(id, name, stored.Created, stored.Modified, pieces);
         }
@@ -198,7 +205,8 @@ public sealed class ChessSetStore
     private void Write(ChessSet set)
     {
         var stored = new StoredSet(set.Name, set.Created, set.Modified, set.Pieces.ToDictionary(p => p.Key,
-            p => new StoredPiece(p.Value.File, p.Value.OriginalName, [.. p.Value.Authors], p.Value.Triangles, p.Value.Scale)));
+            p => new StoredPiece(p.Value.File, p.Value.OriginalName, [.. p.Value.Authors], p.Value.Triangles, p.Value.Scale,
+                p.Value.Uploaded)));
         WriteAtomic(Path.Combine(DirFor(set.Id)!, SetFile), new UTF8Encoding(false).GetBytes(JsonSerializer.Serialize(stored, Json)));
     }
 
@@ -227,6 +235,7 @@ public sealed class ChessSetStore
         return clean.Length == 0 ? null : clean.Length > 120 ? clean[..120] : clean;
     }
 
-    private sealed record StoredPiece(string? File, string? OriginalName, List<string?>? Authors, int Triangles, double Scale = 1);
+    private sealed record StoredPiece(string? File, string? OriginalName, List<string?>? Authors, int Triangles, double Scale = 1,
+        DateTime? Uploaded = null);
     private sealed record StoredSet(string? Name, DateTime Created, DateTime Modified, Dictionary<string, StoredPiece>? Pieces);
 }

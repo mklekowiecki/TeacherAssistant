@@ -246,7 +246,8 @@ function pieceCard(type) {
     el("div", { className: "chess-piece-actions" }, upload, input),
     el("label", { className: "chess-field" }, "Autorzy (po przecinku)", authors),
     el("div", { className: "chess-field" }, el("span", { textContent: "Korekta skali" }),
-      el("div", { className: "chess-scale" }, down, scale, up, reset)));
+      el("div", { className: "chess-scale" }, down, scale, up, reset)),
+    el("p", { className: "chess-oversize hidden", id: `chess-oversize-${type}` }));
 
   // Plik można też upuścić na kartę figury.
   card.addEventListener("dragover", ev => { ev.preventDefault(); card.classList.add("drop"); });
@@ -310,7 +311,8 @@ async function updatePreview() {
     preview ??= createPreview(m);
     const geometries = await m.loadSet(set);
     if (token !== previewToken) return; // w międzyczasie kolejna zmiana
-    preview.show(set, geometries);
+    const scales = preview.show(set, geometries);
+    showOversized(m.oversizedPieces(geometries, scales));
     const broken = TYPES.filter(t => set.pieces[t]?.file && !geometries[t]);
     if (broken.length) $("chess-preview-error").textContent =
       `Nie udało się wczytać: ${broken.map(t => NAMES[t].toLowerCase()).join(", ")}. Wgraj plik ponownie.`;
@@ -365,6 +367,19 @@ function createPreview(m) {
         view.camera.lookAt(0, Math.min(top, 4) / 2, 0);
       }
       view.requestRender();
+      return scales;
     },
   };
+}
+
+// Ostrzeżenie przy figurze, która po korekcie wystaje poza pole (zachodzi na sąsiednie figury w grze).
+function showOversized(oversized) {
+  for (const type of TYPES) {
+    const note = $(`chess-oversize-${type}`);
+    if (!note) continue;
+    const width = oversized[type];
+    note.classList.toggle("hidden", !width);
+    note.closest(".chess-piece")?.classList.toggle("oversize", !!width);
+    if (width) note.textContent = `⚠ Wystaje poza pole (szerokość ${width.toLocaleString("pl-PL", { maximumFractionDigits: 1 })} pola) – zmniejsz korektę skali.`;
+  }
 }

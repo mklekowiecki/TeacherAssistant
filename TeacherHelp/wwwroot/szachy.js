@@ -6,7 +6,7 @@
 // kolejności; legalność sprawdza chess.js w obu przeglądarkach.
 import { Chess } from "./lib/chess/chess.js";
 import * as M from "./chess-models.js";
-import { createBoardMesh, pieceTextures, BOARD_STYLES } from "./chess-board.js";
+import { createBoardMesh, pieceTextures, swatch, BOARD_STYLES } from "./chess-board.js";
 
 const { THREE } = M;
 const $ = id => document.getElementById(id);
@@ -30,8 +30,13 @@ const browserId = Store.get(BROWSER_KEY) ?? (() => {
 })();
 const SETTINGS_KEY = "teacherhelp.szachy.ustawienia";
 
-const settings = Object.assign({ autoRotate: true, free: false, top: false, side: "w", board: "wood", pieceTexture: false },
+// pieces: "plain" (gładkie), "board" (jak plansza) albo klucz stylu z BOARD_STYLES.
+const settings = Object.assign({ autoRotate: true, free: false, top: false, side: "w", board: "wood" },
   (() => { try { return JSON.parse(Store.get(SETTINGS_KEY)) ?? {}; } catch { return {}; } })());
+settings.pieces ??= settings.pieceTexture ? "board" : "plain"; // ustawienie sprzed wyboru stylów
+delete settings.pieceTexture;
+if (!BOARD_STYLES[settings.board]) settings.board = "wood";
+if (!["plain", "board"].includes(settings.pieces) && !BOARD_STYLES[settings.pieces]) settings.pieces = "plain";
 const saveSettings = () => Store.set(SETTINGS_KEY, JSON.stringify(settings));
 
 const COLOR_NAMES = { w: "białe", b: "czarne" };
@@ -467,15 +472,16 @@ function createBoard() {
 
 const SQ = M.SQUARE;
 
-// ===== Wygląd figur: gładki kolor albo tekstura (drewno / marmur jak plansza) =====
+// ===== Wygląd figur: gładki kolor albo tekstura (jak plansza albo wybrany styl) =====
 // Tekstury są wspólne dla planszy i ekranu twórców; powstają przy pierwszym włączeniu i przy zmianie stylu.
 let pieceTex = null; // { style, white, black }
 function currentPieceTextures(renderer) {
-  if (!settings.pieceTexture) return null;
-  if (pieceTex?.style !== settings.board) {
+  if (settings.pieces === "plain") return null;
+  const style = settings.pieces === "board" ? settings.board : settings.pieces;
+  if (pieceTex?.style !== style) {
     pieceTex?.white.dispose();
     pieceTex?.black.dispose();
-    pieceTex = { style: settings.board, ...pieceTextures(settings.board, renderer) };
+    pieceTex = { style, ...pieceTextures(style, renderer) };
   }
   return pieceTex;
 }
@@ -685,27 +691,47 @@ $("menu-credits").addEventListener("click", () => { $("dlg-menu").hidden = true;
 $("end-credits").addEventListener("click", () => { $("dlg-end").hidden = true; showCredits(); });
 $("end-close").addEventListener("click", () => { $("dlg-end").hidden = true; });
 $("menu-sets").addEventListener("click", () => { location.href = "szachy"; });
-const boardLabel = () => { $("menu-board").textContent = `Plansza: ${BOARD_STYLES[settings.board] ?? BOARD_STYLES.wood}`; };
-boardLabel();
-$("menu-board").addEventListener("click", () => {
-  const styles = Object.keys(BOARD_STYLES);
-  const next = styles[(styles.indexOf(settings.board) + 1) % styles.length];
-  settings.board = board ? board.setBoardStyle(next) : next;
-  saveSettings();
-  boardLabel();
-  board?.refreshPieceLook(); // tekstura figur idzie za stylem planszy
-});
-const piecesLabel = () => {
-  $("menu-pieces").textContent = settings.pieceTexture ? "Figury: z teksturą" : "Figury: gładkie";
-  $("menu-pieces").setAttribute("aria-pressed", String(settings.pieceTexture));
-};
-piecesLabel();
-$("menu-pieces").addEventListener("click", () => {
-  settings.pieceTexture = !settings.pieceTexture;
-  saveSettings();
-  piecesLabel();
-  board?.refreshPieceLook();
-});
+// Okno „Wygląd”: próbki stylów planszy i figur (generowane raz, przy pierwszym otwarciu).
+let lookBuilt = false;
+function choice(group, value, label, picture, onPick) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.dataset.value = value;
+  btn.setAttribute("role", "radio");
+  btn.append(picture, label);
+  btn.addEventListener("click", () => { onPick(value); markLook(); });
+  $(group).append(btn);
+}
+function markLook() {
+  for (const [group, value] of [["look-board", settings.board], ["look-pieces", settings.pieces]])
+    for (const b of $(group).children) {
+      const on = b.dataset.value === value;
+      b.setAttribute("aria-pressed", String(on));
+      b.setAttribute("aria-checked", String(on));
+    }
+}
+function openLook() {
+  if (!lookBuilt) {
+    lookBuilt = true;
+    for (const [key, s] of Object.entries(BOARD_STYLES)) choice("look-board", key, s.label, swatch(key), value => {
+      settings.board = board ? board.setBoardStyle(value) : value;
+      saveSettings();
+      board?.refreshPieceLook(); // figury „jak plansza” idą za planszą
+    });
+    const pickPieces = value => { settings.pieces = value; saveSettings(); board?.refreshPieceLook(); };
+    choice("look-pieces", "plain", "Gładkie", Object.assign(document.createElement("span"), { className: "plain" }), pickPieces);
+    const same = document.createElement("span");
+    same.className = "plain";
+    same.style.background = "repeating-linear-gradient(45deg, #777 0 6px, #999 6px 12px)";
+    choice("look-pieces", "board", "Jak plansza", same, pickPieces);
+    for (const [key, s] of Object.entries(BOARD_STYLES)) choice("look-pieces", key, s.label, swatch(key, "pieces"), pickPieces);
+  }
+  markLook();
+  $("dlg-menu").hidden = true;
+  $("dlg-look").hidden = false;
+}
+$("menu-look").addEventListener("click", openLook);
+$("look-close").addEventListener("click", () => { $("dlg-look").hidden = true; });
 const askNewGame = async () => {
   $("dlg-menu").hidden = true;
   $("dlg-end").hidden = true;

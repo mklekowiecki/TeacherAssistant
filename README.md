@@ -332,8 +332,9 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 - Konfigurator w panelu (kafelek „Szachy 3D”, `#szachy`): zestawy figur z dowolną nazwą. Zestaw to 6 modeli STL (pion, wieża,
   skoczek, goniec, hetman, król) – białe i czarne różnią się tylko kolorem, szachownicę rysuje gra. Przy każdej figurze: plik
   (wgrywanie albo przeciągnięcie), autorzy i korekta skali (×10 / ÷10 – gdy model jest w innych jednostkach), do tego podgląd 3D.
-- Modele bierzemy bez zmian (oś Z do góry, jak w drukarkach 3D). Wspólna skala zestawu: najszersza podstawa mieści się w polu,
-  więc proporcje między figurami zostają takie, jak zrobili je uczniowie. Limit: 20 MB i 300 000 trójkątów na figurę
+- Modele bierzemy bez zmian (oś Z do góry, jak w drukarkach 3D). Wspólna skala zestawu wynika z mediany szerokości
+  podstaw przed korektą (typowa figura zajmuje 2/3 pola), więc proporcje między figurami zostają takie, jak zrobili je
+  uczniowie, a korekta skali zmienia tylko swoją figurę. Figura, która po korekcie wystaje poza pole, ma ostrzeżenie. Limit: 20 MB i 300 000 trójkątów na figurę
   (binarny lub tekstowy STL) – większe pliki serwer odrzuca z podpowiedzią, jak uprościć siatkę.
 - Zapis na serwerze: `zapisy/szachy/<id>/zestaw.json` + `<typ>.stl`. API dla gry jest bez logowania tylko do odczytu
   (`/api/chess/sets` – kompletne zestawy, modele); wgrywanie, zmiany i usuwanie – za hasłem nauczyciela.
@@ -341,10 +342,11 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   wybór zestawu → ekran „Twórcy zestawu” (figury z autorami) → partia. Dotknij figurę, potem pole (podświetlone dozwolone ruchy);
   dotknięcie figury pokazuje jej autorów. Zasady z `chess.js` (roszada, bicie w przelocie, promocja z wyborem figury, mat, pat,
   remisy), cofanie ruchu, notacja po polsku, widok od strony gracza z obrotem po ruchu, z góry albo swobodny.
-- Plansza: drewno albo marmur (Menu → „Plansza”), tekstura generowana w przeglądarce (`chess-board.js`) – bez plików graficznych
-  i licencji. Plansza z ramą i opisem pól to jedna płyta z jedną teksturą 1440 px (ok. 11 MB pamięci karty graficznej).
-- Figury: domyślnie gładkie (kolor najlepiej pokazuje bryłę), opcjonalnie z teksturą drewna lub marmuru jak plansza
-  (Menu → „Figury”). STL nie ma współrzędnych tekstury – liczymy je raz przy wczytaniu rzutem na sześcian, więc rysowanie
+- Wygląd (Menu → „Wygląd planszy i figur”, okno z próbkami): sześć gotowych stylów – dąb, orzech, klon i heban, marmur zielony,
+  marmur czarno-biały, granit. Tekstury generowane w przeglądarce (`chess-board.js`, tablica `BOARD_STYLES` – nowy styl to nowy
+  wpis) – bez plików graficznych i licencji. Wybór zapamiętuje przeglądarka. Plansza z ramą i opisem pól to jedna płyta z jedną teksturą 1440 px (ok. 11 MB pamięci karty graficznej).
+- Figury: domyślnie gładkie (kolor najlepiej pokazuje bryłę), „jak plansza” albo w dowolnym z gotowych stylów, niezależnie
+  od planszy. STL nie ma współrzędnych tekstury – liczymy je raz przy wczytaniu rzutem na sześcian, więc rysowanie
   nic nie kosztuje (na zaokrągleniach bywa widoczny szew); dwie tekstury 512 px to ok. 3 MB pamięci karty graficznej.
 - Pod tablice interaktywne: rysowanie tylko przy zmianie, gęstość pikseli najwyżej 1,5, figury jako `InstancedMesh`, bez cieni –
   cała scena to ok. 14 wywołań rysowania.

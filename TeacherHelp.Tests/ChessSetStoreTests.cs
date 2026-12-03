@@ -27,6 +27,31 @@ public class ChessSetStoreTests : IDisposable
     }
 
     [Fact]
+    public void Piece_version_changes_only_on_upload()
+    {
+        var clock = new VersionClock();
+        var store = new ChessSetStore(_root, clock);
+        var id = store.Create("7b")!.Id;
+        var uploaded = AddPiece(store, id, "pawn").Pieces["pawn"].Uploaded;
+        Assert.Equal(clock.Now.UtcDateTime, uploaded);
+
+        clock.Now = clock.Now.AddMinutes(5);
+        var updated = store.Update(id, "7b – nowa", new Dictionary<string, ChessPieceUpdate> { ["pawn"] = new(["Ola"], 2) })!;
+        Assert.Equal(uploaded, updated.Pieces["pawn"].Uploaded);           // autorzy i skala – ten sam model
+        Assert.Null(updated.Pieces["rook"].Uploaded);
+
+        clock.Now = clock.Now.AddMinutes(5);
+        Assert.Equal(clock.Now.UtcDateTime, AddPiece(store, id, "pawn").Pieces["pawn"].Uploaded); // nowy plik – nowa wersja
+        Assert.Equal(clock.Now.UtcDateTime, new ChessSetStore(_root, clock).Get(id)!.Pieces["pawn"].Uploaded); // po odczycie z dysku
+    }
+
+    private sealed class VersionClock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = new(2026, 12, 3, 8, 0, 0, TimeSpan.Zero);
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    [Fact]
     public void Rejects_empty_or_too_long_name()
     {
         var store = new ChessSetStore(_root);
