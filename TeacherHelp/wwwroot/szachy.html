@@ -64,6 +64,17 @@
     </div>
   </section>
 
+  <!-- Ikony paska (rysowane linią w kolorze tekstu – wyglądają tak samo na każdym systemie, w przeciwieństwie do emoji) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+    <symbol id="i-draw" viewBox="0 0 24 24"><path d="M12 4v16M7 20h10M5 7h14"/><path d="m5 7-3 6a3 3 0 0 0 6 0z"/><path d="m19 7-3 6a3 3 0 0 0 6 0z"/></symbol>
+    <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4"/><path d="M5 4h12l-2.5 4L17 12H5"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M20.5 13a8.5 8.5 0 1 1-2.6-7.1"/><path d="M20 3v5h-5"/></symbol>
+    <symbol id="i-move" viewBox="0 0 24 24"><path d="M12 2v20M2 12h20"/><path d="m9 5 3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+  </svg>
+
   <!-- Partia -->
   <section id="screen-game" class="screen" hidden>
     <canvas id="board-canvas" class="board-canvas" aria-label="Szachownica 3D"></canvas>
@@ -73,14 +84,20 @@
         <span id="turn-text"></span>
         <span id="status-text" class="status-text"></span>
       </div>
-      <div class="hud-buttons">
-        <button id="btn-undo" type="button" title="Cofnij ostatni ruch">↶ Cofnij</button>
-        <button id="btn-draw" type="button" title="Zaproponuj przeciwnikowi remis" hidden>½ Remis</button>
-        <button id="btn-resign" type="button" title="Poddaj partię" hidden>🏳 Poddaj</button>
-        <button id="btn-view" type="button" title="Zmień widok planszy">👁 Widok</button>
-        <button id="btn-auto" type="button" aria-pressed="true" title="Po ruchu obracaj planszę do gracza, który ma ruch">⟳ Obrót po ruchu</button>
-        <button id="btn-free" type="button" aria-pressed="false" title="Obracaj planszę palcem lub myszą">✋ Swobodny widok</button>
-        <button id="btn-menu" type="button" title="Twórcy zestawu, nowa partia, inny zestaw">☰ Menu</button>
+      <div class="toolbar" role="toolbar" aria-label="Sterowanie partią">
+        <div class="tool-group">
+          <button id="btn-undo" type="button" class="tool" title="Cofnij ostatni ruch"><svg class="ico" aria-hidden="true"><use href="#i-undo"/></svg><span class="lbl">Cofnij</span></button>
+          <button id="btn-draw" type="button" class="tool" title="Zaproponuj przeciwnikowi remis" hidden><svg class="ico" aria-hidden="true"><use href="#i-draw"/></svg><span class="lbl">Remis</span></button>
+          <button id="btn-resign" type="button" class="tool" title="Poddaj partię" hidden><svg class="ico" aria-hidden="true"><use href="#i-flag"/></svg><span class="lbl">Poddaj</span></button>
+        </div>
+        <div class="tool-group">
+          <button id="btn-view" type="button" class="tool" title="Zmień widok planszy"><svg class="ico" aria-hidden="true"><use href="#i-eye"/></svg><span class="lbl">Widok</span></button>
+          <button id="btn-auto" type="button" class="tool" aria-pressed="true" title="Po ruchu obracaj planszę do gracza, który ma ruch"><svg class="ico" aria-hidden="true"><use href="#i-rotate"/></svg><span class="lbl">Obrót po ruchu</span></button>
+          <button id="btn-free" type="button" class="tool" aria-pressed="false" title="Obracaj planszę palcem lub myszą"><svg class="ico" aria-hidden="true"><use href="#i-move"/></svg><span class="lbl">Swobodny widok</span></button>
+        </div>
+        <div class="tool-group">
+          <button id="btn-menu" type="button" class="tool" title="Twórcy zestawu, nowa partia, inny zestaw"><svg class="ico" aria-hidden="true"><use href="#i-menu"/></svg><span class="lbl">Menu</span></button>
+        </div>
       </div>
     </div>
     <div id="net-bar" class="net-bar" hidden></div>
@@ -116,6 +133,7 @@
         <button id="menu-credits" type="button" class="big">Twórcy zestawu</button>
         <button id="menu-new" type="button" class="big">Nowa partia</button>
         <button id="menu-look" type="button" class="big" title="Tekstura planszy i figur">🎨 Wygląd planszy i figur</button>
+        <button id="menu-sound" type="button" class="big" aria-pressed="true" title="Stuknięcie przy ruchu i bicie figury">🔊 Dźwięk: włączony</button>
         <button id="menu-sets" type="button" class="big">Inny zestaw</button>
         <button id="menu-close" type="button" class="big ghost">Wróć do gry</button>
       </div>

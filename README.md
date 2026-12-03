@@ -350,6 +350,8 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 - Figury: domyślnie gładkie (kolor najlepiej pokazuje bryłę), „jak plansza” albo w dowolnym z gotowych stylów, niezależnie
   od planszy. STL nie ma współrzędnych tekstury – liczymy je raz przy wczytaniu rzutem na sześcian, więc rysowanie
   nic nie kosztuje (na zaokrągleniach bywa widoczny szew); dwie tekstury 512 px to ok. 3 MB pamięci karty graficznej.
+- Dźwięki (`chess-sound.js`, Web Audio – bez plików): stuknięcie, gdy figura ląduje na polu, i mocniejszy trzask przy biciu,
+  także przy ruchu przeciwnika w grze przez sieć. Menu → „Dźwięk” włącza i wyłącza (zapamiętuje przeglądarka).
 - Pod tablice interaktywne: rysowanie tylko przy zmianie, gęstość pikseli najwyżej 1,5, figury jako `InstancedMesh`, bez cieni –
   cała scena to ok. 14 wywołań rysowania.
   Stan partii na jednym ekranie zapisuje się w `localStorage` osobno dla każdego zestawu. Biblioteki (three.js, chess.js)

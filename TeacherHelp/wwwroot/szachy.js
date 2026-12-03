@@ -7,6 +7,7 @@
 import { Chess } from "./lib/chess/chess.js";
 import * as M from "./chess-models.js";
 import { createBoardMesh, pieceTextures, swatch, BOARD_STYLES } from "./chess-board.js";
+import * as Sound from "./chess-sound.js";
 
 const { THREE } = M;
 const $ = id => document.getElementById(id);
@@ -31,7 +32,7 @@ const browserId = Store.get(BROWSER_KEY) ?? (() => {
 const SETTINGS_KEY = "teacherhelp.szachy.ustawienia";
 
 // pieces: "plain" (gładkie), "board" (jak plansza) albo klucz stylu z BOARD_STYLES.
-const settings = Object.assign({ autoRotate: true, free: false, top: false, side: "w", board: "wood" },
+const settings = Object.assign({ autoRotate: true, free: false, top: false, side: "w", board: "wood", sound: true },
   (() => { try { return JSON.parse(Store.get(SETTINGS_KEY)) ?? {}; } catch { return {}; } })());
 settings.pieces ??= settings.pieceTexture ? "board" : "plain"; // ustawienie sprzed wyboru stylów
 delete settings.pieceTexture;
@@ -585,7 +586,25 @@ async function animateMove(move) {
     requestAnimationFrame(step);
   });
   animating = false;
+  // Dźwięk w chwili, gdy figura ląduje (bicie w przelocie też ma captured).
+  if (settings.sound) Sound.play(move.captured ? "capture" : "move");
 }
+
+// Przeglądarka wpuszcza dźwięk dopiero po geście – pierwsze dotknięcie strony go odblokowuje
+// (ważne w grze przez sieć: ruch przeciwnika przychodzi bez dotknięcia).
+document.addEventListener("pointerdown", () => { if (settings.sound) Sound.unlock(); });
+
+const soundLabel = () => {
+  $("menu-sound").textContent = settings.sound ? "🔊 Dźwięk: włączony" : "🔇 Dźwięk: wyłączony";
+  $("menu-sound").setAttribute("aria-pressed", String(settings.sound));
+};
+soundLabel();
+$("menu-sound").addEventListener("click", () => {
+  settings.sound = !settings.sound;
+  saveSettings();
+  soundLabel();
+  if (settings.sound) Sound.play("move"); // próbka – od razu słychać, czy działa
+});
 
 function afterMove() {
   refresh();
@@ -1061,7 +1080,8 @@ function netUi() {
   const over = !!v.result;
   const playing = !!net.color && !over;
   $("btn-undo").hidden = $("btn-draw").hidden = $("btn-resign").hidden = !playing;
-  $("btn-undo").textContent = "↶ Poproś o cofnięcie";
+  $("btn-undo").querySelector(".lbl").textContent = "Poproś o cofnięcie";
+  $("btn-undo").title = "Poproś przeciwnika o cofnięcie twojego ostatniego ruchu";
   const myMoves = Math.floor((game.history().length + (net.color === "w" ? 1 : 0)) / 2);
   $("btn-undo").disabled = !playing || v.status !== "playing" || !!v.offer || myMoves === 0;
   $("btn-draw").disabled = !playing || v.status !== "playing" || !!v.offer;
