@@ -52,6 +52,24 @@ public class ChessSetStoreTests : IDisposable
     }
 
     [Fact]
+    public void Default_look_is_validated_saved_and_cleared()
+    {
+        var store = new ChessSetStore(_root);
+        var id = store.Create("7b")!.Id;
+        Assert.Null(store.Get(id)!.Look);
+
+        Assert.Throws<ArgumentException>(() => store.Update(id, null, null, new ChessLook("plastik", "plain")));
+        Assert.Throws<ArgumentException>(() => store.Update(id, null, null, new ChessLook("wood", "plastik")));
+
+        store.Update(id, null, null, new ChessLook("granite", "board"));
+        Assert.Equal(new ChessLook("granite", "board"), new ChessSetStore(_root).Get(id)!.Look);
+        Assert.Equal(new ChessLook("granite", "board"), store.Update(id, "Inna nazwa", null)!.Look); // inne zmiany go nie ruszają
+
+        Assert.Null(store.Update(id, null, null, clearLook: true)!.Look);
+        Assert.Null(new ChessSetStore(_root).Get(id)!.Look);
+    }
+
+    [Fact]
     public void Rejects_empty_or_too_long_name()
     {
         var store = new ChessSetStore(_root);

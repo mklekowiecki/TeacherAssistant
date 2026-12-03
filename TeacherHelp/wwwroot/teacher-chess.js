@@ -13,6 +13,7 @@ let sets = [];
 let current = null;  // edytowany zestaw
 let preview = null;  // podgląd 3D – three.js ładowany dopiero przy pierwszej edycji
 let previewToken = 0;
+let boardModule = null; // chess-board.js (style i tekstury) – ładowany razem z podglądem
 let games = [];      // partie przez sieć (z huba)
 
 const missing = set => TYPES.filter(t => !set.pieces[t]?.file).length;
@@ -185,8 +186,37 @@ function renderEditor() {
   $("chess-play").href = `szachy?zestaw=${current.id}`;
   $("chess-play").classList.toggle("hidden", n > 0);
   $("chess-pieces").replaceChildren(...TYPES.map(pieceCard));
+  renderLook();
   updatePreview();
 }
+
+// ===== Domyślny wygląd zestawu w grze =====
+// Style (nazwy, kolory) są w chess-board.js – ładujemy go z three.js dopiero przy edycji, jak podgląd.
+let boardStyles = null;
+async function renderLook() {
+  boardStyles ??= (await import("./chess-board.js")).BOARD_STYLES;
+  const look = current.look;
+  const fill = (select, options, value) => {
+    select.replaceChildren(...options.map(([v, label]) => el("option", { value: v, textContent: label })));
+    select.value = value;
+  };
+  const styles = Object.entries(boardStyles).map(([key, s]) => [key, s.label]);
+  fill($("chess-look-board"), [["", "— wybiera uczeń —"], ...styles], look?.board ?? "");
+  fill($("chess-look-pieces"), [["plain", "Gładkie"], ["board", "Jak plansza"], ...styles], look?.pieces ?? "plain");
+  $("chess-look-pieces").disabled = !look;
+}
+
+async function saveLook() {
+  const board = $("chess-look-board").value;
+  const ok = await save(board ? { look: { board, pieces: $("chess-look-pieces").value } } : { clearLook: true });
+  if (ok) {
+    ui.toast(board ? "Zapisano wygląd zestawu." : "Zestaw nie ma już domyślnego wyglądu.");
+    renderLook();
+    updatePreview();
+  }
+}
+$("chess-look-board").addEventListener("change", saveLook);
+$("chess-look-pieces").addEventListener("change", saveLook);
 
 // Zapis zmian zestawu; po odpowiedzi serwera mamy aktualny stan (z datą zmiany – nowe adresy modeli).
 async function save(body) {
@@ -308,6 +338,7 @@ async function updatePreview() {
   $("chess-preview-error").textContent = "";
   try {
     const m = await import("./chess-models.js");
+    boardModule ??= await import("./chess-board.js");
     preview ??= createPreview(m);
     const geometries = await m.loadSet(set);
     if (token !== previewToken) return; // w międzyczasie kolejna zmiana
@@ -323,6 +354,7 @@ async function updatePreview() {
 
 function createPreview(m) {
   const { THREE } = m;
+  let tex = null; // { style, white, black } – tekstury figur z domyślnego wyglądu zestawu
   const view = m.createView($("chess-preview"));
   const board = new THREE.Group();
   TYPES.forEach((_, i) => {
@@ -349,11 +381,19 @@ function createPreview(m) {
     show(set, geometries) {
       for (const child of [...pieces.children]) { child.material.dispose(); pieces.remove(child); }
       const scales = m.pieceScales(set, geometries);
+      const look = set.look;
+      const style = !look || look.pieces === "plain" ? null : look.pieces === "board" ? look.board : look.pieces;
+      if (tex?.style !== style) {
+        tex?.white.dispose();
+        tex?.black.dispose();
+        tex = style && boardModule ? { style, ...boardModule.pieceTextures(style, view.renderer) } : null;
+      }
       let top = 0;
       TYPES.forEach((type, i) => {
         if (!geometries[type]) return;
         for (const [color, z] of [["white", 0.5], ["black", -0.5]]) {
           const mesh = m.pieceMesh(geometries[type], scales[type], color);
+          if (tex) { mesh.material.map = tex[color]; mesh.material.color.setHex(0xffffff); }
           mesh.position.set(i - 2.5, 0, z);
           pieces.add(mesh);
         }

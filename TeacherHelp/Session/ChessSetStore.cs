@@ -14,8 +14,16 @@ public sealed record ChessPiece(string? File, string? OriginalName, IReadOnlyLis
     public static ChessPiece Empty { get; } = new(null, null, [], 0, 1);
 }
 
+/// <summary>
+/// Domyślny wygląd zestawu w grze (nauczyciel): styl planszy i figur – klucze stylów z chess-board.js
+/// (<see cref="ChessSetStore.BoardStyles"/>), dla figur także "plain" (gładkie) i "board" (jak plansza).
+/// Uczeń może na swoim urządzeniu wybrać inny – wtedy wygrywa jego wybór.
+/// </summary>
+public sealed record ChessLook(string Board, string Pieces);
+
 /// <summary>Zestaw figur do „Szachów 3D”. Pieces ma zawsze wszystkie typy z <see cref="ChessSetStore.PieceTypes"/>.</summary>
-public sealed record ChessSet(string Id, string Name, DateTime Created, DateTime Modified, IReadOnlyDictionary<string, ChessPiece> Pieces)
+public sealed record ChessSet(string Id, string Name, DateTime Created, DateTime Modified, IReadOnlyDictionary<string, ChessPiece> Pieces,
+    ChessLook? Look = null)
 {
     /// <summary>Grać można tylko zestawem, który ma wszystkie 6 modeli.</summary>
     public bool Complete => Pieces.Values.All(p => p.File is not null);
@@ -41,6 +49,12 @@ public sealed class ChessSetStore
 
     /// <summary>Typy figur w kolejności jak w konfiguratorze; nazwy jak w chess.js (p, r, n, b, q, k).</summary>
     public static readonly IReadOnlyList<string> PieceTypes = ["pawn", "rook", "knight", "bishop", "queen", "king"];
+
+    /// <summary>Style tekstur – muszą się zgadzać z BOARD_STYLES w wwwroot/chess-board.js.</summary>
+    public static readonly IReadOnlyList<string> BoardStyles = ["wood", "walnut", "ebony", "marble", "marbleBw", "granite"];
+
+    public static bool IsBoardStyle(string? style) => style is not null && BoardStyles.Contains(style);
+    public static bool IsPieceStyle(string? style) => style is "plain" or "board" || IsBoardStyle(style);
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -94,14 +108,18 @@ public sealed class ChessSetStore
     }
 
     /// <summary>
-    /// Zmienia nazwę i opisy figur. Null – nie ma zestawu. Wyjątek <see cref="ArgumentException"/> – złe dane
-    /// (pusta nazwa, nieznany typ figury, skala poza zakresem, za dużo autorów).
+    /// Zmienia nazwę, opisy figur i domyślny wygląd. Null – nie ma zestawu. Wyjątek <see cref="ArgumentException"/> –
+    /// złe dane (pusta nazwa, nieznany typ figury, skala poza zakresem, za dużo autorów, nieznany styl).
+    /// look: null – bez zmian; <paramref name="clearLook"/> – usuwa domyślny wygląd (gra bierze wtedy wybór ucznia).
     /// </summary>
-    public ChessSet? Update(string id, string? name, IReadOnlyDictionary<string, ChessPieceUpdate>? pieces)
+    public ChessSet? Update(string id, string? name, IReadOnlyDictionary<string, ChessPieceUpdate>? pieces,
+        ChessLook? look = null, bool clearLook = false)
     {
         string? newName = null;
         if (name is not null)
             newName = CleanName(name) ?? throw new ArgumentException($"Nazwa zestawu: od 1 do {MaxNameLength} znaków.");
+        if (look is not null && (!IsBoardStyle(look.Board) || !IsPieceStyle(look.Pieces)))
+            throw new ArgumentException("Nieznany styl planszy albo figur.");
         lock (_lock)
         {
             if (Load(id) is not { } set) return null;
@@ -119,7 +137,11 @@ public sealed class ChessSetStore
                 if (change.Authors is { } authors) piece = piece with { Authors = CleanAuthors(authors) };
                 updated[type] = piece;
             }
-            var result = set with { Name = newName ?? set.Name, Pieces = updated, Modified = _clock.GetUtcNow().UtcDateTime };
+            var result = set with
+            {
+                Name = newName ?? set.Name, Pieces = updated, Look = clearLook ? null : look ?? set.Look,
+                Modified = _clock.GetUtcNow().UtcDateTime,
+            };
             Write(result);
             return result;
         }
@@ -194,7 +216,9 @@ public sealed class ChessSetStore
                         Math.Max(0, p.Triangles), double.IsFinite(p.Scale) && p.Scale is >= MinScale and <= MaxScale ? p.Scale : 1,
                         p.File == t + ".stl" ? p.Uploaded : null)
                     : ChessPiece.Empty);
-            return new ChessSet(id, name, stored.Created, stored.Modified, pieces);
+            // Styl, którego już nie ma (np. usunięty z gry), traktujemy jak brak domyślnego wyglądu.
+            var look = stored.Look is { } l && IsBoardStyle(l.Board) && IsPieceStyle(l.Pieces) ? l : null;
+            return new ChessSet(id, name, stored.Created, stored.Modified, pieces, look);
         }
         catch (Exception e) when (e is JsonException or IOException or ArgumentException)
         {
@@ -206,7 +230,7 @@ public sealed class ChessSetStore
     {
         var stored = new StoredSet(set.Name, set.Created, set.Modified, set.Pieces.ToDictionary(p => p.Key,
             p => new StoredPiece(p.Value.File, p.Value.OriginalName, [.. p.Value.Authors], p.Value.Triangles, p.Value.Scale,
-                p.Value.Uploaded)));
+                p.Value.Uploaded)), set.Look);
         WriteAtomic(Path.Combine(DirFor(set.Id)!, SetFile), new UTF8Encoding(false).GetBytes(JsonSerializer.Serialize(stored, Json)));
     }
 
@@ -237,5 +261,6 @@ public sealed class ChessSetStore
 
     private sealed record StoredPiece(string? File, string? OriginalName, List<string?>? Authors, int Triangles, double Scale = 1,
         DateTime? Uploaded = null);
-    private sealed record StoredSet(string? Name, DateTime Created, DateTime Modified, Dictionary<string, StoredPiece>? Pieces);
+    private sealed record StoredSet(string? Name, DateTime Created, DateTime Modified, Dictionary<string, StoredPiece>? Pieces,
+        ChessLook? Look = null);
 }

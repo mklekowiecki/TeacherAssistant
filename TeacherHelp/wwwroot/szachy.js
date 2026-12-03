@@ -37,6 +37,30 @@ settings.pieces ??= settings.pieceTexture ? "board" : "plain"; // ustawienie spr
 delete settings.pieceTexture;
 if (!BOARD_STYLES[settings.board]) settings.board = "wood";
 if (!["plain", "board"].includes(settings.pieces) && !BOARD_STYLES[settings.pieces]) settings.pieces = "plain";
+settings.looks ??= {}; // wybór ucznia dla konkretnego zestawu: { idZestawu: { board, pieces } }
+
+const validLook = l => l && BOARD_STYLES[l.board] && (["plain", "board"].includes(l.pieces) || BOARD_STYLES[l.pieces]) ? l : null;
+/**
+ * Wygląd planszy i figur: wybór ucznia dla tego zestawu → domyślny wygląd zestawu od nauczyciela →
+ * ostatni wybór na tym urządzeniu (settings.board / settings.pieces).
+ */
+function look() {
+  return validLook(settings.looks[set?.id]) ?? validLook(set?.look) ?? { board: settings.board, pieces: settings.pieces };
+}
+function setLook(change) {
+  const next = { ...look(), ...change };
+  if (set) settings.looks[set.id] = next;
+  settings.board = next.board;
+  settings.pieces = next.pieces;
+  saveSettings();
+  applyLook();
+}
+/** Przerysowuje planszę i figury w bieżącym wyglądzie (po zmianie wyboru albo po wczytaniu innego zestawu). */
+function applyLook() {
+  if (!board) return;
+  board.setBoardStyle(look().board);
+  board.refreshPieceLook();
+}
 const saveSettings = () => Store.set(SETTINGS_KEY, JSON.stringify(settings));
 
 const COLOR_NAMES = { w: "białe", b: "czarne" };
@@ -253,6 +277,7 @@ let board = null;
 function enterGame() {
   showScreen("screen-game");
   board ??= createBoard();
+  applyLook(); // zestaw mógł mieć inny domyślny wygląd niż poprzedni
   board.rebuildPieces();
   board.view.resize();
   board.setCamera(false);
@@ -273,7 +298,7 @@ function createBoard() {
   const { scene, camera } = view;
 
   // Plansza z ramą i opisem pól (a–h, 1–8) – jedna płyta z teksturą drewna albo marmuru (chess-board.js).
-  const boardMesh = createBoardMesh(view.renderer, settings.board);
+  const boardMesh = createBoardMesh(view.renderer, look().board);
   scene.add(boardMesh);
 
   // Figury: InstancedMesh na typ i kolor. userData.squares[i] – pole i-tej kopii (do wskazywania palcem).
@@ -476,8 +501,9 @@ const SQ = M.SQUARE;
 // Tekstury są wspólne dla planszy i ekranu twórców; powstają przy pierwszym włączeniu i przy zmianie stylu.
 let pieceTex = null; // { style, white, black }
 function currentPieceTextures(renderer) {
-  if (settings.pieces === "plain") return null;
-  const style = settings.pieces === "board" ? settings.board : settings.pieces;
+  const { board: boardStyle, pieces } = look();
+  if (pieces === "plain") return null;
+  const style = pieces === "board" ? boardStyle : pieces;
   if (pieceTex?.style !== style) {
     pieceTex?.white.dispose();
     pieceTex?.black.dispose();
@@ -703,22 +729,23 @@ function choice(group, value, label, picture, onPick) {
   $(group).append(btn);
 }
 function markLook() {
-  for (const [group, value] of [["look-board", settings.board], ["look-pieces", settings.pieces]])
+  const current = look();
+  for (const [group, value] of [["look-board", current.board], ["look-pieces", current.pieces]])
     for (const b of $(group).children) {
       const on = b.dataset.value === value;
       b.setAttribute("aria-pressed", String(on));
       b.setAttribute("aria-checked", String(on));
     }
+  // Powrót do wyglądu nauczyciela – gdy zestaw go ma, a uczeń wybrał tu coś swojego.
+  const teacher = validLook(set?.look);
+  $("look-teacher").hidden = !teacher || !settings.looks[set.id];
 }
 function openLook() {
   if (!lookBuilt) {
     lookBuilt = true;
-    for (const [key, s] of Object.entries(BOARD_STYLES)) choice("look-board", key, s.label, swatch(key), value => {
-      settings.board = board ? board.setBoardStyle(value) : value;
-      saveSettings();
-      board?.refreshPieceLook(); // figury „jak plansza” idą za planszą
-    });
-    const pickPieces = value => { settings.pieces = value; saveSettings(); board?.refreshPieceLook(); };
+    // Figury „jak plansza” idą za planszą (applyLook odświeża jedno i drugie).
+    for (const [key, s] of Object.entries(BOARD_STYLES)) choice("look-board", key, s.label, swatch(key), value => setLook({ board: value }));
+    const pickPieces = value => setLook({ pieces: value });
     choice("look-pieces", "plain", "Gładkie", Object.assign(document.createElement("span"), { className: "plain" }), pickPieces);
     const same = document.createElement("span");
     same.className = "plain";
@@ -732,6 +759,12 @@ function openLook() {
 }
 $("menu-look").addEventListener("click", openLook);
 $("look-close").addEventListener("click", () => { $("dlg-look").hidden = true; });
+$("look-teacher").addEventListener("click", () => {
+  delete settings.looks[set.id];
+  saveSettings();
+  applyLook();
+  markLook();
+});
 const askNewGame = async () => {
   $("dlg-menu").hidden = true;
   $("dlg-end").hidden = true;

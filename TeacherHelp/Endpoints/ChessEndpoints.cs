@@ -26,7 +26,8 @@ internal static class ChessEndpoints
             try
             {
                 var pieces = body.Pieces?.ToDictionary(p => p.Key, p => new ChessPieceUpdate(p.Value.Authors, p.Value.Scale));
-                return store.Update(id, body.Name, pieces) is { } set ? Results.Ok(set) : Results.NotFound();
+                var look = body.Look is { } l ? new ChessLook(l.Board ?? "", l.Pieces ?? "") : null;
+                return store.Update(id, body.Name, pieces, look, body.ClearLook) is { } set ? Results.Ok(set) : Results.NotFound();
             }
             catch (ArgumentException e)
             {

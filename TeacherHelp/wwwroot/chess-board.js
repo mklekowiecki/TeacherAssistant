@@ -198,8 +198,11 @@ export function createBoardMesh(renderer, style = "wood") {
   const side = new THREE.Mesh(new THREE.BoxGeometry(9, 0.3, 9), new THREE.MeshLambertMaterial());
   side.position.y = -0.151;
   group.add(top, side);
+  let shown = null;
   group.setStyle = s => {
     const next = BOARD_STYLES[s] ? s : "wood";
+    if (next === shown) return next; // tekstura 1440 px – nie generujemy jej drugi raz bez potrzeby
+    shown = next;
     top.material.map?.dispose();
     top.material.map = boardTexture(next, renderer);
     top.material.needsUpdate = true;

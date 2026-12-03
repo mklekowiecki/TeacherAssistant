@@ -344,7 +344,9 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   remisy), cofanie ruchu, notacja po polsku, widok od strony gracza z obrotem po ruchu, z góry albo swobodny.
 - Wygląd (Menu → „Wygląd planszy i figur”, okno z próbkami): sześć gotowych stylów – dąb, orzech, klon i heban, marmur zielony,
   marmur czarno-biały, granit. Tekstury generowane w przeglądarce (`chess-board.js`, tablica `BOARD_STYLES` – nowy styl to nowy
-  wpis) – bez plików graficznych i licencji. Wybór zapamiętuje przeglądarka. Plansza z ramą i opisem pól to jedna płyta z jedną teksturą 1440 px (ok. 11 MB pamięci karty graficznej).
+  wpis) – bez plików graficznych i licencji. Nauczyciel może ustawić domyślny wygląd zestawu (edytor zestawu → „Wygląd
+  w grze”, podgląd pokazuje figury w wybranej teksturze). Uczeń może go na swoim urządzeniu zmienić – wybór zapamiętuje
+  przeglądarka osobno dla każdego zestawu – i wrócić do niego przyciskiem „Wygląd nauczyciela”. Plansza z ramą i opisem pól to jedna płyta z jedną teksturą 1440 px (ok. 11 MB pamięci karty graficznej).
 - Figury: domyślnie gładkie (kolor najlepiej pokazuje bryłę), „jak plansza” albo w dowolnym z gotowych stylów, niezależnie
   od planszy. STL nie ma współrzędnych tekstury – liczymy je raz przy wczytaniu rzutem na sześcian, więc rysowanie
   nic nie kosztuje (na zaokrągleniach bywa widoczny szew); dwie tekstury 512 px to ok. 3 MB pamięci karty graficznej.
