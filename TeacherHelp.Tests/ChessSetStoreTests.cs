@@ -1,0 +1,169 @@
+using TeacherHelp.Session;
+
+namespace TeacherHelp.Tests;
+
+public class ChessSetStoreTests : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "TeacherHelpTests", Guid.NewGuid().ToString("N"));
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_root)) Directory.Delete(_root, true);
+    }
+
+    private static ChessSet AddPiece(ChessSetStore store, string id, string type, int triangles = 2) =>
+        store.SavePiece(id, type, StlInfoTests.BinaryStl(triangles), new StlInfo(true, triangles), type + "-ucznia.stl")!;
+
+    [Fact]
+    public void New_set_has_all_six_empty_pieces_and_is_incomplete()
+    {
+        var store = new ChessSetStore(_root);
+        var set = store.Create("  7b – 2026 ")!;
+
+        Assert.Equal("7b – 2026", set.Name);
+        Assert.Equal(ChessSetStore.PieceTypes, set.Pieces.Keys);
+        Assert.All(set.Pieces.Values, p => Assert.Null(p.File));
+        Assert.False(set.Complete);
+    }
+
+    [Fact]
+    public void Rejects_empty_or_too_long_name()
+    {
+        var store = new ChessSetStore(_root);
+        Assert.Null(store.Create("   "));
+        Assert.Null(store.Create(new string('x', ChessSetStore.MaxNameLength + 1)));
+        Assert.Empty(store.List());
+    }
+
+    [Fact]
+    public void Set_with_all_models_is_complete_and_survives_reload()
+    {
+        var store = new ChessSetStore(_root);
+        var id = store.Create("Zestaw")!.Id;
+        foreach (var type in ChessSetStore.PieceTypes) AddPiece(store, id, type, triangles: 3);
+
+        var reloaded = new ChessSetStore(_root).Get(id)!;
+        Assert.True(reloaded.Complete);
+        Assert.Equal("knight.stl", reloaded.Pieces["knight"].File);
+        Assert.Equal("knight-ucznia.stl", reloaded.Pieces["knight"].OriginalName);
+        Assert.Equal(3, reloaded.Pieces["knight"].Triangles);
+        Assert.Equal(84 + 50 * 3, new FileInfo(store.PiecePath(id, "knight")!).Length);
+    }
+
+    [Fact]
+    public void Updates_name_authors_and_scale_per_piece()
+    {
+        var store = new ChessSetStore(_root);
+        var id = store.Create("Zestaw")!.Id;
+
+        var set = store.Update(id, "Nowa nazwa", new Dictionary<string, ChessPieceUpdate>
+        {
+            ["knight"] = new(["Ania K.", "  ", " Bartek M. "], 10),
+            ["pawn"] = new(null, 0.1),
+        })!;
+
+        Assert.Equal("Nowa nazwa", set.Name);
+        Assert.Equal(["Ania K.", "Bartek M."], set.Pieces["knight"].Authors);
+        Assert.Equal(10, set.Pieces["knight"].Scale);
+        Assert.Equal(0.1, set.Pieces["pawn"].Scale);
+        Assert.Equal(1, set.Pieces["king"].Scale);
+        Assert.Equal(["Ania K.", "Bartek M."], new ChessSetStore(_root).Get(id)!.Pieces["knight"].Authors);
+    }
+
+    [Fact]
+    public void Update_without_name_keeps_name()
+    {
+        var store = new ChessSetStore(_root);
+        var id = store.Create("Zestaw")!.Id;
+        Assert.Equal("Zestaw", store.Update(id, null, null)!.Name);
+    }
+
+    [Fact]
+    public void New_model_resets_scale_but_keeps_authors()
+    {
+        var store = new ChessSetStore(_root);
+        var id = store.Create("Zestaw")!.Id;
+        store.Update(id, null, new Dictionary<string, ChessPieceUpdate> { ["rook"] = new(["Ola"], 10) });
+
+        var piece = AddPiece(store, id, "rook").Pieces["rook"];
+        Assert.Equal(1, piece.Scale);
+        Assert.Equal(["Ola"], piece.Authors);
+    }
+
+    [Theory]
+    [InlineData("dragon", 1.0)]
+    [InlineData("king", 0.0)]
+    [InlineData("king", 5000.0)]
+    [InlineData("king", double.NaN)]
+    public void Rejects_bad_piece_updates(string type, double scale)
+    {
+        var store = new ChessSetStore(_root);
+        var id = store.Create("Zestaw")!.Id;
+        Assert.Throws<ArgumentException>(() =>
+            store.Update(id, null, new Dictionary<string, ChessPieceUpdate> { [type] = new(null, scale) }));
+    }
+
+    [Fact]
+    public void Rejects_too_many_authors()
+    {
+        var store = new ChessSetStore(_root);
+        var id = store.Create("Zestaw")!.Id;
+        var authors = Enumerable.Range(1, ChessSetStore.MaxAuthors + 1).Select(i => (string?)$"Uczeń {i}").ToList();
+        Assert.Throws<ArgumentException>(() =>
+            store.Update(id, null, new Dictionary<string, ChessPieceUpdate> { ["king"] = new(authors, null) }));
+    }
+
+    [Fact]
+    public void Unknown_set_or_piece_type_and_bad_ids_are_ignored()
+    {
+        var store = new ChessSetStore(_root);
+        var id = store.Create("Zestaw")!.Id;
+        var other = Guid.NewGuid().ToString("N");
+
+        Assert.Null(store.Get(other));
+        Assert.Null(store.Get("../.."));
+        Assert.Null(store.Update(other, "x", null));
+        Assert.Null(store.SavePiece(other, "king", StlInfoTests.BinaryStl(1), new StlInfo(true, 1), null));
+        Assert.Null(store.SavePiece(id, "dragon", StlInfoTests.BinaryStl(1), new StlInfo(true, 1), null));
+        Assert.Null(store.PiecePath(id, "king"));
+        Assert.Null(store.PiecePath(id, "../zestaw.json"));
+        Assert.False(store.Delete("../.."));
+    }
+
+    [Fact]
+    public void Delete_removes_set_with_models()
+    {
+        var store = new ChessSetStore(_root);
+        var id = store.Create("Zestaw")!.Id;
+        AddPiece(store, id, "king");
+
+        Assert.True(store.Delete(id));
+        Assert.Null(store.Get(id));
+        Assert.False(Directory.Exists(Path.Combine(_root, id)));
+        Assert.False(store.Delete(id));
+    }
+
+    [Fact]
+    public void List_skips_broken_directories_and_orders_newest_first()
+    {
+        var clock = new ManualClock(new DateTimeOffset(2026, 12, 1, 8, 0, 0, TimeSpan.Zero));
+        var store = new ChessSetStore(_root, clock);
+        var older = store.Create("Starszy")!.Id;
+        clock.Now += TimeSpan.FromHours(1);
+        store.Create("Nowszy");
+        clock.Now += TimeSpan.FromHours(1);
+        store.Update(older, null, null); // zmiana podnosi zestaw na górę
+
+        var broken = Directory.CreateDirectory(Path.Combine(_root, Guid.NewGuid().ToString("N")));
+        File.WriteAllText(Path.Combine(broken.FullName, ChessSetStore.SetFile), "{ to nie json");
+        Directory.CreateDirectory(Path.Combine(_root, "nie-zestaw"));
+
+        Assert.Equal(["Starszy", "Nowszy"], store.List().Select(s => s.Name));
+    }
+
+    private sealed class ManualClock(DateTimeOffset now) : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = now;
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+}

@@ -1,0 +1,300 @@
+// Panel nauczyciela – Szachy 3D: konfigurator zestawów figur z modeli STL uczniów.
+// #szachy – lista zestawów, #szachy/<id> – edycja zestawu (6 figur: plik, autorzy, korekta skali) z podglądem 3D.
+// Sama gra jest osobną stroną (/szachy) – na tablicę, bez logowania.
+import { $, el, api, errorText, unauthorized, setTileInfo, emptyState } from "./teacher-common.js";
+
+const TYPES = ["pawn", "rook", "knight", "bishop", "queen", "king"];
+const NAMES = { pawn: "Pion", rook: "Wieża", knight: "Skoczek", bishop: "Goniec", queen: "Hetman", king: "Król" };
+const MAX_BYTES = 20 * 1024 * 1024;
+const MIN_SCALE = 0.001, MAX_SCALE = 1000;
+
+let sets = [];
+let current = null;  // edytowany zestaw
+let preview = null;  // podgląd 3D – three.js ładowany dopiero przy pierwszej edycji
+let previewToken = 0;
+
+const missing = set => TYPES.filter(t => !set.pieces[t]?.file).length;
+const complete = set => missing(set) === 0;
+const plural = (n, one, few, many) =>
+  n === 1 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many;
+const missingText = n => `brakuje ${n} ${plural(n, "figury", "figur", "figur")}`;
+const dateText = iso => new Date(iso).toLocaleString("pl-PL", { dateStyle: "medium", timeStyle: "short" });
+
+function show(section) {
+  for (const id of ["chess-list", "chess-edit"]) $(id).classList.toggle("hidden", id !== section);
+}
+
+export async function start() {
+  await loadSets();
+}
+
+export async function stop() {
+  sets = [];
+  current = null;
+}
+
+export async function onShow(id) {
+  if (!id) {
+    current = null;
+    show("chess-list");
+    await loadSets();
+    return;
+  }
+  if (current?.id !== id) {
+    const res = await fetch(`api/chess/sets/${encodeURIComponent(id)}`);
+    if (!res.ok) {
+      ui.toast("Nie ma takiego zestawu.", "error");
+      location.hash = "#szachy";
+      return;
+    }
+    current = await res.json();
+  }
+  show("chess-edit");
+  renderEditor();
+}
+
+async function loadSets() {
+  try {
+    sets = await (await api("GET", "api/teacher/chess/sets")).json();
+  } catch (e) {
+    ui.toast(e.message, "error");
+    return;
+  }
+  const ready = sets.filter(complete).length;
+  setTileInfo("szachy", sets.length ? `Zestawów: ${sets.length} · gotowych do gry: ${ready}` : "Brak zestawów – dodaj pierwszy");
+  renderList();
+}
+
+// ===== Lista zestawów =====
+
+function renderList() {
+  if (!sets.length) {
+    $("chess-sets").replaceChildren(emptyState({
+      icon: "♞", title: "Nie ma jeszcze zestawów",
+      text: "Utwórz zestaw i wgraj do niego 6 modeli STL od uczniów.",
+    }));
+    return;
+  }
+  $("chess-sets").replaceChildren(...sets.map(set => {
+    const n = missing(set);
+    const authors = [...new Set(TYPES.flatMap(t => set.pieces[t]?.authors ?? []))];
+    const play = el("a", { className: "button-link", href: `szachy?zestaw=${set.id}`, target: "_blank", rel: "noopener",
+      textContent: "Zagraj" });
+    play.classList.toggle("hidden", n > 0);
+    const edit = el("a", { className: "button-link secondary-link", href: `#szachy/${set.id}`, textContent: "Edytuj" });
+    return el("div", { className: "chess-set-row" },
+      el("div", { className: "chess-set-main" },
+        el("a", { className: "chess-set-name", href: `#szachy/${set.id}`, textContent: set.name }),
+        el("span", { className: "muted", textContent:
+          `${n ? missingText(n) : "komplet"} · zmieniony ${dateText(set.modified)}` +
+          (authors.length ? ` · autorzy: ${authors.join(", ")}` : "") })),
+      el("span", { className: "stamp " + (n ? "stamp-doing" : "stamp-done"), textContent: n ? `${6 - n} / 6` : "gotowy" }),
+      el("div", { className: "actions" }, edit, play));
+  }));
+}
+
+$("chess-new").addEventListener("click", async () => {
+  const name = await ui.prompt("Nazwa zestawu (np. klasa i rok):", "", { yes: "Utwórz" });
+  if (name === null) return;
+  try {
+    const set = await (await api("POST", "api/teacher/chess/sets", { name })).json();
+    current = set;
+    location.hash = `#szachy/${set.id}`;
+  } catch (e) {
+    ui.toast(e.message, "error");
+  }
+});
+
+// ===== Edycja zestawu =====
+
+function renderEditor() {
+  $("chess-set-name").textContent = current.name;
+  const n = missing(current);
+  $("chess-set-status").textContent = n ? missingText(n) : "Gotowy do gry";
+  $("chess-set-status").classList.toggle("ended", n > 0);
+  $("chess-play").href = `szachy?zestaw=${current.id}`;
+  $("chess-play").classList.toggle("hidden", n > 0);
+  $("chess-pieces").replaceChildren(...TYPES.map(pieceCard));
+  updatePreview();
+}
+
+// Zapis zmian zestawu; po odpowiedzi serwera mamy aktualny stan (z datą zmiany – nowe adresy modeli).
+async function save(body) {
+  try {
+    current = await (await api("PUT", `api/teacher/chess/sets/${current.id}`, body)).json();
+    return true;
+  } catch (e) {
+    ui.toast(e.message, "error");
+    return false;
+  }
+}
+
+function pieceCard(type) {
+  const piece = current.pieces[type];
+  const has = !!piece.file;
+
+  const input = el("input", { type: "file", accept: ".stl,model/stl,application/sla", className: "hidden" });
+  const upload = el("button", { type: "button", className: has ? "secondary" : "", textContent: has ? "Podmień plik" : "Wgraj STL" });
+  upload.addEventListener("click", () => input.click());
+  input.addEventListener("change", () => { if (input.files.length) uploadPiece(type, input.files[0], upload); });
+
+  const authors = el("input", { type: "text", value: piece.authors.join(", "), placeholder: "np. Ania K., Bartek M.",
+    maxLength: 300 });
+  authors.addEventListener("change", async () => {
+    const list = authors.value.split(",").map(a => a.trim()).filter(Boolean);
+    if (await save({ pieces: { [type]: { authors: list } } })) {
+      authors.value = current.pieces[type].authors.join(", ");
+      ui.toast(`Zapisano autorów: ${NAMES[type].toLowerCase()}.`);
+    } else {
+      authors.value = current.pieces[type].authors.join(", ");
+    }
+  });
+
+  const scaleTo = async value => {
+    if (!(value >= MIN_SCALE && value <= MAX_SCALE)) { ui.toast(`Skala musi być od ${MIN_SCALE} do ${MAX_SCALE}.`, "error"); return; }
+    if (await save({ pieces: { [type]: { scale: value } } })) renderEditor();
+  };
+  const scale = el("input", { type: "number", min: MIN_SCALE, max: MAX_SCALE, step: "any", value: piece.scale,
+    title: "Korekta skali tej figury (1 = bez zmian)" });
+  scale.addEventListener("change", () => scaleTo(Number(scale.value)));
+  const down = el("button", { type: "button", className: "btn-ghost", textContent: "÷10", title: "10 razy mniejsza" });
+  const up = el("button", { type: "button", className: "btn-ghost", textContent: "×10", title: "10 razy większa" });
+  const reset = el("button", { type: "button", className: "btn-ghost", textContent: "1", title: "Bez korekty" });
+  down.addEventListener("click", () => scaleTo(round(piece.scale / 10)));
+  up.addEventListener("click", () => scaleTo(round(piece.scale * 10)));
+  reset.addEventListener("click", () => scaleTo(1));
+  for (const b of [down, up, reset]) b.disabled = !has;
+  scale.disabled = !has;
+
+  const card = el("div", { className: "card chess-piece" + (has ? "" : " missing") },
+    el("div", { className: "chess-piece-head" },
+      el("h3", { textContent: NAMES[type] }),
+      el("span", { className: "stamp " + (has ? "stamp-done" : "stamp-todo"), textContent: has ? "jest" : "brak" })),
+    el("p", { className: "muted chess-file", textContent: has
+      ? `${piece.originalName ?? piece.file} · ${piece.triangles.toLocaleString("pl-PL")} trójkątów`
+      : "Przeciągnij tu plik .stl albo kliknij „Wgraj STL”." }),
+    el("div", { className: "chess-piece-actions" }, upload, input),
+    el("label", { className: "chess-field" }, "Autorzy (po przecinku)", authors),
+    el("div", { className: "chess-field" }, el("span", { textContent: "Korekta skali" }),
+      el("div", { className: "chess-scale" }, down, scale, up, reset)));
+
+  // Plik można też upuścić na kartę figury.
+  card.addEventListener("dragover", ev => { ev.preventDefault(); card.classList.add("drop"); });
+  card.addEventListener("dragleave", () => card.classList.remove("drop"));
+  card.addEventListener("drop", ev => {
+    ev.preventDefault();
+    card.classList.remove("drop");
+    const file = ev.dataTransfer.files[0];
+    if (file) uploadPiece(type, file, upload);
+  });
+  return card;
+}
+
+const round = v => Number(v.toPrecision(6));
+
+async function uploadPiece(type, file, button) {
+  if (!/\.stl$/i.test(file.name)) { ui.toast("To nie jest plik .stl.", "error"); return; }
+  if (file.size > MAX_BYTES) { ui.toast(`Plik ma ${(file.size / 1024 / 1024).toFixed(1)} MB – limit to 20 MB.`, "error"); return; }
+  button.disabled = true;
+  button.textContent = "Wysyłanie…";
+  try {
+    const res = await fetch(`api/teacher/chess/sets/${current.id}/pieces/${type}?name=${encodeURIComponent(file.name)}`,
+      { method: "PUT", body: file });
+    if (res.status === 401) { await unauthorized(); return; }
+    if (!res.ok) { ui.toast(await errorText(res), "error"); return; }
+    current = await res.json();
+    ui.toast(`${NAMES[type]}: wgrano ${file.name}.`);
+  } catch (e) {
+    ui.toast(e.message, "error");
+  } finally {
+    renderEditor();
+  }
+}
+
+$("chess-rename").addEventListener("click", async () => {
+  const name = await ui.prompt("Nazwa zestawu:", current.name);
+  if (name === null || name.trim() === current.name) return;
+  if (await save({ name })) renderEditor();
+});
+
+$("chess-delete").addEventListener("click", async () => {
+  if (!await ui.confirm(`Usunąć zestaw „${current.name}”?\nModele STL zostaną usunięte z serwera – tego nie da się cofnąć.`,
+    { yes: "Usuń", danger: true })) return;
+  try {
+    await api("DELETE", `api/teacher/chess/sets/${current.id}`);
+    current = null;
+    location.hash = "#szachy";
+  } catch (e) {
+    ui.toast(e.message, "error");
+  }
+});
+
+// ===== Podgląd 3D =====
+
+async function updatePreview() {
+  const token = ++previewToken;
+  const set = current;
+  $("chess-preview-error").textContent = "";
+  try {
+    const m = await import("./chess-models.js");
+    preview ??= createPreview(m);
+    const geometries = await m.loadSet(set);
+    if (token !== previewToken) return; // w międzyczasie kolejna zmiana
+    preview.show(set, geometries);
+    const broken = TYPES.filter(t => set.pieces[t]?.file && !geometries[t]);
+    if (broken.length) $("chess-preview-error").textContent =
+      `Nie udało się wczytać: ${broken.map(t => NAMES[t].toLowerCase()).join(", ")}. Wgraj plik ponownie.`;
+  } catch (e) {
+    if (token === previewToken) $("chess-preview-error").textContent = "Podgląd niedostępny: " + e.message;
+  }
+}
+
+function createPreview(m) {
+  const { THREE } = m;
+  const view = m.createView($("chess-preview"));
+  const board = new THREE.Group();
+  TYPES.forEach((_, i) => {
+    board.add(m.squareMesh(i - 2.5, 0.5, i % 2 === 0));
+    board.add(m.squareMesh(i - 2.5, -0.5, i % 2 === 1));
+  });
+  view.scene.add(board);
+  const pieces = new THREE.Group();
+  view.scene.add(pieces);
+  view.camera.position.set(0, 3.2, 6.2);
+
+  let controls = null;
+  import("./lib/three/addons/OrbitControls.js").then(({ OrbitControls }) => {
+    controls = new OrbitControls(view.camera, view.renderer.domElement);
+    controls.target.set(0, 0.6, 0);
+    controls.maxPolarAngle = Math.PI / 2 - 0.05; // nie zaglądamy pod planszę
+    controls.minDistance = 2;
+    controls.maxDistance = 20;
+    controls.addEventListener("change", view.requestRender);
+    controls.update();
+  });
+
+  return {
+    show(set, geometries) {
+      for (const child of [...pieces.children]) { child.material.dispose(); pieces.remove(child); }
+      const scales = m.pieceScales(set, geometries);
+      let top = 0;
+      TYPES.forEach((type, i) => {
+        if (!geometries[type]) return;
+        for (const [color, z] of [["white", 0.5], ["black", -0.5]]) {
+          const mesh = m.pieceMesh(geometries[type], scales[type], color);
+          mesh.position.set(i - 2.5, 0, z);
+          pieces.add(mesh);
+        }
+        top = Math.max(top, geometries[type].boundingBox.max.y * scales[type]);
+      });
+      // Kamera tak, żeby zmieściła się najwyższa figura (po korekcie skali bywa wysoka).
+      if (controls) {
+        controls.target.set(0, Math.min(top, 4) / 2, 0);
+        controls.update();
+      } else {
+        view.camera.lookAt(0, Math.min(top, 4) / 2, 0);
+      }
+      view.requestRender();
+    },
+  };
+}

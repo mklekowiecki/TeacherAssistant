@@ -1,0 +1,136 @@
+// Szachy 3D – wspólny kod konfiguratora (panel nauczyciela) i gry (/szachy): wczytanie modeli STL zestawu,
+// ustawienie ich na planszy (oś Z do góry → Y do góry, środek podstawy w zerze) i wspólna skala zestawu.
+// Strona musi mieć mapę importów z "three" → lib/three/three.module.js (patrz lib/README.md).
+import * as THREE from "three";
+import { STLLoader } from "./lib/three/addons/STLLoader.js";
+
+export { THREE };
+
+export const PIECE_TYPES = ["pawn", "rook", "knight", "bishop", "queen", "king"];
+export const PIECE_NAMES = { pawn: "Pion", rook: "Wieża", knight: "Skoczek", bishop: "Goniec", queen: "Hetman", king: "Król" };
+// Litery figur jak w chess.js.
+export const PIECE_LETTERS = { pawn: "p", rook: "r", knight: "n", bishop: "b", queen: "q", king: "k" };
+export const LETTER_TYPES = Object.fromEntries(Object.entries(PIECE_LETTERS).map(([t, l]) => [l, t]));
+
+// Dwa stałe kolory figur i pól planszy.
+export const COLORS = { white: 0xf1e6cf, black: 0x34363d, light: 0xe9d6b0, dark: 0x8b6544, frame: 0x4a3222 };
+
+/** Bok pola planszy w jednostkach sceny. */
+export const SQUARE = 1;
+/** Najszersza podstawa w zestawie zajmuje taką część pola. */
+const FOOTPRINT = 0.78;
+
+const loader = new STLLoader();
+const cache = new Map(); // adres modelu (z wersją zestawu) → Promise<BufferGeometry>
+
+/** Adres modelu figury; ?v= z datą zmiany zestawu – podmieniony model nie przyjdzie z pamięci podręcznej. */
+export const pieceUrl = (set, type) => `api/chess/sets/${set.id}/${type}.stl?v=${encodeURIComponent(set.modified)}`;
+
+/**
+ * Model gotowy do postawienia na polu: STL ma oś Z do góry (jak w drukarkach 3D), scena – Y.
+ * Środek podstawy trafia w (0, 0, 0), więc figura stoi na planszy niezależnie od tego, gdzie leżała w pliku.
+ */
+export function prepare(geometry) {
+  geometry.rotateX(-Math.PI / 2);
+  // Normalne liczymy sami – wiele programów zapisuje w STL zera albo bzdury, a wtedy figura wychodzi czarna.
+  geometry.deleteAttribute("normal");
+  geometry.computeVertexNormals();
+  geometry.computeBoundingBox();
+  const b = geometry.boundingBox;
+  geometry.translate(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2);
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
+export function loadGeometry(url) {
+  if (!cache.has(url)) {
+    const promise = fetch(url)
+      .then(res => { if (!res.ok) throw new Error(`Nie udało się pobrać modelu (${res.status}).`); return res.arrayBuffer(); })
+      .then(data => prepare(loader.parse(data)));
+    promise.catch(() => cache.delete(url));
+    cache.set(url, promise);
+  }
+  return cache.get(url);
+}
+
+/** Modele wszystkich wgranych figur zestawu: { typ: BufferGeometry } (brakujące i uszkodzone pomijane). */
+export async function loadSet(set) {
+  const entries = await Promise.all(PIECE_TYPES.filter(t => set.pieces[t]?.file).map(async t => {
+    try { return [t, await loadGeometry(pieceUrl(set, t))]; }
+    catch (e) { console.warn(`Model ${t}:`, e); return null; }
+  }));
+  return Object.fromEntries(entries.filter(Boolean));
+}
+
+/**
+ * Skala każdej figury: jedna wspólna dla zestawu (najszersza podstawa po korekcie mieści się w polu),
+ * pomnożona przez korektę figury z konfiguratora. Proporcje między figurami zostają takie, jak zrobili je uczniowie.
+ */
+export function pieceScales(set, geometries) {
+  const footprint = t => {
+    const size = geometries[t].boundingBox.getSize(new THREE.Vector3());
+    return Math.max(size.x, size.z) * (set.pieces[t]?.scale ?? 1);
+  };
+  const widest = Math.max(...Object.keys(geometries).map(footprint), 1e-9);
+  const base = SQUARE * FOOTPRINT / widest;
+  return Object.fromEntries(Object.keys(geometries).map(t => [t, base * (set.pieces[t]?.scale ?? 1)]));
+}
+
+export const pieceMaterial = color => new THREE.MeshLambertMaterial({ color: COLORS[color] });
+
+/**
+ * Renderer oszczędny dla tablic interaktywnych: gęstość pikseli najwyżej 1,5 (na ekranie 4K różnicy z daleka
+ * nie widać, a pikseli do policzenia jest dużo mniej), bez cieni. Rysuje tylko na żądanie (requestRender).
+ */
+export function createView(canvas, { background = null, onResize = null } = {}) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: background === null });
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
+  const scene = new THREE.Scene();
+  if (background !== null) scene.background = new THREE.Color(background);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x60584c, 1.6));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+  sun.position.set(3, 8, 5);
+  scene.add(sun);
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 200);
+
+  let pending = false;
+  const view = {
+    renderer, scene, camera,
+    requestRender() {
+      if (pending) return;
+      pending = true;
+      requestAnimationFrame(() => { pending = false; renderer.render(scene, camera); });
+    },
+    resize() {
+      const w = canvas.clientWidth, h = canvas.clientHeight;
+      if (!w || !h) return;
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      onResize?.(w / h);
+      view.requestRender();
+    },
+    dispose() { observer.disconnect(); renderer.dispose(); },
+  };
+  const observer = new ResizeObserver(() => view.resize());
+  observer.observe(canvas);
+  view.resize();
+  return view;
+}
+
+/** Pole planszy (płaska płytka) o środku w (x, 0, z); jasne albo ciemne. */
+export function squareMesh(x, z, light, height = 0.08) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(SQUARE, height, SQUARE),
+    new THREE.MeshLambertMaterial({ color: light ? COLORS.light : COLORS.dark }));
+  mesh.position.set(x, -height / 2, z);
+  return mesh;
+}
+
+/** Figura jako osobny obiekt (podgląd, ekran twórców); czarne są obrócone przodem do białych. */
+export function pieceMesh(geometry, scale, color) {
+  const mesh = new THREE.Mesh(geometry, pieceMaterial(color));
+  mesh.scale.setScalar(scale);
+  if (color === "black") mesh.rotation.y = Math.PI;
+  return mesh;
+}

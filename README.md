@@ -27,6 +27,7 @@ nauczyciela z podstroną (np. `/lekcja`).
 | Uczniowie – budżet domowy   | `http://<IP-komputera-nauczyciela>/budzet`   |
 | Gra „Wyścig do 60” (projektor) | `http://localhost/wyscig`                |
 | Gra „Bitwa na Ćwiartkach” (tablica) | `http://localhost/statki`          |
+| Gra „Szachy 3D” (tablica)    | `http://localhost/szachy`                    |
 | Dzwonek (zegar lekcji, tylko nauczyciel) | `http://localhost/dzwonek`     |
 
 Panel nauczyciela sam pokazuje adresy dla uczniów (z adresami kart sieciowych komputera) przy każdej aplikacji.
@@ -325,6 +326,25 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   Trafienie = kolejny strzał. Wygrywa zatopienie całej floty albo więcej trafień po czasie (15/20/25 min); remis → dogrywka (3 pytania w rezerwie).
 - Treści i liczby: tablice `CONTENT` i `CONFIG` na początku skryptu; walidacja treści na ekranie startowym.
   Panel nauczyciela: przytrzymaj ⚙ w lewym górnym rogu przez 2 s. Stan zapisuje się w `localStorage` („Wznów grę”). `selfTest()` w konsoli symuluje pełne gry.
+
+**Gra „Szachy 3D” (figury z modeli STL uczniów)**
+- Konfigurator w panelu (kafelek „Szachy 3D”, `#szachy`): zestawy figur z dowolną nazwą. Zestaw to 6 modeli STL (pion, wieża,
+  skoczek, goniec, hetman, król) – białe i czarne różnią się tylko kolorem, szachownicę rysuje gra. Przy każdej figurze: plik
+  (wgrywanie albo przeciągnięcie), autorzy i korekta skali (×10 / ÷10 – gdy model jest w innych jednostkach), do tego podgląd 3D.
+- Modele bierzemy bez zmian (oś Z do góry, jak w drukarkach 3D). Wspólna skala zestawu: najszersza podstawa mieści się w polu,
+  więc proporcje między figurami zostają takie, jak zrobili je uczniowie. Limit: 20 MB i 300 000 trójkątów na figurę
+  (binarny lub tekstowy STL) – większe pliki serwer odrzuca z podpowiedzią, jak uprościć siatkę.
+- Zapis na serwerze: `zapisy/szachy/<id>/zestaw.json` + `<typ>.stl`. API dla gry jest bez logowania tylko do odczytu
+  (`/api/chess/sets` – kompletne zestawy, modele); wgrywanie, zmiany i usuwanie – za hasłem nauczyciela.
+- Gra `/szachy` (pliki `szachy.html`, `szachy.js`, `szachy.css`, wspólny `chess-models.js`) na jednym ekranie dla dwóch graczy:
+  wybór zestawu → ekran „Twórcy zestawu” (figury z autorami) → partia. Dotknij figurę, potem pole (podświetlone dozwolone ruchy);
+  dotknięcie figury pokazuje jej autorów. Zasady z `chess.js` (roszada, bicie w przelocie, promocja z wyborem figury, mat, pat,
+  remisy), cofanie ruchu, notacja po polsku, widok od strony gracza z obrotem po ruchu, z góry albo swobodny.
+- Plansza: drewno albo marmur (Menu → „Plansza”), tekstura generowana w przeglądarce (`chess-board.js`) – bez plików graficznych
+  i licencji. Plansza z ramą i opisem pól to jedna płyta z jedną teksturą 1440 px (ok. 11 MB pamięci karty graficznej).
+- Pod tablice interaktywne: rysowanie tylko przy zmianie, gęstość pikseli najwyżej 1,5, figury jako `InstancedMesh`, bez cieni –
+  cała scena to ok. 14 wywołań rysowania.
+  Stan partii zapisuje się w `localStorage` osobno dla każdego zestawu. Biblioteki (three.js, chess.js) są w `wwwroot/lib/`.
 
 **Gra „Budżet domowy” (scenariusz 6 harcerskiego tutoringu)**
 - Osobna aplikacja w panelu (kafelek „Budżet domowy”); uczniowie wchodzą na `/budzet` (plik `budzet.html`).

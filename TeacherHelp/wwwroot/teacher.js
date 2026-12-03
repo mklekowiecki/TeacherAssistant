@@ -1,11 +1,12 @@
 // Panel nauczyciela: wspólne logowanie, wybór aplikacji (kafelki) i przełączanie między nimi.
-// Aplikacja jest wybierana adresem (#lekcja, #ankieta, #obwod, #budzet, #wyscig), więc działa „Wstecz” i odświeżenie strony.
-// Lekcja ma pokoje: #lekcja to lista pokoi, #lekcja/<kod> – lekcja w pokoju.
+// Aplikacja jest wybierana adresem (#lekcja, #ankieta, #obwod, #budzet, #wyscig, #szachy), więc działa „Wstecz” i odświeżenie strony.
+// Lekcja ma pokoje: #lekcja to lista pokoi, #lekcja/<kod> – lekcja w pokoju. Szachy: #szachy/<id> – edycja zestawu figur.
 // Po zalogowaniu wszystkie huby są połączone naraz – kafelki pokazują na żywo stan lekcji i ankiety.
 import { $, setUnauthorizedHandler, setStatusError, resetStatus, setStudentBases, setAddressHandler } from "./teacher-common.js";
 import * as lesson from "./teacher-lesson.js";
 import * as survey from "./teacher-survey.js";
 import * as budget from "./teacher-budget.js";
+import * as chess from "./teacher-chess.js";
 
 const APPS = {
   lekcja: { section: "app-lesson", title: "Lekcja", path: "/lekcja", module: lesson },
@@ -13,6 +14,7 @@ const APPS = {
   obwod: { section: "app-circuit", title: "Obwód elektryczny", path: "/obwod" },
   budzet: { section: "app-budget", title: "Budżet domowy", path: "/budzet", module: budget },
   wyscig: { section: "app-race", title: "Wyścig do 60", path: "/wyscig" },
+  szachy: { section: "app-chess", title: "Szachy 3D", path: "/szachy", module: chess },
 };
 const SECTIONS = ["login", "launcher", ...Object.values(APPS).map(a => a.section)];
 
@@ -62,12 +64,12 @@ async function enter() {
   route();
   // Najpierw adresy dla uczniów – tabele bez uczniów pokazują je w stanie pustym.
   await loadAddresses();
-  await Promise.all([lesson.start(), survey.start(), budget.start()]).catch(e => setStatusError(e.message));
+  await Promise.all([lesson.start(), survey.start(), budget.start(), chess.start()]).catch(e => setStatusError(e.message));
 }
 
 async function leave() {
   loggedIn = false;
-  await Promise.all([lesson.stop(), survey.stop(), budget.stop()]);
+  await Promise.all([lesson.stop(), survey.stop(), budget.stop(), chess.stop()]);
   resetStatus();
   route();
 }

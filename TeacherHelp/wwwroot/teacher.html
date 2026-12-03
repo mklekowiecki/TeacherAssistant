@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Lekcja Informatyki – nauczyciel</title>
   <script src="theme.js"></script>
+  <!-- three.js (Szachy 3D) jako moduł ES – dodatki importują "three". -->
+  <script type="importmap">{ "imports": { "three": "./lib/three/three.module.js" } }</script>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -14,6 +16,7 @@
     <symbol id="i-dzwonek" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></symbol>
     <symbol id="i-budzet" viewBox="0 0 24 24"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></symbol>
     <symbol id="i-wyscig" viewBox="0 0 24 24"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/></symbol>
+    <symbol id="i-szachy" viewBox="0 0 24 24"><path d="M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z"/><path d="M5 21h14"/></symbol>
     <symbol id="i-statki" viewBox="0 0 24 24"><path d="M12 22V8"/><path d="M5 12H2a10 10 0 0 0 20 0h-3"/><circle cx="12" cy="5" r="3"/></symbol>
     <symbol id="i-obwod" viewBox="0 0 24 24"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></symbol>
     <symbol id="i-door" viewBox="0 0 24 24"><path d="M3 21h18"/><path d="M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17"/><path d="M14 12v.01"/></symbol>
@@ -103,6 +106,12 @@
             <span class="app-name">Bitwa na Ćwiartkach</span>
             <span class="app-desc">Gra w statki na tablicę dotykową: matematyka kl. 7, układ współrzędnych od −5 do 5, dwie drużyny</span>
             <span class="app-info">Otwiera się w nowej karcie · działa bez sesji i bez internetu</span>
+          </a>
+          <a href="#szachy" class="app-tile">
+            <span class="app-icon tone-amber" aria-hidden="true"><svg><use href="#i-szachy"/></svg></span>
+            <span class="app-name">Szachy 3D</span>
+            <span class="app-desc">Partia na tablicę dotykową figurami, które uczniowie zaprojektowali w 3D – zestawy z plików STL</span>
+            <span id="tile-info-szachy" class="app-info"></span>
           </a>
         </nav>
       </section>
@@ -592,6 +601,50 @@
           listę „Do omówienia” – pytania, na które padły błędne odpowiedzi. Stan gry zapisuje się w przeglądarce.</p>
         <a href="wyscig" target="_blank" rel="noopener" class="button-link">Otwórz grę</a>
       </div>
+    </section>
+
+    <!-- Aplikacja: Szachy 3D – konfigurator zestawów figur (gra jest pod /szachy) -->
+    <section id="app-chess" class="hidden">
+      <section id="chess-list" class="hidden">
+        <div class="card chess-intro">
+          <div class="chess-head">
+            <div>
+              <h2>Zestawy figur</h2>
+              <p class="muted">Każdy zestaw to 6 modeli STL od uczniów: pion, wieża, skoczek, goniec, hetman i król.
+                Białe i czarne różnią się tylko kolorem, szachownicę rysuje gra. Grać można zestawem, który ma wszystkie figury.</p>
+            </div>
+            <button id="chess-new" type="button"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg> Nowy zestaw</button>
+          </div>
+          <div id="chess-sets" class="chess-sets"></div>
+        </div>
+      </section>
+
+      <section id="chess-edit" class="hidden">
+        <div class="lesson-top">
+          <div class="crumbs">
+            <a href="#szachy" class="app-back">← Zestawy</a>
+            <h2 id="chess-set-name"></h2>
+            <button id="chess-rename" type="button" class="btn-ghost icon-only" title="Zmień nazwę">
+              <svg class="ic" aria-hidden="true"><use href="#i-edit"/></svg></button>
+            <span id="chess-set-status" class="live-pill"></span>
+          </div>
+          <div class="lesson-actions">
+            <a id="chess-play" class="button-link" target="_blank" rel="noopener">Zagraj tym zestawem</a>
+            <button id="chess-delete" type="button" class="danger">
+              <svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg> Usuń zestaw</button>
+          </div>
+        </div>
+        <div class="chess-editor">
+          <div id="chess-pieces" class="chess-pieces"></div>
+          <div class="card chess-preview-card">
+            <h3>Podgląd</h3>
+            <canvas id="chess-preview" class="chess-preview" aria-label="Podgląd figur zestawu w 3D"></canvas>
+            <p class="muted">Od lewej: pion, wieża, skoczek, goniec, hetman, król – z przodu białe, z tyłu czarne.
+              Przeciągnij, żeby obrócić; kółko myszy przybliża. Figura za duża lub za mała (inne jednostki)? Popraw jej skalę ×10 / ÷10.</p>
+            <p id="chess-preview-error" class="error"></p>
+          </div>
+        </div>
+      </section>
     </section>
 
     <!-- Aplikacja: Budżet domowy -->

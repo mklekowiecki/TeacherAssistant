@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Szachy 3D</title>
+<!-- three.js jako moduł ES – dodatki (STLLoader, OrbitControls) importują "three". -->
+<script type="importmap">{ "imports": { "three": "./lib/three/three.module.js" } }</script>
+<link rel="stylesheet" href="szachy.css">
+</head>
+<body>
+  <!-- Wybór zestawu (gdy adres nie ma ?zestaw=) -->
+  <section id="screen-sets" class="screen" hidden>
+    <div class="panel">
+      <h1>♞ Szachy 3D</h1>
+      <p class="muted">Wybierz zestaw figur. Zestawy przygotowuje nauczyciel w panelu (Gry → Szachy 3D).</p>
+      <div id="set-list" class="set-list"></div>
+    </div>
+  </section>
+
+  <!-- Twórcy zestawu – przed partią i na żądanie -->
+  <section id="screen-credits" class="screen" hidden>
+    <div class="credits">
+      <p class="kicker">Zestaw figur</p>
+      <h1 id="credits-title"></h1>
+      <canvas id="credits-canvas" class="credits-canvas" aria-hidden="true"></canvas>
+      <div id="credits-names" class="credits-names"></div>
+      <div class="credits-actions">
+        <button id="credits-continue" type="button" class="big primary">Kontynuuj partię</button>
+        <button id="credits-new" type="button" class="big">Nowa partia</button>
+        <button id="credits-sets" type="button" class="big ghost">Inny zestaw</button>
+      </div>
+      <p id="credits-error" class="error"></p>
+    </div>
+  </section>
+
+  <!-- Partia -->
+  <section id="screen-game" class="screen" hidden>
+    <canvas id="board-canvas" class="board-canvas" aria-label="Szachownica 3D"></canvas>
+    <div class="hud-top">
+      <div class="turn-box">
+        <span id="turn-dot" class="turn-dot"></span>
+        <span id="turn-text"></span>
+        <span id="status-text" class="status-text"></span>
+      </div>
+      <div class="hud-buttons">
+        <button id="btn-undo" type="button" title="Cofnij ostatni ruch">↶ Cofnij</button>
+        <button id="btn-view" type="button" title="Zmień widok planszy">👁 Widok</button>
+        <button id="btn-auto" type="button" aria-pressed="true" title="Po ruchu obracaj planszę do gracza, który ma ruch">⟳ Obrót po ruchu</button>
+        <button id="btn-free" type="button" aria-pressed="false" title="Obracaj planszę palcem lub myszą">✋ Swobodny widok</button>
+        <button id="btn-menu" type="button" title="Twórcy zestawu, nowa partia, inny zestaw">☰ Menu</button>
+      </div>
+    </div>
+    <div id="caption" class="caption" hidden></div>
+    <div id="moves" class="moves" aria-label="Ostatnie ruchy"></div>
+  </section>
+
+  <!-- Okna -->
+  <div id="dlg-promo" class="overlay" hidden>
+    <div class="dialog">
+      <h2>Promocja piona – wybierz figurę</h2>
+      <div id="promo-choices" class="promo-choices"></div>
+      <button id="promo-cancel" type="button" class="ghost">Anuluj ruch</button>
+    </div>
+  </div>
+  <div id="dlg-end" class="overlay" hidden>
+    <div class="dialog">
+      <h2 id="end-title"></h2>
+      <p id="end-text" class="muted"></p>
+      <div class="dialog-actions">
+        <button id="end-new" type="button" class="big primary">Nowa partia</button>
+        <button id="end-undo" type="button" class="big">Cofnij ruch</button>
+        <button id="end-credits" type="button" class="big ghost">Twórcy zestawu</button>
+      </div>
+    </div>
+  </div>
+  <div id="dlg-menu" class="overlay" hidden>
+    <div class="dialog">
+      <h2>Menu</h2>
+      <div class="dialog-actions column">
+        <button id="menu-credits" type="button" class="big">Twórcy zestawu</button>
+        <button id="menu-new" type="button" class="big">Nowa partia</button>
+        <button id="menu-board" type="button" class="big" title="Zmień wygląd planszy">Plansza: drewno</button>
+        <button id="menu-sets" type="button" class="big">Inny zestaw</button>
+        <button id="menu-close" type="button" class="big ghost">Wróć do gry</button>
+      </div>
+    </div>
+  </div>
+  <div id="dlg-confirm" class="overlay" hidden>
+    <div class="dialog">
+      <h2 id="confirm-text"></h2>
+      <div class="dialog-actions">
+        <button id="confirm-yes" type="button" class="big primary">Tak</button>
+        <button id="confirm-no" type="button" class="big ghost">Nie</button>
+      </div>
+    </div>
+  </div>
+  <div id="loading" class="loading" hidden>Wczytywanie figur…</div>
+
+  <script type="module" src="szachy.js"></script>
+</body>
+</html>

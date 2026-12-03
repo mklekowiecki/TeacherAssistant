@@ -51,6 +51,8 @@ builder.Services.AddSingleton<SurveyService>();
 builder.Services.AddHostedService<SurveyNotifier>();
 builder.Services.AddSingleton(new BudgetService());
 builder.Services.AddHostedService<BudgetNotifier>();
+// Szachy 3D: zestawy figur z modeli STL uczniów, obok zapisów lekcji (szachy/<id>/zestaw.json + <typ>.stl).
+builder.Services.AddSingleton(sp => new ChessSetStore(Path.Combine(savesPath, "szachy"), sp.GetRequiredService<TimeProvider>()));
 builder.Services.AddSignalR()
     .AddJsonProtocol(o => o.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services
@@ -106,6 +108,7 @@ var pages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     ["/budzet"] = "/budzet.html",
     ["/wyscig"] = "/wyscig.html",
     ["/statki"] = "/statki.html",
+    ["/szachy"] = "/szachy.html",
     ["/dzwonek"] = "/dzwonek.html",
     ["/nauczyciel"] = "/teacher.html",
 };
@@ -148,6 +151,9 @@ secured.MapTeacherInfo(publicUrl);
 secured.MapRoomEndpoints().MapGroup("/{room:room}").MapLessonEndpoints();
 secured.MapSurveyEndpoints();
 secured.MapBudgetEndpoints();
+secured.MapChessTeacherEndpoints();
+// Szachy 3D: lista kompletnych zestawów i modele bez logowania – gra na tablicy działa jak inne gry.
+app.MapChessPublicEndpoints();
 
 // Pliki i obrazki lekcji â€“ adresy bez pokoju, bez wymogu logowania (uczeÅ„ podaje token).
 app.MapLessonFileEndpoints();

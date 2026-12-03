@@ -1561,3 +1561,38 @@ button.menu-item.danger { color: var(--danger); }
 .calendar-locked .calendar-head { background: linear-gradient(180deg, #9a9a9a, #707070); }
 .calendar-locked .calendar-grid span { background: rgba(0, 0, 0, .1); }
 .calendar-locked .calendar-month { opacity: .85; }
+
+/* ===== Szachy 3D – konfigurator zestawów (panel nauczyciela) ===== */
+.chess-intro { max-width: 920px; margin: 0 auto; }
+.chess-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 12px; }
+.chess-head h2 { margin: 0 0 6px; }
+.chess-head p { margin: 0; max-width: 620px; }
+.chess-sets { display: grid; gap: 8px; }
+.chess-set-row { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; }
+.chess-set-main { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.chess-set-main .muted { font-size: .85rem; overflow-wrap: anywhere; }
+.chess-set-name { font-weight: 700; color: var(--text); text-decoration: none; }
+.chess-set-name:hover { color: var(--accent); text-decoration: underline; }
+.chess-set-row .stamp { align-self: center; margin: 0; }
+.chess-set-row .actions { display: flex; gap: 8px; }
+.button-link.secondary-link { background: transparent; color: var(--accent); border: 1px solid var(--border); }
+.chess-set-row .button-link { padding: 6px 14px; }
+.chess-editor { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 1fr); gap: 16px; margin-top: 16px; align-items: start; }
+.chess-pieces { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.chess-piece { display: grid; gap: 10px; align-content: start; transition: outline-color .15s; outline: 3px dashed transparent; outline-offset: -3px; }
+.chess-piece.missing { border-style: dashed; }
+.chess-piece.drop { outline-color: var(--accent); }
+.chess-piece-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.chess-piece-head h3 { margin: 0; }
+.chess-piece-head .stamp { align-self: center; margin: 0; }
+.chess-file { margin: 0; font-size: .85rem; overflow-wrap: anywhere; }
+.chess-field { display: grid; gap: 4px; font-size: .85rem; color: var(--muted); }
+.chess-field input { width: 100%; }
+.chess-scale { display: flex; gap: 6px; align-items: center; }
+.chess-scale input { width: 7em; flex: 1; }
+.chess-scale button { padding: 6px 10px; }
+.chess-preview-card { position: sticky; top: 12px; }
+.chess-preview-card h3 { margin: 0 0 8px; }
+.chess-preview { display: block; width: 100%; height: 360px; border-radius: 10px; background: var(--bar-bg); touch-action: none; }
+.chess-preview-card p { font-size: .85rem; margin: 8px 0 0; }
+@media (max-width: 900px) { .chess-editor { grid-template-columns: 1fr; } .chess-preview-card { position: static; } }

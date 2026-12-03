@@ -18,3 +18,5 @@ internal sealed record ScoringRequest(int PerTask, int PerHelp);
 internal sealed record ClassTaskRequest(int? Number);
 internal sealed record HelpCountRequest(int Delta);
 internal sealed record SurveyStartRequest(string?[]? Questions, bool Named);
+internal sealed record ChessPieceRequest(List<string?>? Authors, double? Scale);
+internal sealed record ChessSetRequest(string? Name, Dictionary<string, ChessPieceRequest>? Pieces = null);
