@@ -16,7 +16,7 @@ var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 });
 
 // Wszystkie aplikacje na jednym porcie, domyÅ›lnie 80 na wszystkich interfejsach â€“ strona gÅ‚Ã³wna to panel
-// nauczyciela, uczniowie wpisujÄ… adres komputera z podstronÄ… (/lekcja, /ankieta, /obwod, /budzet, /wyscig, /statki). Inny port: "Urls" w appsettings.json albo --urls; pod IIS â€“ powiÄ…zanie witryny.
+// nauczyciela, uczniowie wpisujÄ… adres komputera z podstronÄ… (/lekcja, /ankieta, /obwod, /budzet, /wyscig, /statki, /barwy). Inny port: "Urls" w appsettings.json albo --urls; pod IIS â€“ powiÄ…zanie witryny.
 if (string.IsNullOrWhiteSpace(builder.Configuration[WebHostDefaults.ServerUrlsKey]))
     builder.WebHost.UseUrls("http://0.0.0.0:80");
 
@@ -112,6 +112,7 @@ var pages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     ["/budzet"] = "/budzet.html",
     ["/wyscig"] = "/wyscig.html",
     ["/statki"] = "/statki.html",
+    ["/barwy"] = "/barwy.html",
     ["/szachy"] = "/szachy.html",
     ["/dzwonek"] = "/dzwonek.html",
     ["/nauczyciel"] = "/teacher.html",

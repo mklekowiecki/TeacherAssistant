@@ -1,0 +1,490 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Mieszamy barwy</title>
+<!--
+  Gra na tablicę dotykową: plastyka kl. 4 – barwy podstawowe (czerwony, żółty, niebieski) i pochodne
+  (pomarańczowy, zielony, fioletowy). Dwóch graczy odpowiada na zmianę, 1 punkt za poprawną odpowiedź.
+  Pytania „złóż” (czerwony + żółty = ?) i „rozłóż” (? + ? = zielony). Po każdej odpowiedzi animacja mieszania
+  pokazuje, co naprawdę powstaje. Gra trwa, aż nauczyciel ją zakończy.
+  Jeden samodzielny plik: bez serwera, bibliotek i internetu.
+-->
+<style>
+:root{
+  --bg:#fff7e8; --card:#ffffff; --ink:#2b2340; --muted:#6b6380; --line:#eadcc2;
+  --ok:#166534; --bad:#9f1239; --accent:#3b2f7a;
+  --font:"Segoe UI","Trebuchet MS",system-ui,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;background:#e9dcc3;color:var(--ink);font-family:var(--font);
+  user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation;overscroll-behavior:none}
+input{user-select:text;-webkit-user-select:text}
+[hidden]{display:none!important}
+button{font-family:inherit;color:inherit}
+
+/* ===== Scena 1920×1080, skalowana do okna ===== */
+#stage{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;overflow:hidden;
+  background:
+    radial-gradient(circle at 8% 12%,rgba(229,57,53,.10) 0 180px,transparent 181px),
+    radial-gradient(circle at 94% 18%,rgba(30,136,229,.10) 0 220px,transparent 221px),
+    radial-gradient(circle at 85% 96%,rgba(253,216,53,.16) 0 200px,transparent 201px),
+    var(--bg)}
+.screen{position:absolute;inset:0}
+
+/* ===== Przyciski ===== */
+.btn{font:700 34px/1.1 var(--font);background:var(--card);border:4px solid var(--ink);border-radius:22px;
+  min-height:80px;padding:10px 34px;cursor:pointer;box-shadow:0 6px 0 var(--ink);display:inline-flex;align-items:center;
+  justify-content:center;gap:14px;transition:transform .08s,box-shadow .08s}
+.btn:active:not(:disabled){transform:translateY(5px);box-shadow:0 1px 0 var(--ink)}
+.btn:focus-visible,.opt:focus-visible,input:focus-visible{outline:5px dashed var(--accent);outline-offset:6px}
+.btn.primary{background:var(--accent);color:#fff}
+.btn.big{font-size:46px;min-height:110px;padding:14px 60px;border-radius:28px}
+.btn.small{font-size:24px;min-height:60px;padding:6px 22px;border-width:3px;box-shadow:0 4px 0 var(--ink);border-radius:16px}
+
+/* ===== Plamy farby ===== */
+.blob{position:relative;width:var(--s,200px);height:var(--s,200px);flex:none;
+  border-radius:54% 46% 52% 48% / 47% 55% 45% 53%;
+  background:radial-gradient(circle at 34% 30%,rgba(255,255,255,.55) 0,rgba(255,255,255,0) 32%),var(--c);
+  box-shadow:inset -10px -14px 0 rgba(0,0,0,.12),0 10px 0 rgba(43,35,64,.15)}
+.blob.alt{border-radius:47% 53% 45% 55% / 55% 46% 54% 45%}
+.swatch{display:flex;flex-direction:column;align-items:center;gap:14px}
+.swatch .name{font:700 40px var(--font)}
+
+/* ===== Ekran startowy ===== */
+#start{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:34px}
+.logo{display:flex;gap:18px;align-items:center}
+h1{font:800 104px/1 var(--font);letter-spacing:1px}
+.sub{font:600 36px var(--font);color:var(--muted);text-align:center;max-width:1400px;line-height:1.35}
+.rules{display:flex;gap:40px}
+.rule{background:var(--card);border:3px solid var(--line);border-radius:26px;padding:22px 34px;display:flex;
+  flex-direction:column;align-items:center;gap:12px;min-width:520px}
+.rule b{font:800 34px var(--font);letter-spacing:3px}
+.rule .mini{display:flex;align-items:center;gap:12px;font:800 44px var(--font);color:var(--muted)}
+.rule .mini .blob{--s:70px;box-shadow:inset -5px -7px 0 rgba(0,0,0,.12)}
+.q-mini{width:70px;height:70px;border-radius:50%;border:4px dashed var(--muted);display:flex;align-items:center;justify-content:center;font:800 40px var(--font)}
+.names{display:flex;gap:40px}
+.names label{display:flex;flex-direction:column;gap:10px;font:700 30px var(--font);color:var(--muted)}
+.names input{font:700 44px var(--font);width:520px;padding:14px 24px;border:4px solid var(--ink);border-radius:20px;background:#fff;color:var(--ink)}
+
+/* ===== Ekran gry ===== */
+#game{display:flex;flex-direction:column;padding:28px 48px 24px;gap:14px}
+.top{display:grid;grid-template-columns:540px 1fr 540px;align-items:center;gap:30px;height:170px}
+.player{height:100%;background:var(--card);border:4px solid var(--line);border-radius:28px;padding:16px 28px;
+  display:flex;align-items:center;gap:22px;opacity:.5;transition:opacity .25s,border-color .25s,transform .25s}
+.player.right{flex-direction:row-reverse;text-align:right}
+.player.active{opacity:1;border-color:var(--ink);border-width:6px;transform:scale(1.04);box-shadow:0 8px 0 var(--ink)}
+.player .who{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.player .pname{font:800 46px/1.1 var(--font);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.player .turn{font:700 26px var(--font);color:var(--accent);visibility:hidden}
+.player.active .turn{visibility:visible}
+.player .score{font:800 96px/1 var(--font);min-width:120px;text-align:center}
+.player .score.bump{animation:bump .6s}
+@keyframes bump{30%{transform:scale(1.45)}}
+.mid{text-align:center;display:flex;flex-direction:column;gap:8px;align-items:center}
+.mode{font:800 52px var(--font);letter-spacing:6px}
+.round{font:600 28px var(--font);color:var(--muted)}
+
+.eq{height:330px;display:flex;align-items:center;justify-content:center;gap:44px}
+.eq .op{font:800 110px var(--font);color:var(--muted)}
+.slot{--s:220px;width:var(--s);height:var(--s);border-radius:50%;border:8px dashed #b9ab92;display:flex;align-items:center;
+  justify-content:center;font:800 120px var(--font);color:#b9ab92;flex:none;position:relative}
+.slot.filled{border:none}
+.slot .blob{position:absolute;inset:0;--s:220px;animation:pop .35s}
+.mark{position:absolute;right:-18px;top:-18px;width:76px;height:76px;border-radius:50%;background:#fff;border:5px solid;
+  display:flex;align-items:center;justify-content:center;font:900 46px var(--font);z-index:2;animation:pop .3s}
+.mark.ok{color:var(--ok);border-color:var(--ok)} .mark.bad{color:var(--bad);border-color:var(--bad)}
+@keyframes pop{from{transform:scale(.3);opacity:0}}
+.eq .swatch .name{font-size:42px}
+.eq .slot-wrap .name{min-height:52px}
+
+.prompt{text-align:center;font:700 46px var(--font);min-height:62px}
+
+.bottom{flex:1;position:relative}
+.opts{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:56px}
+.opt{width:330px;height:300px;background:var(--card);border:5px solid var(--line);border-radius:34px;cursor:pointer;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;box-shadow:0 8px 0 var(--line);
+  transition:transform .1s,border-color .15s}
+.opt .blob{--s:160px}
+.opt .name{font:800 40px var(--font)}
+.opt:active:not(:disabled){transform:translateY(6px);box-shadow:0 2px 0 var(--line)}
+.opt[aria-pressed="true"]{border-color:var(--ink);box-shadow:0 8px 0 var(--ink);transform:translateY(-8px)}
+.opt[aria-pressed="true"] .name::before{content:"✔ "}
+.opt:disabled{cursor:default}
+
+.fb{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:40px}
+.mixer{position:relative;width:820px;height:300px;flex:none;background:var(--card);border:4px solid var(--line);border-radius:34px}
+.mixer svg{position:absolute;inset:0;width:100%;height:100%}
+.mixer .rname{position:absolute;left:0;right:0;bottom:14px;text-align:center;font:800 40px var(--font);opacity:0}
+.verdict{width:760px;display:flex;flex-direction:column;gap:18px;align-items:flex-start}
+.verdict .v{font:800 56px var(--font)}
+.verdict .v.ok{color:var(--ok)} .verdict .v.bad{color:var(--bad)}
+.verdict .why{font:600 36px/1.3 var(--font)}
+.verdict .why b{font-weight:800}
+.fade-in{animation:fadeIn .4s both}
+@keyframes fadeIn{from{opacity:0;transform:translateY(12px)}}
+
+.foot{height:64px;display:flex;justify-content:space-between;align-items:center}
+.foot .grp{display:flex;gap:16px}
+
+/* ===== Koniec gry ===== */
+#end{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:40px}
+#end h2{font:800 90px var(--font)}
+.winner{font:800 64px var(--font);color:var(--accent)}
+.final{display:flex;gap:60px}
+.final .card{background:var(--card);border:4px solid var(--line);border-radius:30px;padding:28px 50px;min-width:520px;text-align:center}
+.final .card.win{border:6px solid var(--ink)}
+.final .n{font:800 48px var(--font)}
+.final .s{font:800 130px/1.1 var(--font)}
+.final .d{font:600 30px var(--font);color:var(--muted)}
+.end-btns{display:flex;gap:30px}
+
+@media (prefers-reduced-motion: reduce){*{animation-duration:1ms!important;transition-duration:1ms!important}}
+</style>
+</head>
+<body>
+<div id="stage">
+
+  <!-- ===== Start ===== -->
+  <section id="start" class="screen">
+    <div class="logo" aria-hidden="true">
+      <div class="blob" style="--s:110px;--c:#e53935"></div>
+      <div class="blob alt" style="--s:110px;--c:#fdd835"></div>
+      <div class="blob" style="--s:110px;--c:#1e88e5"></div>
+    </div>
+    <h1>Mieszamy barwy</h1>
+    <p class="sub">Barwy podstawowe i pochodne. Gracze odpowiadają na zmianę – za każdą dobrą odpowiedź 1 punkt.</p>
+    <div class="rules">
+      <div class="rule">
+        <b>ZŁÓŻ</b>
+        <div class="mini"><div class="blob" style="--c:#e53935"></div>+<div class="blob alt" style="--c:#fdd835"></div>=<div class="q-mini">?</div></div>
+        <span class="sub" style="font-size:28px">Jaka barwa powstanie?</span>
+      </div>
+      <div class="rule">
+        <b>ROZŁÓŻ</b>
+        <div class="mini"><div class="q-mini">?</div>+<div class="q-mini">?</div>=<div class="blob" style="--c:#43a047"></div></div>
+        <span class="sub" style="font-size:28px">Z jakich dwóch barw powstaje?</span>
+      </div>
+    </div>
+    <form id="start-form" class="names" autocomplete="off">
+      <label>Gracz 1<input id="name0" maxlength="16" placeholder="Gracz 1"></label>
+      <label>Gracz 2<input id="name1" maxlength="16" placeholder="Gracz 2"></label>
+    </form>
+    <button class="btn primary big" type="submit" form="start-form">Zaczynamy ▶</button>
+  </section>
+
+  <!-- ===== Gra ===== -->
+  <section id="game" class="screen" hidden>
+    <div class="top">
+      <div class="player" id="p0">
+        <div class="score" id="s0">0</div>
+        <div class="who"><div class="pname" id="n0"></div><div class="turn">▶ Twoja kolej</div></div>
+      </div>
+      <div class="mid">
+        <div class="mode" id="mode"></div>
+        <div class="round" id="round"></div>
+      </div>
+      <div class="player right" id="p1">
+        <div class="score" id="s1">0</div>
+        <div class="who"><div class="pname" id="n1"></div><div class="turn">Twoja kolej ◀</div></div>
+      </div>
+    </div>
+    <div class="eq" id="eq" aria-live="polite"></div>
+    <div class="prompt" id="prompt"></div>
+    <div class="bottom">
+      <div class="opts" id="opts"></div>
+      <div class="fb" id="fb" hidden>
+        <div class="mixer" aria-hidden="true">
+          <!-- Dwie plamy najeżdżają na siebie; część wspólna (plama Y przycięta do X) ma barwę wyniku i rośnie, aż plamy się zleją. -->
+          <svg viewBox="0 0 812 292">
+            <defs>
+              <clipPath id="clip-x"><circle id="mxc" cy="128" r="100"/></clipPath>
+              <radialGradient id="shine" cx=".34" cy=".3" r=".5">
+                <stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+              </radialGradient>
+            </defs>
+            <circle id="mx" cy="128" r="100"/>
+            <circle id="my" cy="128" r="100"/>
+            <circle id="mr" cy="128" r="100" clip-path="url(#clip-x)"/>
+            <circle id="shx" cy="128" r="100" fill="url(#shine)"/>
+            <circle id="shy" cy="128" r="100" fill="url(#shine)"/>
+          </svg>
+          <div class="rname" id="rname"></div>
+        </div>
+        <div class="verdict" id="verdict" aria-live="polite"></div>
+      </div>
+    </div>
+    <div class="foot">
+      <div class="grp">
+        <button class="btn small" type="button" id="btn-full">⛶ Pełny ekran</button>
+        <button class="btn small" type="button" id="btn-sound" aria-pressed="true">🔊 Dźwięk</button>
+      </div>
+      <button class="btn small" type="button" id="btn-end">■ Zakończ grę</button>
+    </div>
+  </section>
+
+  <!-- ===== Koniec ===== -->
+  <section id="end" class="screen" hidden>
+    <h2>Koniec gry</h2>
+    <div class="winner" id="winner"></div>
+    <div class="final" id="final"></div>
+    <div class="end-btns">
+      <button class="btn" type="button" id="btn-back">◀ Wróć do gry</button>
+      <button class="btn primary" type="button" id="btn-again">Nowa gra</button>
+      <button class="btn" type="button" id="btn-players">Zmień graczy</button>
+    </div>
+  </section>
+</div>
+
+<script>
+"use strict";
+// ===== Barwy =====
+// gen – dopełniacz („z żółtego i niebieskiego”).
+const C = {
+  red:    { name: "czerwony",    gen: "czerwonego",    hex: "#e53935" },
+  yellow: { name: "żółty",       gen: "żółtego",       hex: "#fdd835" },
+  blue:   { name: "niebieski",   gen: "niebieskiego",  hex: "#1e88e5" },
+  orange: { name: "pomarańczowy", gen: "pomarańczowego", hex: "#fb8c00" },
+  green:  { name: "zielony",     gen: "zielonego",     hex: "#43a047" },
+  purple: { name: "fioletowy",   gen: "fioletowego",   hex: "#8e24aa" },
+};
+const PRIMARY = ["red", "yellow", "blue"];
+const DERIVED = ["orange", "green", "purple"];
+const RECIPE = { orange: ["red", "yellow"], green: ["yellow", "blue"], purple: ["red", "blue"] };
+const pairKey = (a, b) => [a, b].sort().join("+");
+const MIX = {};
+for (const [d, [a, b]] of Object.entries(RECIPE)) MIX[pairKey(a, b)] = d;
+
+const $ = id => document.getElementById(id);
+const cap = s => s[0].toUpperCase() + s.slice(1);
+const esc = s => s.replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+
+// ===== Skalowanie sceny =====
+function fit() {
+  const s = Math.min(innerWidth / 1920, innerHeight / 1080);
+  $("stage").style.transform = `translate(${(innerWidth - 1920 * s) / 2}px,${(innerHeight - 1080 * s) / 2}px) scale(${s})`;
+}
+addEventListener("resize", fit); fit();
+
+// ===== Dźwięk (Web Audio, bez plików) =====
+let soundOn = true, actx = null;
+function tone(freq, start, dur, type = "sine", vol = .18) {
+  if (!soundOn) return;
+  actx ??= new (window.AudioContext || window.webkitAudioContext)();
+  const t = actx.currentTime + start, o = actx.createOscillator(), g = actx.createGain();
+  o.type = type; o.frequency.value = freq;
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .02); g.gain.exponentialRampToValueAtTime(.001, t + dur);
+  o.connect(g).connect(actx.destination); o.start(t); o.stop(t + dur + .05);
+}
+const sndOk = () => { tone(523, 0, .18); tone(659, .12, .18); tone(784, .24, .35); };
+const sndBad = () => { tone(311, 0, .25, "triangle"); tone(233, .2, .45, "triangle"); };
+const sndTap = () => tone(880, 0, .08, "sine", .08);
+
+// ===== Stan gry =====
+const S = { players: [], turn: 0, round: 0, q: null, picked: [], locked: false, lastKey: "", token: 0 };
+
+function newGame(names) {
+  S.players = names.map(n => ({ name: n, score: 0, answered: 0, correct: 0 }));
+  S.turn = 0; S.round = 0; S.lastKey = "";
+  show("game"); nextQuestion();
+}
+
+function makeQuestion() {
+  for (;;) {
+    const target = DERIVED[Math.floor(Math.random() * 3)];
+    const q = Math.random() < .5
+      ? { mode: "zloz", target, given: Math.random() < .5 ? [...RECIPE[target]] : [...RECIPE[target]].reverse() }
+      : { mode: "rozloz", target };
+    const key = q.mode + target;
+    if (key !== S.lastKey) { S.lastKey = key; return q; }
+  }
+}
+
+function nextQuestion() {
+  S.token++; S.round++; S.q = makeQuestion(); S.picked = []; S.locked = false;
+  renderTop(); renderQuestion();
+}
+
+// ===== Rysowanie =====
+function blobHtml(id, size, alt) {
+  return `<div class="blob${alt ? " alt" : ""}" style="--c:${C[id].hex};${size ? `--s:${size}px` : ""}"></div>`;
+}
+function swatchHtml(id, alt) {
+  return `<div class="swatch">${blobHtml(id, 220, alt)}<span class="name">${C[id].name}</span></div>`;
+}
+function slotHtml(i) {
+  return `<div class="swatch slot-wrap"><div class="slot" id="slot${i}">?</div><span class="name" id="slotname${i}"></span></div>`;
+}
+
+function renderTop() {
+  S.players.forEach((p, i) => {
+    $("n" + i).textContent = p.name; $("s" + i).textContent = p.score;
+    $("p" + i).classList.toggle("active", i === S.turn);
+  });
+  $("round").textContent = `Pytanie ${S.round}`;
+}
+
+function renderQuestion() {
+  const q = S.q, who = S.players[S.turn].name;
+  $("fb").hidden = true; $("opts").hidden = false;
+  if (q.mode === "zloz") {
+    $("mode").textContent = "ZŁÓŻ";
+    $("eq").innerHTML = swatchHtml(q.given[0]) + `<span class="op">+</span>` + swatchHtml(q.given[1], true) + `<span class="op">=</span>` + slotHtml(0);
+    $("prompt").textContent = `${who}, jaka barwa powstanie?`;
+    $("opts").innerHTML = DERIVED.map(optHtml).join("");
+  } else {
+    $("mode").textContent = "ROZŁÓŻ";
+    $("eq").innerHTML = slotHtml(0) + `<span class="op">+</span>` + slotHtml(1) + `<span class="op">=</span>` + swatchHtml(q.target);
+    $("prompt").textContent = `${who}, z jakich dwóch barw powstaje ${C[q.target].name}? Wybierz dwie.`;
+    $("opts").innerHTML = PRIMARY.map(optHtml).join("");
+  }
+}
+function optHtml(id, i) {
+  return `<button class="opt" type="button" data-c="${id}" aria-pressed="false">${blobHtml(id, 0, i % 2)}<span class="name">${C[id].name}</span></button>`;
+}
+
+function fillSlot(i, id) {
+  const s = $("slot" + i);
+  s.classList.add("filled"); s.innerHTML = blobHtml(id, 220, i % 2);
+  $("slotname" + i).textContent = id ? C[id].name : "";
+}
+function clearSlot(i) {
+  const s = $("slot" + i);
+  s.classList.remove("filled"); s.textContent = "?"; $("slotname" + i).textContent = "";
+}
+function markSlot(i, ok) {
+  $("slot" + i).insertAdjacentHTML("beforeend", `<span class="mark ${ok ? "ok" : "bad"}">${ok ? "✔" : "✘"}</span>`);
+}
+
+// ===== Odpowiadanie =====
+$("opts").addEventListener("click", e => {
+  const b = e.target.closest(".opt");
+  if (!b || S.locked) return;
+  const id = b.dataset.c, q = S.q;
+  if (q.mode === "zloz") {
+    S.locked = true; b.setAttribute("aria-pressed", "true");
+    fillSlot(0, id);
+    answer(id === q.target, q.given, id);
+    return;
+  }
+  // Rozłóż: dwie różne barwy podstawowe; ponowne dotknięcie cofa wybór.
+  sndTap();
+  const at = S.picked.indexOf(id);
+  if (at >= 0) S.picked.splice(at, 1); else S.picked.push(id);
+  b.setAttribute("aria-pressed", String(at < 0));
+  [0, 1].forEach(i => S.picked[i] ? fillSlot(i, S.picked[i]) : clearSlot(i));
+  if (S.picked.length === 2) {
+    S.locked = true;
+    const [a, c] = S.picked;
+    answer(pairKey(a, c) === pairKey(...RECIPE[q.target]), [a, c], null);
+  }
+});
+
+function answer(ok, pair, chosen) {
+  const token = S.token, q = S.q, p = S.players[S.turn];
+  [...$("opts").children].forEach(b => b.disabled = true);
+  p.answered++; if (ok) { p.correct++; p.score++; }
+  const result = MIX[pairKey(...pair)];
+
+  setTimeout(() => {
+    if (token !== S.token) return;
+    $("opts").hidden = true; $("fb").hidden = false; $("verdict").innerHTML = "";
+    animateMix(pair[0], pair[1], result).then(() => {
+      if (token !== S.token) return;
+      showVerdict(ok, q, pair, chosen, result);
+    });
+  }, 550);
+}
+
+function showVerdict(ok, q, pair, chosen, result) {
+  const p = S.players[S.turn];
+  const A = cap(C[pair[0]].name), B = C[pair[1]].name, R = C[result].name;
+  let why;
+  if (q.mode === "zloz") {
+    why = ok ? `${A} i ${B} dają <b>${R}</b>.`
+             : `${A} i ${B} dają <b>${R}</b>, a nie ${C[chosen].name}.`;
+    markSlot(0, ok); // przy błędzie w luce zostaje wybrana barwa z ✘, poprawny wynik pokazuje miska
+  } else {
+    const [ra, rb] = RECIPE[q.target];
+    why = ok ? `${A} i ${B} dają <b>${R}</b>.`
+             : `${A} i ${B} dają ${R}, a nie ${C[q.target].name}.<br><b>${cap(C[q.target].name)}</b> powstaje z <b>${C[ra].gen}</b> i <b>${C[rb].gen}</b>.`;
+    pair.forEach((c, i) => markSlot(i, RECIPE[q.target].includes(c)));
+  }
+  $("verdict").innerHTML =
+    `<div class="v ${ok ? "ok" : "bad"} fade-in">${ok ? `✔ Brawo! +1 punkt` : "✘ Tym razem nie"}</div>` +
+    `<div class="why fade-in" style="animation-delay:.15s">${why}</div>` +
+    `<button class="btn primary fade-in" style="animation-delay:.3s" type="button" id="btn-next">Dalej ▶</button>`;
+  $("btn-next").addEventListener("click", () => { S.turn = 1 - S.turn; nextQuestion(); });
+  $("btn-next").focus({ preventScroll: true });
+  ok ? sndOk() : sndBad();
+  if (ok) { const s = $("s" + S.turn); s.textContent = p.score; s.classList.remove("bump"); void s.offsetWidth; s.classList.add("bump"); }
+}
+
+// ===== Animacja mieszania =====
+// Plamy X i Y płynnie najeżdżają na siebie; tam, gdzie się nakładają, widać barwę wyniku.
+// Gdy pokryją się całkowicie, zostaje jedna plama w barwie wyniku, a pod nią pojawia się jej nazwa.
+// Gra odtwarza ją także przy „ogranicz ruch” w systemie: to sedno lekcji, a ruch jest wolny i bez błysków.
+const MIX_FROM = 190, MIX_TO = 406, MIX_MS = 2600;
+const ease = t => t < .5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
+function animateMix(x, y, r) {
+  const mx = $("mx"), my = $("my"), mr = $("mr"), rname = $("rname"), token = S.token;
+  mx.setAttribute("fill", C[x].hex); my.setAttribute("fill", C[y].hex); mr.setAttribute("fill", C[r].hex);
+  rname.textContent = C[r].name;
+  rname.getAnimations().forEach(a => a.cancel());
+  const place = k => {
+    const ax = MIX_FROM + (MIX_TO - MIX_FROM) * k, bx = 812 - ax;
+    for (const id of ["mx", "mxc", "shx"]) $(id).setAttribute("cx", ax);
+    for (const id of ["my", "mr", "shy"]) $(id).setAttribute("cx", bx);
+  };
+  place(0);
+  return new Promise(done => {
+    const t0 = performance.now(), dur = MIX_MS;
+    const step = now => {
+      if (token !== S.token) return done();
+      const t = Math.min(1, Math.max(0, (now - t0) / dur)); // pierwsza klatka może mieć czas sprzed t0
+      place(ease(t));
+      if (t < 1) return requestAnimationFrame(step);
+      // Po zlaniu się – całość w barwie wyniku (bez cienkiej obwódki dawnych barw na krawędzi).
+      mx.setAttribute("fill", C[r].hex); my.setAttribute("fill", C[r].hex);
+      rname.animate([{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "none" }],
+        { duration: 350, fill: "forwards" }).finished.then(done, done);
+    };
+    requestAnimationFrame(step);
+  });
+}
+
+// ===== Ekrany i przyciski =====
+function show(id) { for (const s of ["start", "game", "end"]) $(s).hidden = s !== id; }
+
+$("start-form").addEventListener("submit", e => {
+  e.preventDefault();
+  const names = [0, 1].map(i => $("name" + i).value.trim() || `Gracz ${i + 1}`);
+  newGame(names);
+});
+
+$("btn-end").addEventListener("click", () => {
+  const [a, b] = S.players;
+  $("winner").textContent = a.score === b.score ? "Remis!" : `Wygrywa ${(a.score > b.score ? a : b).name}!`;
+  const best = Math.max(a.score, b.score);
+  $("final").innerHTML = S.players.map(p =>
+    `<div class="card${p.score === best && a.score !== b.score ? " win" : ""}"><div class="n">${esc(p.name)}</div><div class="s">${p.score}</div>` +
+    `<div class="d">dobrze ${p.correct} z ${p.answered}</div></div>`).join("");
+  show("end");
+});
+$("btn-back").addEventListener("click", () => show("game"));
+$("btn-again").addEventListener("click", () => newGame(S.players.map(p => p.name)));
+$("btn-players").addEventListener("click", () => { S.token++; show("start"); $("name0").focus(); });
+
+$("btn-sound").addEventListener("click", e => {
+  soundOn = !soundOn;
+  e.currentTarget.setAttribute("aria-pressed", String(soundOn));
+  e.currentTarget.textContent = soundOn ? "🔊 Dźwięk" : "🔇 Bez dźwięku";
+});
+$("btn-full").addEventListener("click", () => {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else document.documentElement.requestFullscreen?.().catch(() => {});
+});
+</script>
+</body>
+</html>

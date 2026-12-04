@@ -27,6 +27,7 @@ nauczyciela z podstroną (np. `/lekcja`).
 | Uczniowie – budżet domowy   | `http://<IP-komputera-nauczyciela>/budzet`   |
 | Gra „Wyścig do 60” (projektor) | `http://localhost/wyscig`                |
 | Gra „Bitwa na Ćwiartkach” (tablica) | `http://localhost/statki`          |
+| Gra „Mieszamy barwy” (tablica) | `http://localhost/barwy`                 |
 | Gra „Szachy 3D” (tablica)    | `http://localhost/szachy`                    |
 | Uczniowie – Szachy 3D przez sieć | `http://<IP-komputera-nauczyciela>/szachy` (`?partia=KOD`, widz `?ogladaj=KOD`) |
 | Dzwonek (zegar lekcji, tylko nauczyciel) | `http://localhost/dzwonek`     |
@@ -327,6 +328,12 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   Trafienie = kolejny strzał. Wygrywa zatopienie całej floty albo więcej trafień po czasie (15/20/25 min); remis → dogrywka (3 pytania w rezerwie).
 - Treści i liczby: tablice `CONTENT` i `CONFIG` na początku skryptu; walidacja treści na ekranie startowym.
   Panel nauczyciela: przytrzymaj ⚙ w lewym górnym rogu przez 2 s. Stan zapisuje się w `localStorage` („Wznów grę”). `selfTest()` w konsoli symuluje pełne gry.
+
+**Gra „Mieszamy barwy” (barwy podstawowe i pochodne, plastyka kl. 4)**
+- Jeden samodzielny plik `wwwroot/barwy.html` (adres `/barwy`), bez serwera, bibliotek i internetu. Scena 1920 × 1080 skalowana do ekranu, obsługa dotykiem.
+- 2 graczy odpowiada na zmianę, 1 punkt za dobrą odpowiedź; gra trwa, aż nauczyciel naciśnie „Zakończ grę” (wynik, „dobrze X z Y”, można wrócić do gry).
+- Losowo pytania „złóż” (czerwony + żółty = ? – wybór spośród 3 barw pochodnych) i „rozłóż” (? + ? = zielony – wybór 2 z 3 barw podstawowych).
+  Po każdej odpowiedzi animacja mieszania pokazuje, co naprawdę powstaje z wybranych barw. Wszystkie barwy mają podpisy (także dla uczniów z zaburzeniami widzenia barw).
 
 **Gra „Szachy 3D” (figury z modeli STL uczniów)**
 - Konfigurator w panelu (kafelek „Szachy 3D”, `#szachy`): zestawy figur z dowolną nazwą. Zestaw to 6 modeli STL (pion, wieża,
