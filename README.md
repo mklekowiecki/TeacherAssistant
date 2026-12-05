@@ -31,6 +31,7 @@ nauczyciela z podstroną (np. `/lekcja`).
 | Gra „Szachy 3D” (tablica)    | `http://localhost/szachy`                    |
 | Uczniowie – Szachy 3D przez sieć | `http://<IP-komputera-nauczyciela>/szachy` (`?partia=KOD`, widz `?ogladaj=KOD`) |
 | Zamek szyfrowy – tablet przy drzwiach | `http://<IP-komputera-nauczyciela>/zamek` |
+| Zamek szyfrowy – monitor nauczyciela (drugi tablet, hasło) | `http://<IP-komputera-nauczyciela>/zamek-nauczyciel` |
 | Dzwonek (zegar lekcji, tylko nauczyciel) | `http://localhost/dzwonek`     |
 
 Panel nauczyciela sam pokazuje adresy dla uczniów (z adresami kart sieciowych komputera) przy każdej aplikacji.
@@ -393,6 +394,12 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   listy nieobecnych i obecnych (kliknięcie imienia poprawia obecność ręcznie), „Zamknij wejście” czyści obecność.
   Klasy (`#zamek/klasa/<id>`): lista uczniów wklejona po jednym w wierszu (przycisk zamienia „Nazwisko Imię” → „Imię Nazwisko”),
   ustawienia zadań i podgląd przykładowych zadań.
+- Monitor nauczyciela na drugim tablecie: `/zamek-nauczyciel` (pliki `zamek-nauczyciel.*`, za hasłem nauczyciela). Każda próba
+  z panelu zmienia duży kafelek: czerwony ACCESS DENIED (z zadaniem i błędną odpowiedzią), zielony ACCESS GRANTED, a po wyborze
+  imienia WELCOME + imię. Obok liczniki „weszło / brakuje” i lista ostatnich prób. „Koniec – kto nie wszedł?” pokazuje
+  dużą listę nieobecnych (kopiowanie do schowka, „Zamknij wejście” – lista zostaje na ekranie). Wejście można też otworzyć z monitora.
+- Powrót (np. z toalety): po dobrej odpowiedzi uczeń, który już wszedł, stuka „↩ Wracam do klasy” – bez imienia; monitor
+  pokazuje WELCOME „Powrót”, obecność się nie zmienia. Próby i powroty nie są zapisywane (tylko na żywo).
 - Zapis: `zapisy/zamek/klasy.json` i `zapisy/zamek/panele.json` (`Session/DoorLockService.cs`) – klasy, panele i obecność
   przetrwają restart serwera. Panel dostaje tylko skrócone imiona („Anna N.”, przy powtórkach „Anna Ko.”).
 

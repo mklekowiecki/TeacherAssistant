@@ -21,6 +21,13 @@ public sealed class DoorPanelHub(DoorLockService doors) : Hub
     public DoorEnterStatus Enter(string? studentId) =>
         doors.PanelOf(Context.ConnectionId) is { } panel ? doors.Enter(panel, studentId) : DoorEnterStatus.Closed;
 
+    /// <summary>Próba kodu (dobra albo zła) – do monitora nauczyciela; text: „405 min = 1 h”.</summary>
+    public bool Attempt(bool ok, string? text) =>
+        doors.PanelOf(Context.ConnectionId) is { } panel && doors.Attempt(panel, ok, text);
+
+    /// <summary>Anonimowy powrót (uczeń już wszedł wcześniej, np. wraca z toalety).</summary>
+    public bool Return() => doors.PanelOf(Context.ConnectionId) is { } panel && doors.Return(panel);
+
     public override Task OnDisconnectedAsync(Exception? exception)
     {
         doors.Disconnect(Context.ConnectionId);
@@ -35,7 +42,7 @@ public sealed class DoorTeacherHub(DoorLockService doors) : Hub
     public DoorDashboard GetDashboard() => doors.Dashboard();
 }
 
-/// <summary>Rozsyła zmiany: "panel" do tabletu, "dashboard" i "entered" do nauczycieli.</summary>
+/// <summary>Rozsyła zmiany: "panel" do tabletu, "dashboard", "entered", "attempt" i "returned" do nauczycieli.</summary>
 public sealed class DoorNotifier(
     DoorLockService doors,
     IHubContext<DoorPanelHub> panels,
@@ -50,6 +57,8 @@ public sealed class DoorNotifier(
         doors.DashboardChanged += OnDashboard;
         doors.Entered += OnEntered;
         doors.PanelRemoved += OnRemoved;
+        doors.Attempted += OnAttempt;
+        doors.Returned += OnReturned;
         return Task.CompletedTask;
     }
 
@@ -59,6 +68,8 @@ public sealed class DoorNotifier(
         doors.DashboardChanged -= OnDashboard;
         doors.Entered -= OnEntered;
         doors.PanelRemoved -= OnRemoved;
+        doors.Attempted -= OnAttempt;
+        doors.Returned -= OnReturned;
         return Task.CompletedTask;
     }
 
@@ -72,6 +83,11 @@ public sealed class DoorNotifier(
 
     private void OnEntered(string panelId, string label) =>
         _ = Send(() => teachers.Clients.All.SendAsync("entered", panelId, label));
+
+    private void OnAttempt(string panelId, bool ok, string text) =>
+        _ = Send(() => teachers.Clients.All.SendAsync("attempt", panelId, ok, text));
+
+    private void OnReturned(string panelId) => _ = Send(() => teachers.Clients.All.SendAsync("returned", panelId));
 
     // Usunięty panel: tablet łączy się od nowa i zapisuje jako nowy („Panel N”).
     private void OnRemoved(string panelId) => _ = Send(() => panels.Clients.Group(Group(panelId)).SendAsync("removed"));

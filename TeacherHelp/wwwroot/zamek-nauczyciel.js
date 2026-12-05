@@ -1,0 +1,293 @@
+// Zamek szyfrowy – monitor nauczyciela na drugim tablecie (po drugiej stronie drzwi). Za hasłem nauczyciela.
+// Każda próba z panelu przy drzwiach zmienia duży kafelek: czerwony ACCESS DENIED, zielony ACCESS GRANTED,
+// a po wybraniu imienia – WELCOME i imię (albo anonimowe „Powrót”, np. z toalety). Na koniec: lista osób, które nie weszły.
+
+const PANEL_KEY = "teacherHelp.doorMonitorPanel";
+const DENIED_MS = 5000;
+const GRANTED_MS = 30000;
+const WELCOME_MS = 6000;
+const FEED_MAX = 60;
+
+const $ = id => document.getElementById(id);
+function storageGet(key) { try { return localStorage.getItem(key); } catch { return null; } }
+function storageSet(key, value) { try { localStorage.setItem(key, value); } catch { /* tryb prywatny */ } }
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+const clock = (d = new Date()) => d.toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+let dashboard = { panels: [], classes: [] };
+let panelId = storageGet(PANEL_KEY);
+let hubOnline = false;
+let view = "live";          // live | end
+let endSnapshot = null;     // { className, absent: [...], at, closed }
+let statusTimer = 0;
+const feed = [];            // { panelId, kind: ok|no|in, text, at }
+
+// ---------- Sieć ----------
+async function api(method, url, body) {
+  const res = await fetch(url, {
+    method,
+    headers: body === undefined ? {} : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (res.status === 401) { showLogin(); throw new Error("Wymagane logowanie"); }
+  if (!res.ok) throw new Error((await res.text()).replace(/^"|"$/g, "") || res.statusText);
+  return res;
+}
+
+const connection = new signalR.HubConnectionBuilder()
+  .withUrl("hubs/door-teacher")
+  .withAutomaticReconnect({ nextRetryDelayInMilliseconds: () => 2000 })
+  .build();
+
+connection.on("dashboard", d => { dashboard = d; render(); });
+connection.on("attempt", (id, ok, text) => {
+  if (id !== panelId) return;
+  addFeed(ok ? "ok" : "no", text);
+  if (ok) setStatus("granted", "ACCESS GRANTED", "", text + " · czeka na imię…", GRANTED_MS);
+  else setStatus("denied", "ACCESS DENIED", "", text, DENIED_MS);
+});
+connection.on("entered", (id, label) => {
+  if (id !== panelId) return;
+  addFeed("in", label);
+  setStatus("welcome", "WELCOME", label, "", WELCOME_MS);
+});
+connection.on("returned", id => {
+  if (id !== panelId) return;
+  addFeed("in", "Powrót (bez imienia)");
+  setStatus("welcome", "WELCOME", "Powrót", "uczeń wrócił do klasy (np. z toalety)", WELCOME_MS);
+});
+connection.onreconnecting(() => { hubOnline = false; render(); });
+connection.onreconnected(async () => {
+  hubOnline = true;
+  dashboard = await connection.invoke("GetDashboard");
+  render();
+});
+connection.onclose(() => { hubOnline = false; render(); setTimeout(startHub, 3000); });
+
+async function startHub() {
+  try {
+    await connection.start();
+    hubOnline = true;
+    dashboard = await connection.invoke("GetDashboard");
+    render();
+  } catch {
+    hubOnline = false;
+    render();
+    setTimeout(startHub, 3000);
+  }
+}
+
+// ---------- Logowanie ----------
+function showLogin() {
+  $("login").classList.remove("hidden");
+  $("app").classList.add("hidden");
+  $("password").focus();
+}
+
+$("login-form").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  $("login-error").textContent = "";
+  const res = await fetch("api/teacher/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ password: $("password").value }),
+  });
+  if (!res.ok) {
+    $("login-error").textContent = res.status === 429 ? "Za dużo prób – spróbuj za minutę." : "Nieprawidłowe hasło.";
+    return;
+  }
+  $("password").value = "";
+  enter();
+});
+
+function enter() {
+  $("login").classList.add("hidden");
+  $("app").classList.remove("hidden");
+  if (connection.state === signalR.HubConnectionState.Disconnected) startHub();
+}
+
+// ---------- Widok ----------
+const currentPanel = () => dashboard.panels.find(p => p.id === panelId) ?? null;
+
+function render() {
+  // Wybór panelu: zapamiętany, a gdy go nie ma – pierwszy otwarty albo pierwszy w ogóle.
+  if (!dashboard.panels.some(p => p.id === panelId)) {
+    panelId = (dashboard.panels.find(p => p.classId) ?? dashboard.panels[0])?.id ?? null;
+    if (panelId) storageSet(PANEL_KEY, panelId);
+  }
+  const panel = currentPanel();
+
+  const select = $("panel-select");
+  select.replaceChildren(...dashboard.panels.map(p =>
+    el("option", { value: p.id, textContent: `${p.name}${p.online ? "" : " (rozłączony)"}` })));
+  select.value = panelId ?? "";
+  select.classList.toggle("hidden", dashboard.panels.length < 2);
+
+  $("link-dot").classList.toggle("on", hubOnline && !!panel?.online);
+  $("link-dot").title = !hubOnline ? "Brak połączenia z serwerem" : panel?.online ? "Panel przy drzwiach połączony" : "Panel przy drzwiach rozłączony";
+  $("class-name").textContent = panel?.classId ? `Klasa ${panel.className}` : (panel?.name ?? "Brak paneli");
+
+  const open = !!panel?.classId;
+  const present = panel?.present.length ?? 0;
+  const total = present + (panel?.absent.length ?? 0);
+  $("counter").textContent = open ? `${present} / ${total}` : "";
+  $("tally-in").textContent = present;
+  $("tally-out").textContent = panel?.absent.length ?? 0;
+  $("end").classList.toggle("hidden", !open || view === "end");
+
+  if (view === "end") return show("end");
+  if (!open) {
+    renderClosed(panel);
+    return show("closed");
+  }
+  show("live");
+}
+
+function show(name) {
+  for (const s of ["closed", "live", "end"]) $(`screen-${s}`).classList.toggle("hidden", s !== name);
+}
+
+function renderClosed(panel) {
+  $("closed-hint").textContent = !panel
+    ? "Otwórz /zamek na tablecie przy drzwiach – pojawi się tutaj."
+    : !panel.online
+      ? `${panel.name} jest rozłączony – wejście zadziała, gdy tablet się połączy.`
+      : "Panel przy drzwiach pokazuje „Zamek nieczynny”.";
+  const cls = $("class-select");
+  const keep = cls.value;
+  cls.replaceChildren(...dashboard.classes.map(c => el("option", { value: c.id, textContent: `${c.name} (${c.students})` })));
+  if (dashboard.classes.some(c => c.id === keep)) cls.value = keep;
+  const can = !!panel && dashboard.classes.length > 0;
+  cls.classList.toggle("hidden", !can);
+  $("open").classList.toggle("hidden", !can);
+  if (panel && !dashboard.classes.length) $("closed-hint").textContent = "Najpierw dodaj klasę w panelu nauczyciela (Zamek szyfrowy → Klasy).";
+}
+
+function setStatus(kind, big, name, text, ms) {
+  clearTimeout(statusTimer);
+  const box = $("status");
+  box.className = `status ${kind}`;
+  // Ponowne uruchomienie animacji błysku przy kolejnym zdarzeniu tego samego rodzaju.
+  void box.offsetWidth;
+  $("status-big").textContent = big;
+  $("status-name").textContent = name;
+  $("status-text").textContent = text;
+  if (ms) statusTimer = setTimeout(() => setStatus("idle", "Czekam na ucznia…", "", "", 0), ms);
+}
+
+function addFeed(kind, text) {
+  feed.unshift({ panelId, kind, text, at: new Date() });
+  feed.length = Math.min(feed.length, FEED_MAX);
+  renderFeed();
+}
+
+function renderFeed() {
+  const items = feed.filter(f => f.panelId === panelId);
+  $("feed").replaceChildren(...(items.length
+    ? items.map(f => el("li", { className: f.kind },
+        el("time", { textContent: clock(f.at) }),
+        el("span", { className: "mark", textContent: f.kind === "no" ? "✗" : "✓" }),
+        el("span", { className: "what", textContent: f.kind === "in" ? f.text : `${f.kind === "ok" ? "kod dobry" : "błąd"}: ${f.text}` })))
+    : [el("li", { className: "empty", textContent: "Jeszcze nikt nie próbował." })]));
+}
+
+// ---------- Koniec: kto nie wszedł ----------
+function renderEnd() {
+  const s = endSnapshot;
+  $("end-count").textContent = s.absent.length;
+  $("end-sub").textContent = `Klasa ${s.className} · stan na ${clock(s.at)}`;
+  $("end-list").replaceChildren(...(s.absent.length
+    ? s.absent.map(a => el("li", { textContent: a.name }))
+    : [el("li", { className: "all", textContent: "Wszyscy weszli 🎉" })]));
+  $("end-note").textContent = s.closed ? `Wejście zamknięte o ${clock(s.closed)} – lista zostaje na ekranie.` : "";
+  $("end-close").classList.toggle("hidden", !!s.closed || !currentPanel()?.classId);
+}
+
+$("end").addEventListener("click", () => {
+  const panel = currentPanel();
+  if (!panel?.classId) return;
+  endSnapshot = { className: panel.className, absent: panel.absent, at: new Date(), closed: null };
+  view = "end";
+  renderEnd();
+  render();
+});
+
+$("end-back").addEventListener("click", () => {
+  view = "live";
+  endSnapshot = null;
+  render();
+});
+
+$("end-close").addEventListener("click", async () => {
+  if (!confirm("Zamknąć wejście?\nPanel przy drzwiach pokaże „Zamek nieczynny”, a obecność w panelu się wyczyści.\nLista nieobecnych zostanie na tym ekranie.")) return;
+  // Jeszcze raz bieżąca lista – ktoś mógł wejść, gdy ekran końcowy był już otwarty.
+  const panel = currentPanel();
+  if (panel?.classId) endSnapshot = { ...endSnapshot, absent: panel.absent, at: new Date() };
+  try {
+    await api("POST", `api/teacher/door/panels/${panelId}/close`);
+    endSnapshot.closed = new Date();
+    renderEnd();
+  } catch (e) {
+    $("end-note").textContent = e.message;
+  }
+});
+
+$("end-copy").addEventListener("click", async () => {
+  const s = endSnapshot;
+  const text = `Nie weszli – klasa ${s.className} (${s.at.toLocaleDateString("pl-PL")} ${clock(s.at)}):\n`
+    + (s.absent.length ? s.absent.map((a, i) => `${i + 1}. ${a.name}`).join("\n") : "wszyscy weszli");
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    // Zwykłe HTTP: schowek przez zaznaczenie tekstu.
+    const area = el("textarea", { value: text });
+    document.body.append(area);
+    area.select();
+    document.execCommand("copy");
+    area.remove();
+  }
+  $("end-note").textContent = "Skopiowano listę do schowka.";
+});
+
+// ---------- Sterowanie ----------
+$("panel-select").addEventListener("change", ev => {
+  panelId = ev.target.value;
+  storageSet(PANEL_KEY, panelId);
+  setStatus("idle", "Czekam na ucznia…", "", "", 0);
+  renderFeed();
+  render();
+});
+
+$("open").addEventListener("click", async () => {
+  const button = $("open");
+  button.disabled = true;
+  try {
+    await api("POST", `api/teacher/door/panels/${panelId}/open`, { classId: $("class-select").value });
+    feed.splice(0, feed.length, ...feed.filter(f => f.panelId !== panelId));
+    renderFeed();
+    setStatus("idle", "Czekam na ucznia…", "", "", 0);
+  } catch (e) {
+    $("closed-hint").textContent = e.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+
+$("fullscreen").addEventListener("click", () => {
+  if (document.fullscreenElement) document.exitFullscreen?.();
+  else document.documentElement.requestFullscreen?.().catch(() => {});
+});
+let wakeLock = null;
+async function keepAwake() { try { wakeLock = await navigator.wakeLock?.request("screen"); } catch { /* niedostępne */ } }
+document.addEventListener("pointerdown", () => { if (!wakeLock) keepAwake(); }, { once: true });
+
+renderFeed();
+(async () => {
+  const me = await fetch("api/teacher/me").catch(() => null);
+  if (me?.ok) enter();
+  else showLogin();
+})();

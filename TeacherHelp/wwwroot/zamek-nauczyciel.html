@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#111418">
+  <title>Zamek szyfrowy – monitor nauczyciela</title>
+  <link rel="stylesheet" href="zamek-nauczyciel.css">
+</head>
+<body>
+  <!-- Monitor nauczyciela na drugim tablecie (po drugiej stronie drzwi): wyraźne zielone / czerwone statusy prób,
+       licznik obecnych, a na koniec lista osób, które nie weszły. -->
+  <section id="login" class="login hidden">
+    <form id="login-form" class="login-card">
+      <h1>Zamek szyfrowy</h1>
+      <p>Monitor nauczyciela – podaj hasło nauczyciela</p>
+      <input id="password" type="password" autocomplete="current-password" required aria-label="Hasło nauczyciela">
+      <button type="submit">Zaloguj</button>
+      <div id="login-error" class="error"></div>
+    </form>
+  </section>
+
+  <main id="app" class="app hidden">
+    <header class="bar">
+      <span id="link-dot" class="dot" aria-hidden="true"></span>
+      <select id="panel-select" class="panel-select" aria-label="Panel przy drzwiach"></select>
+      <span id="class-name" class="class-name"></span>
+      <span class="spacer"></span>
+      <span id="counter" class="counter"></span>
+      <button id="end" type="button" class="btn btn-end">Koniec – kto nie wszedł?</button>
+      <button id="fullscreen" type="button" class="btn btn-icon" title="Pełny ekran" aria-label="Pełny ekran">⛶</button>
+    </header>
+
+    <!-- Wejście zamknięte: wybór klasy i otwarcie -->
+    <section id="screen-closed" class="screen hidden">
+      <div class="closed-card">
+        <div class="closed-title">Wejście zamknięte</div>
+        <p id="closed-hint" class="closed-hint">Panel przy drzwiach pokazuje „Zamek nieczynny”.</p>
+        <div class="closed-row">
+          <select id="class-select" class="class-select" aria-label="Klasa"></select>
+          <button id="open" type="button" class="btn btn-open">Otwórz wejście</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Wejście otwarte: duży status + ostatnie próby -->
+    <section id="screen-live" class="screen live hidden">
+      <div id="status" class="status idle" role="status" aria-live="assertive">
+        <div id="status-big" class="status-big">Czekam na ucznia…</div>
+        <div id="status-name" class="status-name"></div>
+        <div id="status-text" class="status-text"></div>
+      </div>
+      <aside class="side">
+        <div class="tallies">
+          <div class="tally tally-in"><b id="tally-in">0</b><span>weszło</span></div>
+          <div class="tally tally-out"><b id="tally-out">0</b><span>brakuje</span></div>
+        </div>
+        <h2>Ostatnie próby</h2>
+        <ol id="feed" class="feed"></ol>
+      </aside>
+    </section>
+
+    <!-- Koniec: kto nie wszedł -->
+    <section id="screen-end" class="screen end hidden">
+      <div class="end-head">
+        <div>
+          <div class="end-title">Nie weszli <span id="end-count" class="end-count"></span></div>
+          <div id="end-sub" class="end-sub"></div>
+        </div>
+        <span class="spacer"></span>
+        <button id="end-copy" type="button" class="btn">Kopiuj listę</button>
+        <button id="end-close" type="button" class="btn btn-danger">Zamknij wejście</button>
+        <button id="end-back" type="button" class="btn">← Wróć</button>
+      </div>
+      <ol id="end-list" class="end-list"></ol>
+      <p id="end-note" class="end-note"></p>
+    </section>
+  </main>
+
+  <script src="lib/signalr.min.js"></script>
+  <script type="module" src="zamek-nauczyciel.js"></script>
+</body>
+</html>

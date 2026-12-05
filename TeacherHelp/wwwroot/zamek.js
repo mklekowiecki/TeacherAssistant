@@ -84,6 +84,13 @@ function renderTask(message = "") {
 
 function renderNames() {
   const waiting = view?.waiting ?? [];
+  if (!waiting.length) {
+    const info = document.createElement("p");
+    info.className = "names-empty";
+    info.textContent = "Wszyscy już są w klasie – stuknij „Wracam do klasy”.";
+    $("names").replaceChildren(info);
+    return;
+  }
   $("names").replaceChildren(...waiting.map(s => {
     const b = document.createElement("button");
     b.type = "button";
@@ -107,7 +114,6 @@ function apply(next) {
   }
   if (screen === "names") {
     renderNames();
-    if (!view.waiting.length) openDoor(null);
   } else if (!wasOpen || screen === "off") {
     newTask();
     show("task");
@@ -131,9 +137,11 @@ function press(key) {
 
 function submit() {
   if (!input || input.endsWith(",")) return;
-  if (isCorrect(task, input)) {
+  const ok = isCorrect(task, input);
+  // Monitor nauczyciela pokazuje każdą próbę (zielona / czerwona); brak połączenia nie blokuje panelu.
+  connection.invoke("Attempt", ok, `${task.prompt} = ${input}${task.unit ? " " + task.unit : ""}`).catch(() => {});
+  if (ok) {
     chime();
-    if (!view.waiting.length) return openDoor(null);
     renderNames();
     show("names");
     namesTimer = setTimeout(() => { newTask(); show("task"); }, NAMES_TIMEOUT_MS);
@@ -170,9 +178,19 @@ async function enter(student) {
   // Closed / Offline – przyjdzie nowy stan albo ekran „nieczynny”.
 }
 
-function openDoor(label) {
+// Anonimowy powrót (np. z toalety): uczeń już wszedł wcześniej, więc nie wybiera imienia.
+async function returnToClass() {
+  if (busy) return;
   busy = true;
-  $("open-name").textContent = label ?? "";
+  let ok = false;
+  try { ok = await connection.invoke("Return"); } catch { /* bez połączenia – przyjdzie ekran „nieczynny” */ }
+  busy = false;
+  if (ok) openDoor(null, "Witaj z powrotem!");
+}
+
+function openDoor(label, text) {
+  busy = true;
+  $("open-name").textContent = label ?? text ?? "";
   show("open");
   setTimeout(() => {
     busy = false;
@@ -185,6 +203,7 @@ $("keypad").addEventListener("click", ev => {
   const key = ev.target.closest("button")?.dataset.key;
   if (key) press(key);
 });
+$("names-return").addEventListener("click", returnToClass);
 $("names-cancel").addEventListener("click", () => { newTask(); show("task"); });
 
 // Klawiatura fizyczna (przydaje się przy testach na komputerze).

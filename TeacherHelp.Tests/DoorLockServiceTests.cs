@@ -92,6 +92,31 @@ public class DoorLockServiceTests : IDisposable
     }
 
     [Fact]
+    public void Attempts_and_returns_are_reported_only_while_open()
+    {
+        var doors = new DoorLockService(_root);
+        doors.Connect("c1", PanelId);
+        var cls = AddClass(doors, "Anna Nowak");
+        var attempts = new List<(bool Ok, string Text)>();
+        var returns = 0;
+        doors.Attempted += (_, ok, text) => attempts.Add((ok, text));
+        doors.Returned += _ => returns++;
+
+        Assert.False(doors.Attempt(PanelId, false, "2 + 2 = 5"));
+        Assert.False(doors.Return(PanelId));
+
+        doors.Open(PanelId, cls.Id);
+        Assert.True(doors.Attempt(PanelId, false, "  2 +  2 = 5 "));
+        Assert.True(doors.Attempt(PanelId, true, new string('x', 200)));
+        Assert.True(doors.Return(PanelId));
+
+        Assert.Equal((false, "2 + 2 = 5"), attempts[0]);
+        Assert.Equal(DoorLockService.MaxAttemptLength, attempts[1].Text.Length);
+        Assert.Equal(1, returns);
+        Assert.Empty(doors.Dashboard().Panels.Single().Present); // powrót nie zmienia obecności
+    }
+
+    [Fact]
     public void Deleting_open_class_closes_the_door()
     {
         var doors = new DoorLockService(_root);

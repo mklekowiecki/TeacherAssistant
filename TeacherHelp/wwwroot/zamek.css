@@ -136,3 +136,13 @@ body {
   .lcd-welcome { font-size: clamp(2.6rem, 14vw, 8rem); }
   .keypad button { font-size: clamp(1.4rem, 7vw, 3rem); }
 }
+
+/* Anonimowy powrót (np. z toalety) – na ekranie ACCESS GRANTED. */
+.return {
+  min-height: clamp(48px, 9vh, 76px); padding: 0 1.4em; font: 700 clamp(1rem, 3.2vh, 1.5rem) system-ui, sans-serif;
+  color: #0c1610; background: var(--lcd-text); border: 0; border-radius: 12px; cursor: pointer; position: relative; z-index: 1;
+  box-shadow: 0 0 18px rgba(125,255,176,.35); text-shadow: none;
+}
+.return:active { filter: brightness(1.2); transform: translateY(2px); }
+.lcd-tiny { font-size: clamp(.75rem, 2vh, 1rem); color: var(--lcd-dim); margin-top: -.4em; }
+.names-empty { grid-column: 1 / -1; align-self: center; text-align: center; color: #9aa3b2; font-size: clamp(1rem, 3vh, 1.5rem); padding: 2em 1em; }

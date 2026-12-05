@@ -118,6 +118,7 @@ var pages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     ["/barwy"] = "/barwy.html",
     ["/szachy"] = "/szachy.html",
     ["/zamek"] = "/zamek.html",
+    ["/zamek-nauczyciel"] = "/zamek-nauczyciel.html",
     ["/dzwonek"] = "/dzwonek.html",
     ["/nauczyciel"] = "/teacher.html",
 };

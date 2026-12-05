@@ -83,6 +83,12 @@ public sealed class DoorLockService
     public event Action<string, string>? Entered;
     /// <summary>Panel usunięty – jego połączenia dostają „zamek nieczynny”.</summary>
     public event Action<string>? PanelRemoved;
+    /// <summary>Próba kodu na panelu: id panelu, czy dobra, zadanie z odpowiedzią ucznia (do monitora nauczyciela).</summary>
+    public event Action<string, bool, string>? Attempted;
+    /// <summary>Anonimowy powrót (np. z toalety): kod dobry, uczeń już był na liście – bez imienia.</summary>
+    public event Action<string>? Returned;
+
+    public const int MaxAttemptLength = 80;
 
     public string Root { get; }
 
@@ -264,6 +270,32 @@ public sealed class DoorLockService
         Entered?.Invoke(panelId, label);
         PanelChanged?.Invoke(panelId);
         return DoorEnterStatus.Ok;
+    }
+
+    /// <summary>
+    /// Panel zgłasza próbę kodu (zadania sprawdza przeglądarka panelu) – monitor nauczyciela pokazuje
+    /// ACCESS GRANTED / ACCESS DENIED. Nic nie jest zapisywane. False – wejście zamknięte.
+    /// </summary>
+    public bool Attempt(string panelId, bool ok, string? text)
+    {
+        var clean = string.Join(' ', (text ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        if (clean.Length > MaxAttemptLength) clean = clean[..MaxAttemptLength];
+        lock (_lock)
+            if (_panels.FirstOrDefault(p => p.Id == panelId) is not { } panel || ClassOf(panel) is null) return false;
+        Attempted?.Invoke(panelId, ok, clean);
+        return true;
+    }
+
+    /// <summary>
+    /// Uczeń wraca (np. z toalety): rozwiązał zadanie i stuknął „Wracam do klasy” zamiast imienia.
+    /// Obecność się nie zmienia, monitor nauczyciela pokazuje anonimowe „Powrót”. False – wejście zamknięte.
+    /// </summary>
+    public bool Return(string panelId)
+    {
+        lock (_lock)
+            if (_panels.FirstOrDefault(p => p.Id == panelId) is not { } panel || ClassOf(panel) is null) return false;
+        Returned?.Invoke(panelId);
+        return true;
     }
 
     /// <summary>Nauczyciel cofa wejście ucznia (np. kliknął nie swoje imię) – wraca na listę panelu.</summary>
