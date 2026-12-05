@@ -32,7 +32,8 @@ const browserId = Store.get(BROWSER_KEY) ?? (() => {
 const SETTINGS_KEY = "teacherhelp.szachy.ustawienia";
 
 // pieces: "plain" (gładkie), "board" (jak plansza) albo klucz stylu z BOARD_STYLES.
-const settings = Object.assign({ autoRotate: true, free: false, top: false, side: "w", board: "wood", sound: true },
+// flat – widok 2D: plansza z góry, figury położone na polach profilem do góry (jak na diagramie szachowym).
+const settings = Object.assign({ autoRotate: true, free: false, top: false, flat: false, side: "w", board: "wood", sound: true },
   (() => { try { return JSON.parse(Store.get(SETTINGS_KEY)) ?? {}; } catch { return {}; } })());
 settings.pieces ??= settings.pieceTexture ? "board" : "plain"; // ustawienie sprzed wyboru stylów
 delete settings.pieceTexture;
@@ -315,6 +316,25 @@ function createBoard() {
     }
   }
   const dummy = new THREE.Object3D();
+
+  // Widok 2D: figura położona na polu, wierzchołkiem w stronę „góry” ekranu, przodem do kamery – z góry widać
+  // jej profil. Jedna skala dla całego zestawu (najwyższa figura mieści się w polu), więc proporcje między
+  // figurami zostają; zbyt szeroka figura jest dodatkowo zmniejszana. flatFit[typ] = { s: skala, half, lift }.
+  let flatFit = {};
+  function computeFlat() {
+    const sizes = Object.fromEntries(M.PIECE_TYPES.map(t => [t, geometries[t].boundingBox.getSize(new THREE.Vector3())]));
+    const fit = 0.84 / Math.max(...M.PIECE_TYPES.map(t => sizes[t].y * scales[t]));
+    flatFit = Object.fromEntries(M.PIECE_TYPES.map(t => {
+      const size = sizes[t];
+      const s = scales[t] * Math.min(fit, 0.86 / Math.max(size.x * scales[t], 1e-9));
+      return [t, { s, half: size.y * s / 2, lift: size.z * s / 2 + 0.01 }];
+    }));
+  }
+  const flatOffset = new THREE.Vector3();
+  const flatTurn = new THREE.Quaternion();
+  const flatPose = new THREE.Quaternion();
+  const LAY_DOWN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
+
   function refreshPieceLook() {
     for (const type of M.PIECE_TYPES)
       for (const color of ["white", "black"]) applyPieceLook(meshes[type][color].material, color, view.renderer);
@@ -325,11 +345,18 @@ function createBoard() {
   function rebuildPieces() {
     for (const type of M.PIECE_TYPES)
       for (const color of ["white", "black"]) meshes[type][color].geometry = geometries[type];
+    computeFlat();
     placePieces();
   }
 
   // Ustawia kopie figur wg pozycji w chess.js; anim: { paths: { pole docelowe: pozycja startowa }, t: 0..1 }.
   function placePieces(anim = null) {
+    // W 2D figury „stoją” w stronę góry ekranu – także w trakcie obrotu planszy (idą za kamerą).
+    const flatOn = settings.flat && !controls;
+    if (flatOn) {
+      flatTurn.setFromAxisAngle(Y_AXIS, Math.atan2(-camera.up.x, -camera.up.z));
+      flatPose.multiplyQuaternions(flatTurn, LAY_DOWN);
+    }
     for (const type of M.PIECE_TYPES)
       for (const color of ["white", "black"]) { meshes[type][color].count = 0; meshes[type][color].userData.squares = []; }
     for (const row of game.board()) for (const p of row) {
@@ -345,9 +372,16 @@ function createBoard() {
         pos.lerpVectors(from, pos, e);
         pos.y = Math.sin(Math.PI * anim.t) * 0.5;
       }
-      dummy.position.copy(pos);
-      dummy.rotation.set(0, color === "black" ? Math.PI : 0, 0);
-      dummy.scale.setScalar(scales[type]);
+      if (flatOn) {
+        const f = flatFit[type];
+        dummy.position.copy(pos).add(flatOffset.set(0, f.lift, f.half).applyQuaternion(flatTurn));
+        dummy.quaternion.copy(flatPose);
+        dummy.scale.setScalar(f.s);
+      } else {
+        dummy.position.copy(pos);
+        dummy.rotation.set(0, color === "black" ? Math.PI : 0, 0);
+        dummy.scale.setScalar(scales[type]);
+      }
       dummy.updateMatrix();
       mesh.setMatrixAt(mesh.count, dummy.matrix);
       mesh.userData.squares[mesh.count] = p.square;
@@ -398,12 +432,26 @@ function createBoard() {
     const side = net?.color ?? (settings.autoRotate ? game.turn() : settings.side);
     const s = side === "w" ? 1 : -1;
     const k = Math.max(1, 1.3 / camera.aspect);
+    // 2D: bardzo wąski kąt widzenia z daleka – prawie rzut prostokątny (bez perspektywy), ten sam kadr co „z góry”.
+    if (settings.flat) return { pos: new THREE.Vector3(0, 16 * k * FLAT_ZOOM, 0.01 * s), target: new THREE.Vector3(0, 0, 0), up: new THREE.Vector3(0, 0, -s) };
     if (settings.top) return { pos: new THREE.Vector3(0, 16 * k, 0.01 * s), target: new THREE.Vector3(0, 0, 0), up: new THREE.Vector3(0, 0, -s) };
     return { pos: new THREE.Vector3(0, 10 * k, 9.2 * k * s), target: new THREE.Vector3(0, 0, 0.5 * s), up: new THREE.Vector3(0, 1, 0) };
   }
   let target = new THREE.Vector3();
+  /** Obiektyw: zwykły (3D) albo prawie prostokątny (2D); bliska i daleka płaszczyzna ciasno – bez migotania znaczników. */
+  function setLens() {
+    const on = settings.flat && !controls;
+    const fov = on ? FLAT_FOV : 40;
+    if (camera.fov === fov) return false;
+    camera.fov = fov;
+    camera.near = on ? 16 * FLAT_ZOOM * 0.5 : 0.05;
+    camera.far = on ? 16 * FLAT_ZOOM * 4 : 200;
+    camera.updateProjectionMatrix();
+    return true;
+  }
   function setCamera(animate = true) {
     if (controls && animate) return; // swobodny widok – kamerą steruje użytkownik
+    if (setLens()) animate = false; // przejście 2D ↔ 3D bez animacji – figury i tak zmieniają ułożenie
     const p = presetFor();
     const id = ++camTween.id;
     if (!animate) {
@@ -431,6 +479,7 @@ function createBoard() {
       else camera.up.lerpVectors(from.up, p.up, e).normalize();
       target.lerpVectors(from.target, p.target, e);
       camera.lookAt(target);
+      if (settings.flat) placePieces(); // figury obracają się razem z planszą
       view.requestRender();
       if (t < 1) requestAnimationFrame(step);
       else camTween.active = false;
@@ -451,7 +500,9 @@ function createBoard() {
     }
     if (!OrbitControls || controls) return;
     settings.top = false;
+    settings.flat = false;
     setCamera(false);
+    placePieces();
     controls = new OrbitControls(camera, view.renderer.domElement);
     controls.target.copy(target);
     controls.maxPolarAngle = Math.PI / 2 - 0.08;
@@ -497,6 +548,8 @@ function createBoard() {
 }
 
 const SQ = M.SQUARE;
+const FLAT_FOV = 6;
+const FLAT_ZOOM = Math.tan(THREE.MathUtils.degToRad(20)) / Math.tan(THREE.MathUtils.degToRad(FLAT_FOV / 2));
 
 // ===== Wygląd figur: gładki kolor albo tekstura (jak plansza albo wybrany styl) =====
 // Tekstury są wspólne dla planszy i ekranu twórców; powstają przy pierwszym włączeniu i przy zmianie stylu.
@@ -669,6 +722,7 @@ function refresh() {
   if (net) netUi();
   $("btn-auto").setAttribute("aria-pressed", String(settings.autoRotate));
   $("btn-free").setAttribute("aria-pressed", String(settings.free));
+  $("btn-flat").setAttribute("aria-pressed", String(settings.flat));
   const history = game.history();
   const parts = [];
   for (let i = Math.max(0, history.length - 6 - (history.length % 2)); i < history.length; i += 2)
@@ -704,8 +758,12 @@ $("btn-undo").addEventListener("click", undo);
 $("end-undo").addEventListener("click", undo);
 
 // Widok: przy obrocie po ruchu – przełącza perspektywę / z góry; bez obrotu – białe, czarne, z góry (białe), z góry (czarne).
+// W widoku 2D: bez obrotu po ruchu – strona białych / czarnych; z obrotem (albo gracz w sieci) – powrót do 3D.
 $("btn-view").addEventListener("click", () => {
-  if (settings.autoRotate || net?.color) settings.top = !settings.top;
+  if (settings.flat) {
+    if (settings.autoRotate || net?.color) settings.flat = false;
+    else settings.side = settings.side === "w" ? "b" : "w";
+  } else if (settings.autoRotate || net?.color) settings.top = !settings.top;
   else {
     const order = [["w", false], ["b", false], ["w", true], ["b", true]];
     const i = order.findIndex(([s, t]) => s === settings.side && t === settings.top);
@@ -722,6 +780,13 @@ $("btn-auto").addEventListener("click", () => {
   saveSettings();
   refresh();
   board.setCamera(true);
+});
+$("btn-flat").addEventListener("click", () => {
+  settings.flat = !settings.flat;
+  settings.free = false;
+  saveSettings();
+  board.setFree(false);
+  refresh();
 });
 $("btn-free").addEventListener("click", () => {
   settings.free = !settings.free;

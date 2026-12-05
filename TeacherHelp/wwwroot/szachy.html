@@ -72,6 +72,7 @@
     <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
     <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M20.5 13a8.5 8.5 0 1 1-2.6-7.1"/><path d="M20 3v5h-5"/></symbol>
     <symbol id="i-move" viewBox="0 0 24 24"><path d="M12 2v20M2 12h20"/><path d="m9 5 3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3"/></symbol>
+    <symbol id="i-flat" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="1"/><path d="M3.5 12h17M12 3.5v17"/><path d="M7.7 10V8.6a.9.9 0 0 1 1.8 0V10M6.8 10h3.6"/></symbol>
     <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
   </svg>
 
@@ -92,6 +93,7 @@
         </div>
         <div class="tool-group">
           <button id="btn-view" type="button" class="tool" title="Zmień widok planszy"><svg class="ico" aria-hidden="true"><use href="#i-eye"/></svg><span class="lbl">Widok</span></button>
+          <button id="btn-flat" type="button" class="tool" aria-pressed="false" title="Plansza z góry, figury pokazane z boku – jak na diagramie szachowym"><svg class="ico" aria-hidden="true"><use href="#i-flat"/></svg><span class="lbl">Widok 2D</span></button>
           <button id="btn-auto" type="button" class="tool" aria-pressed="true" title="Po ruchu obracaj planszę do gracza, który ma ruch"><svg class="ico" aria-hidden="true"><use href="#i-rotate"/></svg><span class="lbl">Obrót po ruchu</span></button>
           <button id="btn-free" type="button" class="tool" aria-pressed="false" title="Obracaj planszę palcem lub myszą"><svg class="ico" aria-hidden="true"><use href="#i-move"/></svg><span class="lbl">Swobodny widok</span></button>
         </div>

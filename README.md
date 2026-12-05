@@ -348,7 +348,8 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 - Gra `/szachy` (pliki `szachy.html`, `szachy.js`, `szachy.css`, wspólny `chess-models.js`) na jednym ekranie dla dwóch graczy:
   wybór zestawu → ekran „Twórcy zestawu” (figury z autorami) → partia. Dotknij figurę, potem pole (podświetlone dozwolone ruchy);
   dotknięcie figury pokazuje jej autorów. Zasady z `chess.js` (roszada, bicie w przelocie, promocja z wyborem figury, mat, pat,
-  remisy), cofanie ruchu, notacja po polsku, widok od strony gracza z obrotem po ruchu, z góry albo swobodny.
+  remisy), cofanie ruchu, notacja po polsku, widok od strony gracza z obrotem po ruchu, z góry, swobodny albo 2D (plansza z góry, figury
+  z modeli uczniów położone profilem do góry – jak na diagramie szachowym).
 - Wygląd (Menu → „Wygląd planszy i figur”, okno z próbkami): sześć gotowych stylów – dąb, orzech, klon i heban, marmur zielony,
   marmur czarno-biały, granit. Tekstury generowane w przeglądarce (`chess-board.js`, tablica `BOARD_STYLES` – nowy styl to nowy
   wpis) – bez plików graficznych i licencji. Nauczyciel może ustawić domyślny wygląd zestawu (edytor zestawu → „Wygląd
