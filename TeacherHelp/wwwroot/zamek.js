@@ -1,0 +1,253 @@
+// Zamek szyfrowy – panel przy drzwiach (tablet na ścianie). Uczeń rozwiązuje zadanie z generatora, po dobrej
+// odpowiedzi stuka swoje imię, a nauczyciel widzi na pilocie, kto wszedł. Bez połączenia albo przy zamkniętym
+// wejściu panel pokazuje „Zamek nieczynny”. Panel przedstawia się serwerowi identyfikatorem z localStorage.
+import { generate, isCorrect } from "./zamek-zadania.js";
+
+const BROWSER_KEY = "teacherHelp.doorPanel";
+const MAX_INPUT = 8;
+const NAMES_TIMEOUT_MS = 30_000;
+const OPEN_MS = 3_500;
+const WRONG_MS = 1_800;
+
+const $ = id => document.getElementById(id);
+function storageGet(key) { try { return localStorage.getItem(key); } catch { return null; } }
+function storageSet(key, value) { try { localStorage.setItem(key, value); } catch { /* tryb prywatny */ } }
+
+// Jak w innych grach: getRandomValues działa też po zwykłym HTTP (crypto.randomUUID wymaga HTTPS).
+const browserId = storageGet(BROWSER_KEY) ?? (() => {
+  const id = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, "0")).join("");
+  storageSet(BROWSER_KEY, id);
+  return id;
+})();
+
+let view = null;       // stan z serwera: { open, name, code, settings, waiting: [{ id, label }] }
+let online = false;
+let screen = "off";
+let task = null;
+let input = "";
+let busy = false;      // trwa komunikat (błąd / drzwi otwarte) – klawiatura nie reaguje
+let namesTimer = 0;
+
+// ---------- Dźwięki (Web Audio, bez plików) ----------
+let audio = null;
+function tone(freq, ms, { type = "square", gain = 0.06, delay = 0 } = {}) {
+  try {
+    audio ??= new AudioContext();
+    const t = audio.currentTime + delay / 1000;
+    const osc = audio.createOscillator();
+    const g = audio.createGain();
+    osc.type = type;
+    osc.frequency.value = freq;
+    g.gain.setValueAtTime(gain, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + ms / 1000);
+    osc.connect(g).connect(audio.destination);
+    osc.start(t);
+    osc.stop(t + ms / 1000 + 0.02);
+  } catch { /* bez dźwięku */ }
+}
+const beep = () => tone(1400, 60);
+const buzz = () => { tone(140, 500, { type: "sawtooth", gain: 0.08 }); tone(110, 500, { type: "sawtooth", gain: 0.05, delay: 80 }); };
+const chime = () => [880, 1109, 1319, 1760].forEach((f, i) => tone(f, 260, { type: "sine", gain: 0.12, delay: i * 110 }));
+
+// ---------- Ekrany ----------
+function show(name) {
+  screen = name;
+  for (const s of ["off", "task", "names", "open"]) $(`screen-${s}`).classList.toggle("hidden", s !== name);
+  const led = name === "open" || name === "names" ? "green" : name === "task" ? "amber" : "red";
+  $("led").className = `led led-${led}`;
+  if (name !== "names") clearTimeout(namesTimer);
+}
+
+function renderHeader() {
+  $("panel-name").textContent = view ? `${view.name}` : "Zamek szyfrowy";
+  $("off-code").textContent = view ? `kod ${view.code}` : "";
+}
+
+function renderOff() {
+  $("off-reason").textContent = !online ? "Brak połączenia z serwerem…" : "Poczekaj, aż nauczyciel otworzy wejście";
+}
+
+function newTask() {
+  task = generate(view?.settings ?? {});
+  input = "";
+  renderTask();
+}
+
+function renderTask(message = "") {
+  $("task-prompt").textContent = task.prompt;
+  $("task-unit").textContent = task.unit;
+  const box = $("task-input");
+  box.textContent = input;
+  box.classList.toggle("empty", input === "");
+  $("lcd-msg").textContent = message;
+}
+
+function renderNames() {
+  const waiting = view?.waiting ?? [];
+  $("names").replaceChildren(...waiting.map(s => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = s.label;
+    b.addEventListener("click", () => enter(s));
+    return b;
+  }));
+}
+
+// Stan z serwera: zamknięte → „nieczynny”; otwarte → zadanie (chyba że uczeń jest w trakcie).
+function apply(next) {
+  const wasOpen = !!(view?.open && online);
+  view = next;
+  renderHeader();
+  const open = !!(view?.open && online);
+  if (!open) {
+    busy = false;
+    renderOff();
+    show("off");
+    return;
+  }
+  if (screen === "names") {
+    renderNames();
+    if (!view.waiting.length) openDoor(null);
+  } else if (!wasOpen || screen === "off") {
+    newTask();
+    show("task");
+  }
+}
+
+// ---------- Klawiatura ----------
+function press(key) {
+  if (screen !== "task" || busy) return;
+  beep();
+  if (key === "ok") return submit();
+  if (key === "clear") input = "";
+  else if (key === "back") input = input.slice(0, -1);
+  else if (input.length < MAX_INPUT) {
+    if (key === "," && (input.includes(",") || input === "")) return;
+    if (key !== "," && input === "0") input = "";
+    input += key;
+  }
+  renderTask();
+}
+
+function submit() {
+  if (!input || input.endsWith(",")) return;
+  if (isCorrect(task, input)) {
+    chime();
+    if (!view.waiting.length) return openDoor(null);
+    renderNames();
+    show("names");
+    namesTimer = setTimeout(() => { newTask(); show("task"); }, NAMES_TIMEOUT_MS);
+    return;
+  }
+  busy = true;
+  buzz();
+  const lcd = $("lcd");
+  lcd.classList.add("wrong");
+  $("lcd-status").textContent = "ACCESS DENIED";
+  renderTask(view.settings?.newTaskAfterError ? "Błędny kod – nowe zadanie" : "Błędny kod – spróbuj jeszcze raz");
+  setTimeout(() => {
+    lcd.classList.remove("wrong");
+    $("lcd-status").textContent = "ENTER CODE";
+    busy = false;
+    if (screen !== "task") return;
+    if (view.settings?.newTaskAfterError) newTask();
+    else { input = ""; renderTask(); }
+  }, WRONG_MS);
+}
+
+async function enter(student) {
+  if (busy) return;
+  busy = true;
+  let status;
+  try {
+    status = await connection.invoke("Enter", student.id);
+  } catch {
+    status = "Offline";
+  }
+  busy = false;
+  if (status === "Ok" || status === "AlreadyIn") openDoor(student.label);
+  else if (status === "UnknownStudent") renderNames();
+  // Closed / Offline – przyjdzie nowy stan albo ekran „nieczynny”.
+}
+
+function openDoor(label) {
+  busy = true;
+  $("open-name").textContent = label ?? "";
+  show("open");
+  setTimeout(() => {
+    busy = false;
+    if (view?.open && online) { newTask(); show("task"); }
+    else { renderOff(); show("off"); }
+  }, OPEN_MS);
+}
+
+$("keypad").addEventListener("click", ev => {
+  const key = ev.target.closest("button")?.dataset.key;
+  if (key) press(key);
+});
+$("names-cancel").addEventListener("click", () => { newTask(); show("task"); });
+
+// Klawiatura fizyczna (przydaje się przy testach na komputerze).
+addEventListener("keydown", ev => {
+  const map = { Enter: "ok", Backspace: "back", Escape: "clear", ".": ",", ",": "," };
+  const key = /^\d$/.test(ev.key) ? ev.key : map[ev.key];
+  if (!key) return;
+  ev.preventDefault();
+  const button = $("keypad").querySelector(`[data-key="${CSS.escape(key)}"]`);
+  button?.classList.add("pressed");
+  setTimeout(() => button?.classList.remove("pressed"), 120);
+  press(key);
+});
+
+// Pełny ekran i blokada wygaszania (Wake Lock działa tylko przez HTTPS albo na localhost).
+$("fullscreen").addEventListener("click", () => {
+  if (document.fullscreenElement) document.exitFullscreen?.();
+  else document.documentElement.requestFullscreen?.().catch(() => {});
+});
+let wakeLock = null;
+async function keepAwake() {
+  try { wakeLock = await navigator.wakeLock?.request("screen"); } catch { /* niedostępne */ }
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && !wakeLock) keepAwake(); });
+document.addEventListener("pointerdown", () => { if (!wakeLock) keepAwake(); }, { once: true });
+
+// ---------- Połączenie ----------
+const connection = new signalR.HubConnectionBuilder()
+  .withUrl("hubs/door")
+  .withAutomaticReconnect({ nextRetryDelayInMilliseconds: () => 2000 })
+  .build();
+
+connection.on("panel", apply);
+// Nauczyciel usunął panel – zapisujemy się od nowa (jako „Panel N”).
+connection.on("removed", () => register());
+
+async function register() {
+  try {
+    const result = await connection.invoke("Connect", browserId);
+    online = true;
+    apply(result);
+  } catch {
+    online = false;
+    apply(view);
+  }
+}
+
+connection.onreconnecting(() => { online = false; apply(view); });
+connection.onreconnected(register);
+connection.onclose(() => { online = false; apply(view); setTimeout(start, 3000); });
+
+async function start() {
+  try {
+    await connection.start();
+    await register();
+  } catch {
+    online = false;
+    apply(view);
+    setTimeout(start, 3000);
+  }
+}
+
+renderHeader();
+renderOff();
+show("off");
+start();

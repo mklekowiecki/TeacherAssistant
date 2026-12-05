@@ -30,6 +30,7 @@ nauczyciela z podstroną (np. `/lekcja`).
 | Gra „Mieszamy barwy” (tablica) | `http://localhost/barwy`                 |
 | Gra „Szachy 3D” (tablica)    | `http://localhost/szachy`                    |
 | Uczniowie – Szachy 3D przez sieć | `http://<IP-komputera-nauczyciela>/szachy` (`?partia=KOD`, widz `?ogladaj=KOD`) |
+| Zamek szyfrowy – tablet przy drzwiach | `http://<IP-komputera-nauczyciela>/zamek` |
 | Dzwonek (zegar lekcji, tylko nauczyciel) | `http://localhost/dzwonek`     |
 
 Panel nauczyciela sam pokazuje adresy dla uczniów (z adresami kart sieciowych komputera) przy każdej aplikacji.
@@ -378,6 +379,22 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 - Panel (`#szachy`, sekcja „Partie przez sieć”, na żywo przez `/hubs/chess-teacher`): gracze z oznaczeniem połączenia, stan,
   ostrzeżenia; „Pokaż na tablicy” (tryb widza), „Odłącz” (zwalnia miejsce, ruchy zostają – ktoś może dołączyć z kodem)
   i „Usuń”. Kafelek pokazuje liczbę partii w toku.
+
+**Zamek szyfrowy (tablet przy drzwiach + pilot nauczyciela)**
+- Tablet na ścianie otwiera `/zamek` (pliki `zamek.html`, `zamek.js`, `zamek.css`) – panel jak w domofonie: wyświetlacz,
+  dioda, klawisze 0–9, przecinek, ⌫, ✗ i ✓. Uczeń rozwiązuje zadanie, po dobrej odpowiedzi stuka swoje imię („Imię N.”),
+  panel pokazuje „Drzwi otwarte”. Zamknięte wejście albo brak połączenia z serwerem – „Zamek nieczynny”.
+- Zadania losuje i sprawdza przeglądarka panelu (`zamek-zadania.js`, to zabawa, nie sprawdzian): dodawanie, odejmowanie,
+  mnożenie, dzielenie, długość, masa, czas, pojemność, pieniądze; zakres liczb (20/100/1000/10 000), ułamki dziesiętne
+  i zachowanie po błędzie (to samo zadanie albo nowe) – osobno dla każdej klasy.
+- Panel przedstawia się losowym identyfikatorem z `localStorage`; nowy tablet pojawia się w panelu nauczyciela jako „Panel N”
+  z kodem (4 znaki widoczne na tablecie) i stanem „aktywny / rozłączony”. Nauczyciel nadaje mu nazwę (np. „Sala 12”).
+- Pilot (`#zamek`, hub `/hubs/door-teacher`): wybór klasy i „Otwórz wejście”, zielony komunikat „✓ Anna N. otworzył(a) drzwi”,
+  listy nieobecnych i obecnych (kliknięcie imienia poprawia obecność ręcznie), „Zamknij wejście” czyści obecność.
+  Klasy (`#zamek/klasa/<id>`): lista uczniów wklejona po jednym w wierszu (przycisk zamienia „Nazwisko Imię” → „Imię Nazwisko”),
+  ustawienia zadań i podgląd przykładowych zadań.
+- Zapis: `zapisy/zamek/klasy.json` i `zapisy/zamek/panele.json` (`Session/DoorLockService.cs`) – klasy, panele i obecność
+  przetrwają restart serwera. Panel dostaje tylko skrócone imiona („Anna N.”, przy powtórkach „Anna Ko.”).
 
 **Gra „Budżet domowy” (scenariusz 6 harcerskiego tutoringu)**
 - Osobna aplikacja w panelu (kafelek „Budżet domowy”); uczniowie wchodzą na `/budzet` (plik `budzet.html`).

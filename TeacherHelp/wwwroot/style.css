@@ -1614,3 +1614,64 @@ button.menu-item.danger { color: var(--danger); }
 .chess-online.on { color: var(--done); }
 .chess-flag { color: var(--danger); font-size: .85rem; font-weight: 600; }
 @media (max-width: 900px) { .chess-editor { grid-template-columns: 1fr; } .chess-preview-card { position: static; } }
+
+/* ---------- Zamek szyfrowy (pilot nauczyciela) ---------- */
+.door-card { max-width: 1000px; margin: 0 auto 16px; }
+.door-panels, .door-classes { display: grid; gap: 12px; }
+.door-panel { border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; display: grid; gap: 12px; }
+.door-panel.is-open { border-color: var(--done); box-shadow: inset 4px 0 0 var(--done); }
+.door-panel-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.door-panel-title { display: flex; align-items: center; gap: 10px; flex: 1; flex-wrap: wrap; min-width: 0; }
+.door-panel-title b { font-size: 1.1rem; }
+.door-panel-tools { display: flex; gap: 6px; }
+.door-code { font-family: ui-monospace, Consolas, monospace; font-size: .85rem; }
+.live-pill.door-offline { background: var(--bar-bg); color: var(--muted); }
+.door-open-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.door-open-row .spacer { flex: 1; }
+.door-select { font: inherit; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); min-height: 40px; }
+.door-note { margin: 0; font-size: .88rem; }
+.door-flash {
+  padding: 12px 16px; border-radius: 10px; background: var(--done); color: #fff; font-size: 1.15rem;
+  animation: door-flash-in .3s ease-out;
+}
+@keyframes door-flash-in { from { transform: scale(.96); opacity: 0; } }
+.door-lists { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.door-lists h4 { margin: 0 0 8px; display: flex; align-items: center; gap: 8px; }
+.door-count { display: inline-grid; place-items: center; min-width: 26px; height: 22px; padding: 0 7px; border-radius: 999px;
+  background: var(--done-bg); color: var(--done); font-size: .8rem; }
+.door-count.absent { background: var(--warn-bg); color: var(--warn); }
+.door-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+button.door-chip {
+  min-height: 32px; padding: 4px 12px; border-radius: 999px; font-weight: 600; font-size: .9rem;
+  background: var(--warn-bg); color: var(--warn); border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent);
+}
+button.door-chip.present { background: var(--done-bg); color: var(--done); border-color: color-mix(in srgb, var(--done) 40%, transparent); }
+button.door-chip:hover:not(:disabled) { filter: none; border-color: currentColor; }
+.door-all { margin: 0; color: var(--done); font-weight: 600; }
+.door-class-row {
+  display: flex; align-items: center; gap: 14px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px;
+  color: var(--text); text-decoration: none;
+}
+.door-class-row:hover { border-color: var(--accent); }
+.door-class-row .muted { flex: 1; }
+.door-class-edit { color: var(--accent); font-weight: 600; }
+.door-form { display: grid; gap: 14px; }
+.door-field { display: grid; gap: 6px; font-weight: 600; }
+.door-field input, .door-field textarea { font: inherit; font-weight: 400; }
+.door-field textarea { padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); resize: vertical; }
+.door-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.door-settings { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin: 0; gap: 10px; }
+.door-settings legend { padding: 0 6px; }
+.door-topics { display: grid; gap: 4px; }
+.door-check { display: flex; align-items: center; gap: 8px; font-weight: 400; cursor: pointer; }
+.door-check input { width: 18px; height: 18px; margin: 0; }
+.door-inline { display: flex; align-items: center; gap: 10px; font-weight: 400; flex-wrap: wrap; }
+.door-inline select { font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); }
+.door-radio { display: grid; gap: 4px; font-weight: 400; }
+.door-samples { background: var(--bar-bg); border-radius: 8px; padding: 10px 12px; font-weight: 400; }
+.door-samples ul { margin: 6px 0 0; padding-left: 20px; }
+.door-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.door-row .spacer { flex: 1; }
+@media (max-width: 720px) {
+  .door-lists, .door-columns { grid-template-columns: 1fr; }
+}

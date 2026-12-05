@@ -1,0 +1,55 @@
+using TeacherHelp.Session;
+
+namespace TeacherHelp.Endpoints;
+
+public sealed record DoorClassRequest(string? Name, List<string?>? Students, DoorSettings? Settings);
+public sealed record DoorPanelRequest(string? Name);
+public sealed record DoorOpenRequest(string? ClassId);
+
+/// <summary>
+/// „Zamek szyfrowy” – pilot nauczyciela (za hasłem): klasy z listami uczniów i ustawieniami zadań,
+/// panele przy drzwiach (nazwa, otwarcie wejścia dla klasy, zamknięcie) i ręczna poprawka obecności.
+/// </summary>
+internal static class DoorEndpoints
+{
+    public static IEndpointRouteBuilder MapDoorEndpoints(this IEndpointRouteBuilder secured)
+    {
+        var door = secured.MapGroup("/door");
+
+        var classes = door.MapGroup("/classes");
+        classes.MapGet("", (DoorLockService doors) => Results.Ok(doors.Classes()));
+        classes.MapGet("/{id}", (string id, DoorLockService doors) =>
+            doors.GetClass(id) is { } c ? Results.Ok(c) : Results.NotFound());
+        classes.MapPost("", (DoorClassRequest body, DoorLockService doors) =>
+            Save(() => doors.SaveClass(null, body.Name, body.Students, body.Settings)));
+        classes.MapPut("/{id}", (string id, DoorClassRequest body, DoorLockService doors) =>
+            Save(() => doors.SaveClass(id, body.Name, body.Students, body.Settings)));
+        classes.MapDelete("/{id}", (string id, DoorLockService doors) =>
+            doors.DeleteClass(id) ? Results.NoContent() : Results.NotFound());
+
+        var panels = door.MapGroup("/panels");
+        panels.MapPut("/{id}", (string id, DoorPanelRequest body, DoorLockService doors) =>
+        {
+            try { return doors.RenamePanel(id, body.Name) ? Results.NoContent() : Results.NotFound(); }
+            catch (ArgumentException e) { return Results.BadRequest(e.Message); }
+        });
+        panels.MapDelete("/{id}", (string id, DoorLockService doors) =>
+            doors.DeletePanel(id) ? Results.NoContent() : Results.NotFound());
+        panels.MapPost("/{id}/open", (string id, DoorOpenRequest body, DoorLockService doors) =>
+            body.ClassId is { } classId && doors.Open(id, classId) ? Results.NoContent() : Results.NotFound());
+        panels.MapPost("/{id}/close", (string id, DoorLockService doors) =>
+            doors.Close(id) ? Results.NoContent() : Results.NotFound());
+        panels.MapPost("/{id}/present/{studentId}", (string id, string studentId, DoorLockService doors) =>
+            doors.Mark(id, studentId) ? Results.NoContent() : Results.NotFound());
+        panels.MapDelete("/{id}/present/{studentId}", (string id, string studentId, DoorLockService doors) =>
+            doors.Unmark(id, studentId) ? Results.NoContent() : Results.NotFound());
+
+        return secured;
+    }
+
+    private static IResult Save(Func<DoorClass?> save)
+    {
+        try { return save() is { } c ? Results.Ok(c) : Results.NotFound(); }
+        catch (ArgumentException e) { return Results.BadRequest(e.Message); }
+    }
+}

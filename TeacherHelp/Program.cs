@@ -57,6 +57,9 @@ builder.Services.AddSingleton(sp => new ChessSetStore(Path.Combine(savesPath, "s
 builder.Services.AddSingleton(sp => new ChessGameService(Path.Combine(savesPath, "szachy-partie"),
     sp.GetRequiredService<ChessSetStore>(), sp.GetRequiredService<TimeProvider>()));
 builder.Services.AddHostedService<ChessGameNotifier>();
+// Zamek szyfrowy: klasy, panele przy drzwiach i obecność w zamek/*.json – przetrwają restart serwera.
+builder.Services.AddSingleton(sp => new DoorLockService(Path.Combine(savesPath, "zamek"), sp.GetRequiredService<TimeProvider>()));
+builder.Services.AddHostedService<DoorNotifier>();
 builder.Services.AddSignalR()
     .AddJsonProtocol(o => o.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services
@@ -114,6 +117,7 @@ var pages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     ["/statki"] = "/statki.html",
     ["/barwy"] = "/barwy.html",
     ["/szachy"] = "/szachy.html",
+    ["/zamek"] = "/zamek.html",
     ["/dzwonek"] = "/dzwonek.html",
     ["/nauczyciel"] = "/teacher.html",
 };
@@ -147,6 +151,8 @@ app.MapHub<BudgetStudentHub>("/hubs/budget");
 app.MapHub<BudgetTeacherHub>("/hubs/budget-teacher");
 app.MapHub<ChessHub>("/hubs/chess");
 app.MapHub<ChessTeacherHub>("/hubs/chess-teacher");
+app.MapHub<DoorPanelHub>("/hubs/door");
+app.MapHub<DoorTeacherHub>("/hubs/door-teacher");
 
 // Endpointy API â€“ kaÅ¼da grupa w osobnym pliku w Endpoints/.
 var teacher = app.MapGroup("/api/teacher");
@@ -159,6 +165,7 @@ secured.MapRoomEndpoints().MapGroup("/{room:room}").MapLessonEndpoints();
 secured.MapSurveyEndpoints();
 secured.MapBudgetEndpoints();
 secured.MapChessTeacherEndpoints();
+secured.MapDoorEndpoints();
 // Szachy 3D: lista kompletnych zestawów i modele bez logowania – gra na tablicy działa jak inne gry.
 app.MapChessPublicEndpoints();
 

@@ -1,0 +1,134 @@
+using TeacherHelp.Session;
+
+namespace TeacherHelp.Tests;
+
+public class DoorLockServiceTests : IDisposable
+{
+    private const string PanelId = "0123456789abcdef0123456789abcdef";
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "TeacherHelpTests", Guid.NewGuid().ToString("N"));
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_root)) Directory.Delete(_root, true);
+    }
+
+    private static DoorClass AddClass(DoorLockService doors, params string[] students) =>
+        doors.SaveClass(null, "4a", students, DoorSettings.Default)!;
+
+    [Fact]
+    public void New_panel_is_registered_closed_with_next_free_name()
+    {
+        var doors = new DoorLockService(_root);
+        var view = doors.Connect("c1", PanelId)!;
+
+        Assert.Equal("Panel 1", view.Name);
+        Assert.Equal("0123", view.Code);
+        Assert.False(view.Open);
+        Assert.True(doors.Dashboard().Panels.Single().Online);
+        Assert.Null(doors.Connect("c2", "nie-hex"));
+
+        doors.Disconnect("c1");
+        Assert.False(doors.Dashboard().Panels.Single().Online);
+    }
+
+    [Fact]
+    public void Student_enters_once_and_leaves_absent_list()
+    {
+        var doors = new DoorLockService(_root);
+        doors.Connect("c1", PanelId);
+        var cls = AddClass(doors, "Anna Nowak", "Jan Kowalski");
+        var ania = cls.Students.Single(s => s.Name == "Anna Nowak").Id;
+
+        Assert.Equal(DoorEnterStatus.Closed, doors.Enter(PanelId, ania));
+        Assert.True(doors.Open(PanelId, cls.Id));
+        Assert.Equal(["Anna N.", "Jan K."], doors.PanelView(PanelId)!.Waiting.Select(s => s.Label));
+
+        string? entered = null;
+        doors.Entered += (_, label) => entered = label;
+        Assert.Equal(DoorEnterStatus.Ok, doors.Enter(PanelId, ania));
+        Assert.Equal("Anna N.", entered);
+        Assert.Equal(DoorEnterStatus.AlreadyIn, doors.Enter(PanelId, ania));
+        Assert.Equal(DoorEnterStatus.UnknownStudent, doors.Enter(PanelId, "obcy"));
+
+        var panel = doors.Dashboard().Panels.Single();
+        Assert.Equal(["Anna Nowak"], panel.Present.Select(p => p.Name));
+        Assert.Equal(["Jan Kowalski"], panel.Absent.Select(p => p.Name));
+        Assert.Equal(["Jan K."], doors.PanelView(PanelId)!.Waiting.Select(s => s.Label));
+    }
+
+    [Fact]
+    public void Attendance_survives_restart_and_reopen_starts_from_zero()
+    {
+        var doors = new DoorLockService(_root);
+        doors.Connect("c1", PanelId);
+        var cls = AddClass(doors, "Anna Nowak");
+        doors.Open(PanelId, cls.Id);
+        doors.Enter(PanelId, cls.Students[0].Id);
+
+        var restarted = new DoorLockService(_root);
+        Assert.Single(restarted.Dashboard().Panels.Single().Present);
+        Assert.False(restarted.Dashboard().Panels.Single().Online);
+
+        restarted.Open(PanelId, cls.Id);
+        Assert.Empty(restarted.Dashboard().Panels.Single().Present);
+        restarted.Close(PanelId);
+        Assert.False(restarted.PanelView(PanelId)!.Open);
+    }
+
+    [Fact]
+    public void Editing_class_keeps_ids_of_remaining_students_and_drops_removed_from_attendance()
+    {
+        var doors = new DoorLockService(_root);
+        doors.Connect("c1", PanelId);
+        var cls = AddClass(doors, "Anna Nowak", "Jan Kowalski");
+        doors.Open(PanelId, cls.Id);
+        foreach (var s in cls.Students) doors.Enter(PanelId, s.Id);
+
+        var edited = doors.SaveClass(cls.Id, "4a", ["  anna   nowak ", "Ola Wiśniewska"], DoorSettings.Default)!;
+        Assert.Equal(cls.Students[0].Id, edited.Students[0].Id);
+        var panel = doors.Dashboard().Panels.Single();
+        Assert.Equal([cls.Students[0].Id], panel.Present.Select(p => p.Id));
+        Assert.Equal(["Ola Wiśniewska"], panel.Absent.Select(p => p.Name));
+    }
+
+    [Fact]
+    public void Deleting_open_class_closes_the_door()
+    {
+        var doors = new DoorLockService(_root);
+        doors.Connect("c1", PanelId);
+        var cls = AddClass(doors, "Anna Nowak");
+        doors.Open(PanelId, cls.Id);
+
+        Assert.True(doors.DeleteClass(cls.Id));
+        Assert.False(doors.PanelView(PanelId)!.Open);
+    }
+
+    [Fact]
+    public void Invalid_settings_are_rejected()
+    {
+        var doors = new DoorLockService(_root);
+        Assert.Throws<ArgumentException>(() => doors.SaveClass(null, "4a", [], new DoorSettings([], 100, false, false)));
+        Assert.Throws<ArgumentException>(() => doors.SaveClass(null, "4a", [], new DoorSettings(["add"], 5, false, false)));
+        Assert.Throws<ArgumentException>(() => doors.SaveClass(null, " ", [], DoorSettings.Default));
+        var saved = doors.SaveClass(null, "4a", [], new DoorSettings(["time", "nieznany", "add"], 20, true, true))!;
+        Assert.Equal(["add", "time"], saved.Settings.Topics);
+    }
+
+    [Fact]
+    public void Labels_are_extended_until_unique()
+    {
+        var students = new List<DoorStudent>
+        {
+            new("1", "Anna Kowalska"), new("2", "Anna Krawczyk"), new("3", "Jan Nowak"), new("4", "Ola"),
+            new("5", "Piotr Lis"), new("6", "Piotr Lis"), new("7", "Jan Maria Wójcik"),
+        };
+        var labels = DoorLockService.Labels(students);
+        Assert.Equal("Anna Ko.", labels["1"]);
+        Assert.Equal("Anna Kr.", labels["2"]);
+        Assert.Equal("Jan N.", labels["3"]);
+        Assert.Equal("Ola", labels["4"]);
+        Assert.Equal("Piotr Lis", labels["5"]);
+        Assert.Equal("Piotr Lis (2)", labels["6"]);
+        Assert.Equal("Jan W.", labels["7"]);
+    }
+}

@@ -79,6 +79,12 @@
             <span class="app-desc">Ankieta na koniec lekcji – uczniowie oceniają tematy w skali 1–5</span>
             <span id="tile-info-ankieta" class="app-info"></span>
           </a>
+          <a href="#zamek" class="app-tile">
+            <span class="app-icon tone-teal" aria-hidden="true"><svg><use href="#i-lock"/></svg></span>
+            <span class="app-name">Zamek szyfrowy</span>
+            <span class="app-desc">Tablet przy drzwiach: uczeń wchodzi po rozwiązaniu zadania (działania, jednostki), a Ty widzisz, kogo brakuje</span>
+            <span id="tile-info-zamek" class="app-info"></span>
+          </a>
           <a href="dzwonek" target="_blank" rel="noopener" class="app-tile">
             <span class="app-icon tone-amber" aria-hidden="true"><svg><use href="#i-dzwonek"/></svg></span>
             <span class="app-name">Dzwonek</span>
@@ -608,6 +614,76 @@
           listę „Do omówienia” – pytania, na które padły błędne odpowiedzi. Stan gry zapisuje się w przeglądarce.</p>
         <a href="wyscig" target="_blank" rel="noopener" class="button-link">Otwórz grę</a>
       </div>
+    </section>
+
+    <!-- Aplikacja: Zamek szyfrowy – pilot paneli przy drzwiach i klasy (panel jest pod /zamek) -->
+    <section id="app-door" class="hidden">
+      <section id="door-main" class="hidden">
+        <div class="card door-card">
+          <div class="chess-head">
+            <div>
+              <h2>Panele przy drzwiach</h2>
+              <p class="muted">Tablet przy drzwiach otwiera adres <code>/zamek</code> i pojawia się tu jako nowy panel (nadaj mu nazwę, np. „Sala 12”).
+                Przed lekcją wybierz klasę i otwórz wejście: uczeń rozwiązuje zadanie, stuka swoje imię, a tu widzisz, kogo jeszcze brakuje.</p>
+            </div>
+            <a class="button-link secondary-link" href="zamek" target="_blank" rel="noopener">Otwórz panel</a>
+          </div>
+          <div id="door-panels" class="door-panels"></div>
+        </div>
+        <div class="card door-card">
+          <div class="chess-head">
+            <div>
+              <h2>Klasy</h2>
+              <p class="muted">Lista uczniów (panel pokazuje tylko imię i pierwszą literę nazwiska) i rodzaje zadań – osobno dla każdej klasy.</p>
+            </div>
+            <a class="button-link" href="#zamek/klasa/nowa"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg> Nowa klasa</a>
+          </div>
+          <div id="door-classes" class="door-classes"></div>
+        </div>
+      </section>
+
+      <section id="door-class" class="hidden">
+        <form id="door-class-form" class="card door-card door-form">
+          <div class="chess-head">
+            <h2 id="door-class-title">Nowa klasa</h2>
+            <a href="#zamek" class="button-link secondary-link">← Wróć</a>
+          </div>
+          <label class="door-field">Nazwa klasy
+            <input id="door-name" required maxlength="60" placeholder="np. 4a">
+          </label>
+          <div class="door-columns">
+            <div class="door-field">
+              <span>Uczniowie – jeden w wierszu <span id="door-students-count" class="muted"></span></span>
+              <textarea id="door-students" rows="14" placeholder="Anna Nowak&#10;Jan Kowalski&#10;…"></textarea>
+              <div class="door-row">
+                <button id="door-swap" type="button" class="btn-ghost">Zamień „Nazwisko Imię” → „Imię Nazwisko”</button>
+              </div>
+              <p class="muted door-note">Listę można wkleić z dziennika. Panel pokaże np. „Anna N.”.</p>
+            </div>
+            <fieldset id="door-settings" class="door-field door-settings">
+              <legend>Zadania na panelu</legend>
+              <div id="door-topics" class="door-topics"></div>
+              <label class="door-inline">Zakres liczb w działaniach <select id="door-range"></select></label>
+              <label class="door-check"><input id="door-decimals" type="checkbox"> Ułamki dziesiętne (np. 2,5 m = ? cm, 1,2 + 3,4)</label>
+              <div class="door-radio">
+                <span>Po błędnej odpowiedzi:</span>
+                <label class="door-check"><input id="door-after-same" name="door-after" type="radio" checked> to samo zadanie – próbuje do skutku</label>
+                <label class="door-check"><input id="door-after-new" name="door-after" type="radio"> nowe zadanie</label>
+              </div>
+              <div class="door-samples">
+                <div class="door-row"><b>Przykładowe zadania</b> <button id="door-samples-more" type="button" class="btn-ghost">Losuj inne</button></div>
+                <ul id="door-samples"></ul>
+              </div>
+            </fieldset>
+          </div>
+          <div id="door-class-error" class="error"></div>
+          <div class="door-row">
+            <button type="submit">Zapisz klasę</button>
+            <span class="spacer"></span>
+            <button id="door-class-delete" type="button" class="danger">Usuń klasę</button>
+          </div>
+        </form>
+      </section>
     </section>
 
     <!-- Aplikacja: Szachy 3D – konfigurator zestawów figur (gra jest pod /szachy) -->

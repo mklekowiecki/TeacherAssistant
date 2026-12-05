@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#15181d">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Zamek szyfrowy</title>
+  <link rel="stylesheet" href="zamek.css">
+</head>
+<body>
+  <!-- Panel przy drzwiach na całym ekranie poziomego tabletu: wyświetlacz po lewej, klawiatura jak w domofonie po prawej. -->
+  <main class="housing" id="housing">
+    <div class="top">
+      <span id="led" class="led led-red" aria-hidden="true"></span>
+      <span id="panel-name" class="panel-name"></span>
+      <span id="off-code" class="panel-code"></span>
+      <button id="fullscreen" class="corner" type="button" title="Pełny ekran" aria-label="Pełny ekran">⛶</button>
+    </div>
+
+    <!-- Wejście zamknięte albo brak połączenia -->
+    <section id="screen-off" class="screen">
+      <div class="lcd lcd-off lcd-full">
+        <svg class="lock" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        <div class="lcd-huge">LOCKED</div>
+        <div class="lcd-big">Zamek nieczynny</div>
+        <div id="off-reason" class="lcd-small"></div>
+      </div>
+    </section>
+
+    <!-- Zadanie i klawiatura -->
+    <section id="screen-task" class="screen hidden">
+      <div id="lcd" class="lcd lcd-task-box">
+        <div id="lcd-status" class="lcd-status">ENTER CODE</div>
+        <div class="lcd-label">Rozwiąż zadanie – wynik to kod do drzwi</div>
+        <div class="lcd-task">
+          <span id="task-prompt"></span>
+          <span class="eq">=</span>
+          <span id="task-input" class="input"></span>
+          <span id="task-unit" class="unit"></span>
+        </div>
+        <div id="lcd-msg" class="lcd-msg"></div>
+      </div>
+      <div id="keypad" class="keypad">
+        <button type="button" data-key="1">1</button>
+        <button type="button" data-key="2">2</button>
+        <button type="button" data-key="3">3</button>
+        <button type="button" data-key="4">4</button>
+        <button type="button" data-key="5">5</button>
+        <button type="button" data-key="6">6</button>
+        <button type="button" data-key="7">7</button>
+        <button type="button" data-key="8">8</button>
+        <button type="button" data-key="9">9</button>
+        <button type="button" data-key=",">,</button>
+        <button type="button" data-key="0">0</button>
+        <button type="button" data-key="back" aria-label="Usuń ostatnią cyfrę">⌫</button>
+        <button type="button" data-key="clear" class="key-no" aria-label="Wyczyść">✗</button>
+        <button type="button" data-key="ok" class="key-ok" aria-label="Zatwierdź">✓</button>
+      </div>
+    </section>
+
+    <!-- Kod poprawny: wybór imienia -->
+    <section id="screen-names" class="screen hidden">
+      <div class="lcd lcd-ok lcd-side">
+        <svg class="lock" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+        <div class="lcd-huge">ACCESS GRANTED</div>
+        <div class="lcd-small">Stuknij swoje imię</div>
+        <button id="names-cancel" type="button" class="cancel">Anuluj</button>
+      </div>
+      <div id="names" class="names"></div>
+    </section>
+
+    <!-- Drzwi otwarte -->
+    <section id="screen-open" class="screen hidden">
+      <div class="lcd lcd-ok lcd-full lcd-open">
+        <svg class="lock" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>
+        <div class="lcd-huge lcd-welcome">WELCOME</div>
+        <div id="open-name" class="lcd-big"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="lib/signalr.min.js"></script>
+  <script type="module" src="zamek.js"></script>
+</body>
+</html>
