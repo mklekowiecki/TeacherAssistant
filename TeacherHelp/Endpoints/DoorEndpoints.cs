@@ -39,6 +39,8 @@ internal static class DoorEndpoints
             body.ClassId is { } classId && doors.Open(id, classId) ? Results.NoContent() : Results.NotFound());
         panels.MapPost("/{id}/close", (string id, DoorLockService doors) =>
             doors.Close(id) ? Results.NoContent() : Results.NotFound());
+        panels.MapPost("/{id}/new-task", (string id, DoorLockService doors) =>
+            doors.NewTask(id) ? Results.NoContent() : Results.NotFound());
         panels.MapPost("/{id}/present/{studentId}", (string id, string studentId, DoorLockService doors) =>
             doors.Mark(id, studentId) ? Results.NoContent() : Results.NotFound());
         panels.MapDelete("/{id}/present/{studentId}", (string id, string studentId, DoorLockService doors) =>

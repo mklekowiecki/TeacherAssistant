@@ -134,3 +134,29 @@ body {
   .live { flex-direction: column; }
   .status { flex: 1.2; }
 }
+
+/* Pasek ostatniej próby nad listą nieobecnych – kolor jak duży kafelek statusów. */
+.mini {
+  flex: none; display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; padding: clamp(8px, 1.8vh, 16px) 20px;
+  border-radius: 14px; border: 3px solid var(--edge); transition: background-color .25s, border-color .25s;
+}
+.mini b { font-size: clamp(1.2rem, 4.6vh, 2.6rem); font-weight: 900; letter-spacing: .03em; }
+.mini span { font-size: clamp(.95rem, 2.8vh, 1.5rem); font-family: ui-monospace, Consolas, monospace; opacity: .92; }
+.mini.idle { background: var(--surface); color: var(--muted); }
+.mini.idle b { font-weight: 700; letter-spacing: 0; }
+.mini.denied { background: var(--red); border-color: #ff8a87; color: #fff; animation: flash .5s; }
+.mini.granted { background: var(--green-dark); border-color: var(--green); color: #fff; }
+.mini.welcome { background: var(--green); border-color: #8ef0b8; color: #fff; animation: flash .5s; }
+
+/* Bieżące zadanie na panelu przy drzwiach (z odpowiedzią). */
+.now {
+  flex: none; display: flex; align-items: baseline; gap: 10px 20px; flex-wrap: wrap; padding: clamp(8px, 1.6vh, 14px) 20px;
+  border-radius: 14px; background: #0c1610; border: 2px solid #1f3a2a; color: #7dffb0;
+}
+.now-label { font-size: clamp(.8rem, 2vh, 1rem); text-transform: uppercase; letter-spacing: .08em; color: #4f9a70; }
+.now-task { font: 700 clamp(1.3rem, 5vh, 2.8rem) ui-monospace, Consolas, monospace; text-shadow: 0 0 8px rgba(125,255,176,.35); }
+.now-answer { margin-left: auto; font-size: clamp(.95rem, 2.6vh, 1.4rem); color: #9fdcb8; }
+.now-answer b { font-family: ui-monospace, Consolas, monospace; color: #fff; }
+.now.fresh { animation: flash .5s; }
+.now-reroll { align-self: center; }
+.now-reroll:disabled { opacity: .5; }

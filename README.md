@@ -394,10 +394,13 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   listy nieobecnych i obecnych (kliknięcie imienia poprawia obecność ręcznie), „Zamknij wejście” czyści obecność.
   Klasy (`#zamek/klasa/<id>`): lista uczniów wklejona po jednym w wierszu (przycisk zamienia „Nazwisko Imię” → „Imię Nazwisko”),
   ustawienia zadań i podgląd przykładowych zadań.
-- Monitor nauczyciela na drugim tablecie: `/zamek-nauczyciel` (pliki `zamek-nauczyciel.*`, za hasłem nauczyciela). Każda próba
-  z panelu zmienia duży kafelek: czerwony ACCESS DENIED (z zadaniem i błędną odpowiedzią), zielony ACCESS GRANTED, a po wyborze
-  imienia WELCOME + imię. Obok liczniki „weszło / brakuje” i lista ostatnich prób. „Koniec – kto nie wszedł?” pokazuje
-  dużą listę nieobecnych (kopiowanie do schowka, „Zamknij wejście” – lista zostaje na ekranie). Wejście można też otworzyć z monitora.
+- Monitor nauczyciela na drugim tablecie: `/zamek-nauczyciel` (pliki `zamek-nauczyciel.*`, za hasłem nauczyciela). Domyślnie od razu
+  pokazuje dużą listę osób, które jeszcze nie weszły (zmienia się na żywo), a nad nią pasek ostatniej próby w kolorze: czerwony
+  ACCESS DENIED (z zadaniem i błędną odpowiedzią), zielony ACCESS GRANTED, WELCOME + imię. Przycisk „Pokaż statusy” przełącza
+  na duży kafelek statusu z licznikami „weszło / brakuje” i listą ostatnich prób; po każdym otwarciu monitor zaczyna od listy.
+  Przy liście: kopiowanie do schowka i „Zamknij wejście” – lista zostaje na ekranie do „OK”. Wejście można też otworzyć z monitora.
+  Nad statusem pasek „Zadanie na drzwiach” z odpowiedzią i przyciskiem „Przelosuj” – panel losuje inne zadanie
+  (`POST /api/teacher/door/panels/{id}/new-task`); gdy uczeń wybiera już imię, polecenie jest pomijane.
 - Powrót (np. z toalety): po dobrej odpowiedzi uczeń, który już wszedł, stuka „↩ Wracam do klasy” – bez imienia; monitor
   pokazuje WELCOME „Powrót”, obecność się nie zmienia. Próby i powroty nie są zapisywane (tylko na żywo).
 - Zapis: `zapisy/zamek/klasy.json` i `zapisy/zamek/panele.json` (`Session/DoorLockService.cs`) – klasy, panele i obecność

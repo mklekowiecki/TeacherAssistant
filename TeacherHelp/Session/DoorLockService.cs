@@ -32,9 +32,12 @@ public sealed record DoorPanelView(string Id, string Name, string Code, bool Ope
 
 public sealed record DoorAttendee(string Id, string Name, string Label);
 
-/// <summary>Panel na pulpicie nauczyciela: obecni (w kolejności wejścia) i nieobecni.</summary>
+/// <summary>Panel na pulpicie nauczyciela: obecni (w kolejności wejścia), nieobecni i zadanie na ekranie panelu.</summary>
 public sealed record DoorPanelDashboard(string Id, string Name, string Code, bool Online, string? ClassId, string? ClassName,
-    DateTime? Opened, IReadOnlyList<DoorAttendee> Present, IReadOnlyList<DoorAttendee> Absent);
+    DateTime? Opened, IReadOnlyList<DoorAttendee> Present, IReadOnlyList<DoorAttendee> Absent, DoorTask? Task = null);
+
+/// <summary>Zadanie, które panel pokazuje teraz („4 cm 2 mm = ? mm”), z odpowiedzią dla nauczyciela.</summary>
+public sealed record DoorTask(string Text, string Answer);
 
 public sealed record DoorDashboard(IReadOnlyList<DoorPanelDashboard> Panels, IReadOnlyList<DoorClassSummary> Classes);
 
@@ -74,6 +77,8 @@ public sealed class DoorLockService
     private List<DoorPanel> _panels;
     /// <summary>Połączenia SignalR paneli: connectionId → id panelu.</summary>
     private readonly Dictionary<string, string> _connections = [];
+    /// <summary>Bieżące zadanie na ekranie panelu (tylko w pamięci – po restarcie panel wyśle je od nowa).</summary>
+    private readonly Dictionary<string, DoorTask> _tasks = [];
 
     /// <summary>Zmiana stanu panelu (id panelu) – panel i pulpit nauczyciela dostają nowy widok.</summary>
     public event Action<string>? PanelChanged;
@@ -87,6 +92,10 @@ public sealed class DoorLockService
     public event Action<string, bool, string>? Attempted;
     /// <summary>Anonimowy powrót (np. z toalety): kod dobry, uczeń już był na liście – bez imienia.</summary>
     public event Action<string>? Returned;
+    /// <summary>Panel pokazał nowe zadanie (id panelu, zadanie) – monitor nauczyciela je wyświetla.</summary>
+    public event Action<string, DoorTask>? TaskShown;
+    /// <summary>Nauczyciel chce innego zadania na panelu (id panelu) – panel losuje nowe.</summary>
+    public event Action<string>? NewTaskRequested;
 
     public const int MaxAttemptLength = 80;
 
@@ -235,6 +244,7 @@ public sealed class DoorLockService
         lock (_lock)
         {
             if (_panels.RemoveAll(p => p.Id == panelId) == 0) return false;
+            _tasks.Remove(panelId);
             Write(_panelsFile, _panels);
         }
         PanelRemoved?.Invoke(panelId);
@@ -246,11 +256,18 @@ public sealed class DoorLockService
     public bool Open(string panelId, string classId)
     {
         lock (_lock)
+        {
             if (_classes.All(c => c.Id != classId)) return false;
+            _tasks.Remove(panelId);
+        }
         return Update(panelId, p => p with { OpenClassId = classId, Present = [], Opened = Now });
     }
 
-    public bool Close(string panelId) => Update(panelId, Closed);
+    public bool Close(string panelId)
+    {
+        lock (_lock) _tasks.Remove(panelId);
+        return Update(panelId, Closed);
+    }
 
     /// <summary>Uczeń rozwiązał zadanie i wybrał swoje imię na panelu.</summary>
     public DoorEnterStatus Enter(string panelId, string? studentId)
@@ -278,12 +295,44 @@ public sealed class DoorLockService
     /// </summary>
     public bool Attempt(string panelId, bool ok, string? text)
     {
-        var clean = string.Join(' ', (text ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-        if (clean.Length > MaxAttemptLength) clean = clean[..MaxAttemptLength];
+        var clean = Short(text);
         lock (_lock)
             if (_panels.FirstOrDefault(p => p.Id == panelId) is not { } panel || ClassOf(panel) is null) return false;
         Attempted?.Invoke(panelId, ok, clean);
         return true;
+    }
+
+    /// <summary>
+    /// Panel pokazał nowe zadanie – monitor nauczyciela widzi je razem z odpowiedzią. False – wejście zamknięte.
+    /// </summary>
+    public bool ShowTask(string panelId, string? text, string? answer)
+    {
+        var task = new DoorTask(Short(text), Short(answer));
+        lock (_lock)
+        {
+            if (_panels.FirstOrDefault(p => p.Id == panelId) is not { } panel || ClassOf(panel) is null) return false;
+            _tasks[panelId] = task;
+        }
+        TaskShown?.Invoke(panelId, task);
+        return true;
+    }
+
+    /// <summary>
+    /// Nauczyciel przelosowuje zadanie z monitora (np. za trudne). Panel dostaje polecenie i pokazuje nowe zadanie,
+    /// a potem zgłasza je przez <see cref="ShowTask"/>. False – nie ma takiego panelu albo wejście jest zamknięte.
+    /// </summary>
+    public bool NewTask(string panelId)
+    {
+        lock (_lock)
+            if (_panels.FirstOrDefault(p => p.Id == panelId) is not { } panel || ClassOf(panel) is null) return false;
+        NewTaskRequested?.Invoke(panelId);
+        return true;
+    }
+
+    private static string Short(string? value)
+    {
+        var text = string.Join(' ', (value ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return text.Length > MaxAttemptLength ? text[..MaxAttemptLength] : text;
     }
 
     /// <summary>
@@ -334,7 +383,8 @@ public sealed class DoorLockService
                 var absent = cls.Students.Where(s => !p.Present.Contains(s.Id))
                     .Select(s => new DoorAttendee(s.Id, s.Name, labels[s.Id]))
                     .OrderBy(s => s.Name, StringComparer.Create(new("pl-PL"), true)).ToList();
-                return new DoorPanelDashboard(p.Id, p.Name, CodeOf(p.Id), online.Contains(p.Id), cls.Id, cls.Name, p.Opened, present, absent);
+                return new DoorPanelDashboard(p.Id, p.Name, CodeOf(p.Id), online.Contains(p.Id), cls.Id, cls.Name, p.Opened, present, absent,
+                    _tasks.GetValueOrDefault(p.Id));
             }).ToList();
             var classes = _classes.OrderBy(c => c.Name, StringComparer.Create(new("pl-PL"), true))
                 .Select(c => new DoorClassSummary(c.Id, c.Name, c.Students.Count)).ToList();

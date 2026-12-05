@@ -1,7 +1,7 @@
 // Zamek szyfrowy – panel przy drzwiach (tablet na ścianie). Uczeń rozwiązuje zadanie z generatora, po dobrej
 // odpowiedzi stuka swoje imię, a nauczyciel widzi na pilocie, kto wszedł. Bez połączenia albo przy zamkniętym
 // wejściu panel pokazuje „Zamek nieczynny”. Panel przedstawia się serwerowi identyfikatorem z localStorage.
-import { generate, isCorrect } from "./zamek-zadania.js";
+import { generate, isCorrect, fmt } from "./zamek-zadania.js";
 
 const BROWSER_KEY = "teacherHelp.doorPanel";
 const MAX_INPUT = 8;
@@ -71,6 +71,14 @@ function newTask() {
   task = generate(view?.settings ?? {});
   input = "";
   renderTask();
+  sendTask();
+}
+
+// Monitor nauczyciela pokazuje bieżące zadanie (z odpowiedzią). Brak połączenia nie blokuje panelu.
+function sendTask() {
+  if (!task || !online || connection.state !== signalR.HubConnectionState.Connected) return;
+  const text = `${task.prompt} = ?${task.unit ? " " + task.unit : ""}`;
+  connection.invoke("ShowTask", text, fmt(task.answer)).catch(() => {});
 }
 
 function renderTask(message = "") {
@@ -237,6 +245,13 @@ const connection = new signalR.HubConnectionBuilder()
   .build();
 
 connection.on("panel", apply);
+// Nauczyciel przelosował zadanie z monitora. Gdy uczeń jest już dalej (imiona, drzwi otwarte) albo trwa
+// komunikat o błędzie – nic nie zmieniamy; monitor i tak dostanie zadanie, które panel pokaże za chwilę.
+connection.on("newTask", () => {
+  if (screen !== "task" || busy) return;
+  newTask();
+  renderTask("Nowe zadanie od nauczyciela");
+});
 // Nauczyciel usunął panel – zapisujemy się od nowa (jako „Panel N”).
 connection.on("removed", () => register());
 
@@ -244,7 +259,10 @@ async function register() {
   try {
     const result = await connection.invoke("Connect", browserId);
     online = true;
+    const sameTask = screen === "task" && result?.open && view?.open;
     apply(result);
+    // Po ponownym połączeniu (np. restart serwera) to samo zadanie zostaje – monitor dostaje je jeszcze raz.
+    if (sameTask) sendTask();
   } catch {
     online = false;
     apply(view);

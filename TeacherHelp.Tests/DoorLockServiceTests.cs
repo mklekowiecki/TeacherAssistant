@@ -117,6 +117,42 @@ public class DoorLockServiceTests : IDisposable
     }
 
     [Fact]
+    public void Current_task_is_shown_while_open_and_cleared_on_close()
+    {
+        var doors = new DoorLockService(_root);
+        doors.Connect("c1", PanelId);
+        var cls = AddClass(doors, "Anna Nowak");
+        DoorTask? shown = null;
+        doors.TaskShown += (_, task) => shown = task;
+
+        Assert.False(doors.ShowTask(PanelId, "2 + 2 = ?", "4"));
+        doors.Open(PanelId, cls.Id);
+        Assert.True(doors.ShowTask(PanelId, " 4 cm  2 mm = ? mm", "42"));
+        Assert.Equal(new DoorTask("4 cm 2 mm = ? mm", "42"), shown);
+        Assert.Equal(shown, doors.Dashboard().Panels.Single().Task);
+
+        doors.Close(PanelId);
+        doors.Open(PanelId, cls.Id);
+        Assert.Null(doors.Dashboard().Panels.Single().Task); // nowe otwarcie – czekamy na nowe zadanie z panelu
+    }
+
+    [Fact]
+    public void New_task_can_be_requested_only_for_open_panel()
+    {
+        var doors = new DoorLockService(_root);
+        doors.Connect("c1", PanelId);
+        var cls = AddClass(doors, "Anna Nowak");
+        var requested = new List<string>();
+        doors.NewTaskRequested += requested.Add;
+
+        Assert.False(doors.NewTask(PanelId));
+        Assert.False(doors.NewTask("nieznany"));
+        doors.Open(PanelId, cls.Id);
+        Assert.True(doors.NewTask(PanelId));
+        Assert.Equal([PanelId], requested);
+    }
+
+    [Fact]
     public void Deleting_open_class_closes_the_door()
     {
         var doors = new DoorLockService(_root);

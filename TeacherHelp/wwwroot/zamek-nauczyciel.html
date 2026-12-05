@@ -27,9 +27,17 @@
       <span id="class-name" class="class-name"></span>
       <span class="spacer"></span>
       <span id="counter" class="counter"></span>
-      <button id="end" type="button" class="btn btn-end">Koniec – kto nie wszedł?</button>
+      <button id="toggle" type="button" class="btn btn-end">Pokaż statusy</button>
       <button id="fullscreen" type="button" class="btn btn-icon" title="Pełny ekran" aria-label="Pełny ekran">⛶</button>
     </header>
+
+    <!-- Zadanie, które panel przy drzwiach pokazuje teraz – z odpowiedzią dla nauczyciela -->
+    <div id="now" class="now hidden" aria-live="polite">
+      <span class="now-label">Zadanie na drzwiach</span>
+      <b id="now-task" class="now-task"></b>
+      <span class="now-answer">odpowiedź: <b id="now-answer"></b></span>
+      <button id="now-reroll" type="button" class="btn now-reroll" title="Panel przy drzwiach wylosuje inne zadanie">🎲 Przelosuj</button>
+    </div>
 
     <!-- Wejście zamknięte: wybór klasy i otwarcie -->
     <section id="screen-closed" class="screen hidden">
@@ -60,8 +68,12 @@
       </aside>
     </section>
 
-    <!-- Koniec: kto nie wszedł -->
+    <!-- Widok domyślny: kto jeszcze nie wszedł (na żywo), nad nim pasek ostatniej próby -->
     <section id="screen-end" class="screen end hidden">
+      <div id="mini" class="mini idle" role="status" aria-live="polite">
+        <b id="mini-big">Czekam na ucznia…</b>
+        <span id="mini-text"></span>
+      </div>
       <div class="end-head">
         <div>
           <div class="end-title">Nie weszli <span id="end-count" class="end-count"></span></div>
@@ -70,7 +82,7 @@
         <span class="spacer"></span>
         <button id="end-copy" type="button" class="btn">Kopiuj listę</button>
         <button id="end-close" type="button" class="btn btn-danger">Zamknij wejście</button>
-        <button id="end-back" type="button" class="btn">← Wróć</button>
+        <button id="end-back" type="button" class="btn">OK</button>
       </div>
       <ol id="end-list" class="end-list"></ol>
       <p id="end-note" class="end-note"></p>

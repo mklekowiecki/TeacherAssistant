@@ -1,6 +1,7 @@
 // Zamek szyfrowy – monitor nauczyciela na drugim tablecie (po drugiej stronie drzwi). Za hasłem nauczyciela.
-// Każda próba z panelu przy drzwiach zmienia duży kafelek: czerwony ACCESS DENIED, zielony ACCESS GRANTED,
-// a po wybraniu imienia – WELCOME i imię (albo anonimowe „Powrót”, np. z toalety). Na koniec: lista osób, które nie weszły.
+// Domyślnie od razu widać listę osób, które jeszcze nie weszły (na żywo), a nad nią pasek ostatniej próby.
+// Przycisk „Pokaż statusy” przełącza na duży kafelek: czerwony ACCESS DENIED, zielony ACCESS GRANTED, a po wybraniu
+// imienia – WELCOME i imię (albo anonimowe „Powrót”, np. z toalety) i listę ostatnich prób.
 
 const PANEL_KEY = "teacherHelp.doorMonitorPanel";
 const DENIED_MS = 5000;
@@ -21,10 +22,13 @@ const clock = (d = new Date()) => d.toLocaleTimeString("pl-PL", { hour: "2-digit
 let dashboard = { panels: [], classes: [] };
 let panelId = storageGet(PANEL_KEY);
 let hubOnline = false;
-let view = "live";          // live | end
-let endSnapshot = null;     // { className, absent: [...], at, closed }
+// Po każdym otwarciu monitora najpierw lista nieobecnych – statusy tylko na żądanie (przycisk).
+let view = "absent"; // absent | status
+let endSnapshot = null;     // po zamknięciu wejścia: { className, absent: [...], at, closed } – lista zostaje na ekranie
 let statusTimer = 0;
+let statusKind = "idle";
 const feed = [];            // { panelId, kind: ok|no|in, text, at }
+const tasks = new Map();    // id panelu → { text, answer } – zadanie na ekranie panelu
 
 // ---------- Sieć ----------
 async function api(method, url, body) {
@@ -43,7 +47,22 @@ const connection = new signalR.HubConnectionBuilder()
   .withAutomaticReconnect({ nextRetryDelayInMilliseconds: () => 2000 })
   .build();
 
-connection.on("dashboard", d => { dashboard = d; render(); });
+function applyDashboard(d) {
+  dashboard = d;
+  for (const p of d.panels) {
+    if (p.task) tasks.set(p.id, p.task);
+    else if (!p.classId) tasks.delete(p.id);
+  }
+  render();
+}
+connection.on("dashboard", applyDashboard);
+connection.on("task", (id, task) => {
+  tasks.set(id, task);
+  if (id !== panelId) return;
+  renderTask(true);
+  // Nowe zadanie po „ACCESS GRANTED” bez imienia (uczeń stuknął „Anuluj” albo minął czas) – koniec czekania.
+  if (statusKind === "granted") setStatus("idle", "Czekam na ucznia…", "", "", 0);
+});
 connection.on("attempt", (id, ok, text) => {
   if (id !== panelId) return;
   addFeed(ok ? "ok" : "no", text);
@@ -63,8 +82,7 @@ connection.on("returned", id => {
 connection.onreconnecting(() => { hubOnline = false; render(); });
 connection.onreconnected(async () => {
   hubOnline = true;
-  dashboard = await connection.invoke("GetDashboard");
-  render();
+  applyDashboard(await connection.invoke("GetDashboard"));
 });
 connection.onclose(() => { hubOnline = false; render(); setTimeout(startHub, 3000); });
 
@@ -72,8 +90,7 @@ async function startHub() {
   try {
     await connection.start();
     hubOnline = true;
-    dashboard = await connection.invoke("GetDashboard");
-    render();
+    applyDashboard(await connection.invoke("GetDashboard"));
   } catch {
     hubOnline = false;
     render();
@@ -137,14 +154,34 @@ function render() {
   $("counter").textContent = open ? `${present} / ${total}` : "";
   $("tally-in").textContent = present;
   $("tally-out").textContent = panel?.absent.length ?? 0;
-  $("end").classList.toggle("hidden", !open || view === "end");
+  $("toggle").classList.toggle("hidden", !open || !!endSnapshot);
+  $("toggle").textContent = view === "status" ? "Pokaż nieobecnych" : "Pokaż statusy";
 
-  if (view === "end") return show("end");
+  renderTask(false);
+  if (endSnapshot) { renderEnd(endSnapshot); return show("end"); }
   if (!open) {
     renderClosed(panel);
     return show("closed");
   }
-  show("live");
+  if (view === "status") return show("live");
+  renderEnd({ className: panel.className, absent: panel.absent, present, total, at: null, closed: null });
+  show("end");
+}
+
+// Bieżące zadanie panelu: widoczne, gdy wejście jest otwarte (w obu widokach).
+function renderTask(fresh) {
+  const panel = currentPanel();
+  const task = panel?.classId ? tasks.get(panelId) : null;
+  const box = $("now");
+  box.classList.toggle("hidden", !task || !!endSnapshot);
+  if (!task) return;
+  $("now-task").textContent = task.text;
+  $("now-answer").textContent = task.answer;
+  if (fresh) {
+    box.classList.remove("fresh");
+    void box.offsetWidth;
+    box.classList.add("fresh");
+  }
 }
 
 function show(name) {
@@ -169,6 +206,7 @@ function renderClosed(panel) {
 
 function setStatus(kind, big, name, text, ms) {
   clearTimeout(statusTimer);
+  statusKind = kind;
   const box = $("status");
   box.className = `status ${kind}`;
   // Ponowne uruchomienie animacji błysku przy kolejnym zdarzeniu tego samego rodzaju.
@@ -176,6 +214,11 @@ function setStatus(kind, big, name, text, ms) {
   $("status-big").textContent = big;
   $("status-name").textContent = name;
   $("status-text").textContent = text;
+  const mini = $("mini");
+  mini.className = `mini ${kind}`;
+  void mini.offsetWidth;
+  $("mini-big").textContent = name ? `${big} – ${name}` : big;
+  $("mini-text").textContent = text;
   if (ms) statusTimer = setTimeout(() => setStatus("idle", "Czekam na ucznia…", "", "", 0), ms);
 }
 
@@ -196,48 +239,63 @@ function renderFeed() {
 }
 
 // ---------- Koniec: kto nie wszedł ----------
-function renderEnd() {
-  const s = endSnapshot;
+// Lista nieobecnych: na żywo (s.at == null) albo zapamiętana przy zamknięciu wejścia.
+function renderEnd(s) {
   $("end-count").textContent = s.absent.length;
-  $("end-sub").textContent = `Klasa ${s.className} · stan na ${clock(s.at)}`;
+  $("end-sub").textContent = s.at
+    ? `Klasa ${s.className} · stan na ${clock(s.at)}`
+    : `Klasa ${s.className} · weszło ${s.present} z ${s.total} · lista zmienia się na żywo`;
   $("end-list").replaceChildren(...(s.absent.length
     ? s.absent.map(a => el("li", { textContent: a.name }))
     : [el("li", { className: "all", textContent: "Wszyscy weszli 🎉" })]));
   $("end-note").textContent = s.closed ? `Wejście zamknięte o ${clock(s.closed)} – lista zostaje na ekranie.` : "";
   $("end-close").classList.toggle("hidden", !!s.closed || !currentPanel()?.classId);
+  $("end-back").classList.toggle("hidden", !s.closed);
+  $("mini").classList.toggle("hidden", !!s.closed);
 }
 
-$("end").addEventListener("click", () => {
-  const panel = currentPanel();
-  if (!panel?.classId) return;
-  endSnapshot = { className: panel.className, absent: panel.absent, at: new Date(), closed: null };
-  view = "end";
-  renderEnd();
+$("toggle").addEventListener("click", () => {
+  view = view === "status" ? "absent" : "status";
   render();
 });
 
+// Po zamknięciu wejścia lista zostaje na ekranie, dopóki nauczyciel nie stuknie „OK”.
 $("end-back").addEventListener("click", () => {
-  view = "live";
   endSnapshot = null;
   render();
 });
 
+// Przelosowanie zadania na panelu (np. za trudne). Panel zignoruje polecenie, gdy uczeń jest już dalej;
+// nowe zadanie przyjdzie zdarzeniem "task". Przycisk chwilę blokujemy, żeby nie klikać seriami.
+$("now-reroll").addEventListener("click", async () => {
+  const button = $("now-reroll");
+  if (!panelId || button.disabled) return;
+  button.disabled = true;
+  try { await api("POST", `api/teacher/door/panels/${panelId}/new-task`); }
+  catch (e) { $("end-note").textContent = e.message; }
+  setTimeout(() => { button.disabled = false; }, 800);
+});
+
 $("end-close").addEventListener("click", async () => {
   if (!confirm("Zamknąć wejście?\nPanel przy drzwiach pokaże „Zamek nieczynny”, a obecność w panelu się wyczyści.\nLista nieobecnych zostanie na tym ekranie.")) return;
-  // Jeszcze raz bieżąca lista – ktoś mógł wejść, gdy ekran końcowy był już otwarty.
   const panel = currentPanel();
-  if (panel?.classId) endSnapshot = { ...endSnapshot, absent: panel.absent, at: new Date() };
+  if (!panel?.classId) return;
+  const snapshot = { className: panel.className, absent: panel.absent, at: new Date(), closed: null };
   try {
+    endSnapshot = snapshot;
     await api("POST", `api/teacher/door/panels/${panelId}/close`);
-    endSnapshot.closed = new Date();
-    renderEnd();
+    snapshot.closed = new Date();
+    render();
   } catch (e) {
+    endSnapshot = null;
+    render();
     $("end-note").textContent = e.message;
   }
 });
 
 $("end-copy").addEventListener("click", async () => {
-  const s = endSnapshot;
+  const panel = currentPanel();
+  const s = endSnapshot ?? { className: panel?.className ?? "", absent: panel?.absent ?? [], at: new Date() };
   const text = `Nie weszli – klasa ${s.className} (${s.at.toLocaleDateString("pl-PL")} ${clock(s.at)}):\n`
     + (s.absent.length ? s.absent.map((a, i) => `${i + 1}. ${a.name}`).join("\n") : "wszyscy weszli");
   try {
@@ -257,6 +315,7 @@ $("end-copy").addEventListener("click", async () => {
 $("panel-select").addEventListener("change", ev => {
   panelId = ev.target.value;
   storageSet(PANEL_KEY, panelId);
+  endSnapshot = null;
   setStatus("idle", "Czekam na ucznia…", "", "", 0);
   renderFeed();
   render();
