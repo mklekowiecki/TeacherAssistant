@@ -51,6 +51,10 @@ builder.Services.AddSingleton<SurveyService>();
 builder.Services.AddHostedService<SurveyNotifier>();
 builder.Services.AddSingleton(new BudgetService());
 builder.Services.AddHostedService<BudgetNotifier>();
+// Autozapis gry w budzet/*.csv (jak „Eksport CSV”) – gdyby nauczyciel zapomniał wyeksportować.
+builder.Services.AddSingleton(sp => new BudgetAutoSaver(sp.GetRequiredService<BudgetService>(), Path.Combine(savesPath, "budzet"),
+    sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<BudgetAutoSaver>>()));
+builder.Services.AddHostedService(sp => sp.GetRequiredService<BudgetAutoSaver>());
 // Szachy 3D: zestawy figur z modeli STL uczniów, obok zapisów lekcji (szachy/<id>/zestaw.json + <typ>.stl).
 builder.Services.AddSingleton(sp => new ChessSetStore(Path.Combine(savesPath, "szachy"), sp.GetRequiredService<TimeProvider>()));
 // Partie na dwóch urządzeniach: szachy-partie/<KOD>.json – przetrwają restart serwera do następnej lekcji.

@@ -97,11 +97,41 @@ function renderPlayers(d) {
     : [emptyRow(cols, { icon: "👋", title: "Nikt jeszcze nie dołączył", text: "Gracze wchodzą pod adres:", code: `${studentBase()}/budzet` })]));
 }
 
+// Autozapisy: widoczne, gdy nie trwa gra z graczami (brak gry, gra zakończona albo pusta po „Nowa gra”).
+let savesShown = false;
+
+async function renderSaves(d) {
+  const visible = d.state !== "Running" || d.players.length === 0;
+  $("budget-saves").classList.toggle("hidden", !visible);
+  if (!visible) { savesShown = false; return; }
+  if (savesShown) return;
+  savesShown = true;
+  let saves;
+  try { saves = await (await api("GET", "api/teacher/budget/saves")).json(); } catch (e) { $("budget-saves-error").textContent = e.message; return; }
+  $("budget-saves-error").textContent = "";
+  const when = s => new Date(s.savedAt).toLocaleString("pl-PL", { dateStyle: "medium", timeStyle: "short" });
+  $("budget-saves-list").replaceChildren(...(saves.length ? saves.map(s => {
+    const restore = el("button", { type: "button", textContent: "Wznów" });
+    restore.addEventListener("click", async () => {
+      if (d.state === "Finished" && !await ui.confirm(`Wznowić grę z ${when(s)}?
+Zakończona gra zniknie z panelu (jej autozapis zostaje).`, { yes: "Wznów" })) return;
+      restore.disabled = true;
+      try { await api("POST", `api/teacher/budget/saves/${encodeURIComponent(s.name)}/restore`); savesShown = false; }
+      catch (e) { ui.toast(e.message, "error"); restore.disabled = false; }
+    });
+    const download = el("a", { className: "btn-ghost", href: `api/teacher/budget/saves/${encodeURIComponent(s.name)}`, textContent: "Pobierz CSV" });
+    return el("li", {},
+      el("span", {}, el("b", { textContent: when(s) }), ` · graczy: ${s.players}`),
+      el("span", { className: "actions" }, download, restore));
+  }) : [el("li", { className: "muted", textContent: "Brak zapisów – pojawią się, gdy ktoś dołączy do gry." })]));
+}
+
 function render(d) {
   if (d.version < lastVersion) return; // spóźniona wiadomość
   lastVersion = d.version;
   last = d;
   setTileInfo("budzet", d.state === "None" ? "Brak gry" : `${stateText(d)} · graczy: ${d.players.length}`, d.state === "Running");
+  renderSaves(d);
   if (d.state === "None") return show("budget-new");
 
   const running = d.state === "Running";
@@ -123,6 +153,7 @@ const hub = dashboardHub("hubs/budget-teacher", render);
 export async function start() {
   lastVersion = -1;
   last = null;
+  savesShown = false;
   await hub.start();
 }
 
@@ -149,7 +180,7 @@ $("budget-start").addEventListener("click", startGame);
 
 $("budget-restart").addEventListener("click", async () => {
   if (await ui.confirm("Rozpocząć nową grę?\nWszyscy gracze stracą wylosowane sytuacje i dołączą od nowa.\n"
-    + "Jeśli chcesz kiedyś wrócić do tej gry, najpierw pobierz „Eksport CSV”.", { yes: "Nowa gra", danger: true })) startGame();
+    + "Do tej gry wrócisz z „Zapisy automatyczne” (albo z pliku „Eksport CSV”).", { yes: "Nowa gra", danger: true })) startGame();
 });
 
 $("budget-export").addEventListener("click", () => { location.href = "api/teacher/budget/export.csv"; });

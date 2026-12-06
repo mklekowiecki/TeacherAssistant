@@ -177,6 +177,8 @@ public class BudgetServiceTests
         var s = new BudgetService(new Random(9));
         s.Start();
         var csv = s.ExportCsv();
+        Assert.True(s.Import(csv)); // pusta trwająca gra (np. przypadkowe „Nowa gra”) może zostać zastąpiona
+        Assert.Equal(BudgetJoinStatus.Ok, s.Join("b1", Game(s), "Ala"));
         Assert.False(s.Import(csv));
         s.Finish();
         Assert.Throws<FormatException>(() => s.Import("Imię;Nazwisko\nAla;Kot"));
@@ -184,5 +186,52 @@ public class BudgetServiceTests
         Assert.Contains("zamek", Assert.Throws<FormatException>(() => s.Import(bad)).Message);
         var badEvent = csv + "Ala;1;2500;1;1;mieszkanie w bloku;dab;;;;;\n";
         Assert.Contains("dab", Assert.Throws<FormatException>(() => s.Import(badEvent)).Message);
+    }
+
+    [Fact]
+    public void Auto_saver_keeps_one_file_per_game_and_restores_it()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "budget-autosave-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var s = new BudgetService(new Random(3));
+            var clock = new ManualClock { Now = new DateTimeOffset(2026, 12, 6, 9, 0, 0, TimeSpan.Zero) };
+            var saver = new BudgetAutoSaver(s, root, clock, Microsoft.Extensions.Logging.Abstractions.NullLogger<BudgetAutoSaver>.Instance);
+
+            s.Start();
+            saver.SaveNow();
+            Assert.Empty(saver.List()); // gra bez graczy nie jest zapisywana
+
+            s.Join("b1", Game(s), "Ala");
+            s.Join("b2", Game(s), "Olek");
+            s.NextMonth(s.GetDashboard().Players[0].Id);
+            saver.SaveNow();
+            var first = Assert.Single(saver.List());
+            Assert.Equal(2, first.Players);
+
+            clock.Now = clock.Now.AddMinutes(45);
+            s.Start(); // „Nowa gra” – poprzednia zostaje na dysku
+            s.Join("b3", Game(s), "Ewa");
+            saver.SaveNow();
+            Assert.Equal(2, saver.List().Count);
+
+            var restored = new BudgetService(new Random(4));
+            Assert.True(restored.Import(saver.Read(first.Name)!));
+            var players = restored.GetDashboard().Players;
+            Assert.Equal(["Ala", "Olek"], players.Select(p => p.Name));
+            Assert.Equal(1, players[0].Month);
+            Assert.Null(saver.Read("../pokoje.json"));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
+    }
+
+    private sealed class ManualClock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; }
+        public override DateTimeOffset GetUtcNow() => Now;
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
     }
 }

@@ -67,7 +67,7 @@ public enum BudgetJoinStatus { Ok, NotRunning, InvalidName, InvalidBrowser, NotA
 /// a nauczyciel odsłania mu kolejne miesiące z wydarzeniami wylosowanymi osobno dla niego – każdemu graczowi osobno,
 /// gdy ten skończy poprzedni miesiąc, więc szybsi nie czekają na resztę klasy.
 /// Obliczenia uczniowie robią sami w arkuszu – aplikacja niczego za nich nie liczy, tylko nauczyciel widzi klucz.
-/// Stan tylko w pamięci, thread-safe; po każdej zmianie wywoływane jest zdarzenie <see cref="Changed"/> (poza blokadą).
+/// Stan w pamięci (kopię na dysku robi <see cref="BudgetAutoSaver"/>), thread-safe; po każdej zmianie wywoływane jest zdarzenie <see cref="Changed"/> (poza blokadą).
 /// </summary>
 public sealed class BudgetService(Random? random = null)
 {
@@ -324,28 +324,37 @@ public sealed class BudgetService(Random? random = null)
     /// </summary>
     public string ExportCsv()
     {
+        lock (_lock) return ExportCsvLocked();
+    }
+
+    /// <summary>Do autozapisu: Id bieżącej gry (null = brak gry), liczba graczy i CSV – spójne, z jednej chwili.</summary>
+    public (string? GameId, int Players, string Csv) Snapshot()
+    {
+        lock (_lock) return (_gameId, _players.Count, ExportCsvLocked());
+    }
+
+    private string ExportCsvLocked()
+    {
         var sb = new StringBuilder();
         sb.Append("Gracz;Miesiąc;Dochód;Dorośli;Dzieci;Majątek");
         for (var m = 1; m <= Months; m++) sb.Append(";Wydarzenia – ").Append(MonthNames[m]);
         sb.AppendLine(";Stałe / mies.;Wynik min;Wynik max");
-        lock (_lock)
+        foreach (var p in _players)
         {
-            foreach (var p in _players)
-            {
-                var (min, max) = BalanceRange(p);
-                sb.Append(CsvCodec.Field(p.Name)).Append(';').Append(p.Month)
-                    .Append(';').Append(p.Profile.Income).Append(';').Append(p.Profile.Adults).Append(';').Append(p.Profile.Children)
-                    .Append(';').Append(CsvCodec.Field(p.Profile.Assets));
-                foreach (var events in p.Months) sb.Append(';').Append(string.Join(", ", events.Select(e => e.Id)));
-                sb.Append(';').Append(FixedCosts(p.Profile)).Append(';').Append(min).Append(';').Append(max).AppendLine();
-            }
+            var (min, max) = BalanceRange(p);
+            sb.Append(CsvCodec.Field(p.Name)).Append(';').Append(p.Month)
+                .Append(';').Append(p.Profile.Income).Append(';').Append(p.Profile.Adults).Append(';').Append(p.Profile.Children)
+                .Append(';').Append(CsvCodec.Field(p.Profile.Assets));
+            foreach (var events in p.Months) sb.Append(';').Append(string.Join(", ", events.Select(e => e.Id)));
+            sb.Append(';').Append(FixedCosts(p.Profile)).Append(';').Append(min).Append(';').Append(max).AppendLine();
         }
         return sb.ToString();
     }
 
     /// <summary>
     /// Wznawia grę z pliku z <see cref="ExportCsv"/>: gracze z sytuacją, wydarzeniami i odsłoniętym miesiącem.
-    /// Wszyscy są bez przeglądarki – każdy wybiera siebie z listy. Zwraca false, gdy gra trwa;
+    /// Wszyscy są bez przeglądarki – każdy wybiera siebie z listy. Zwraca false, gdy trwa gra z graczami
+    /// (trwająca, ale pusta – np. po przypadkowym „Nowa gra” – zostaje zastąpiona);
     /// <see cref="FormatException"/> z opisem dla nauczyciela, gdy plik jest błędny.
     /// </summary>
     public bool Import(string csv)
@@ -353,7 +362,7 @@ public sealed class BudgetService(Random? random = null)
         var players = ParseImport(csv);
         lock (_lock)
         {
-            if (_state == BudgetState.Running) return false;
+            if (_state == BudgetState.Running && _players.Count > 0) return false;
             _players.Clear();
             _players.AddRange(players);
             _incomeBag.Clear();

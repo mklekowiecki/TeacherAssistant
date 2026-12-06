@@ -41,6 +41,25 @@ internal static class BudgetEndpoints
             }
         });
 
+        // Autozapisy (na wypadek, gdy nauczyciel zapomniał o eksporcie): lista, pobranie i wznowienie.
+        secured.MapGet("/budget/saves", (BudgetAutoSaver saver) => saver.List());
+
+        secured.MapGet("/budget/saves/{name}", (string name, BudgetAutoSaver saver) =>
+            saver.Read(name) is { } csv ? CsvFile(csv.TrimStart('﻿'), name) : Results.NotFound());
+
+        secured.MapPost("/budget/saves/{name}/restore", (string name, BudgetAutoSaver saver, BudgetService budget) =>
+        {
+            if (saver.Read(name) is not { } csv) return Results.NotFound();
+            try
+            {
+                return budget.Import(csv) ? Results.NoContent() : Results.Conflict("Gra trwa – najpierw ją zakończ.");
+            }
+            catch (FormatException e)
+            {
+                return Results.BadRequest(e.Message);
+            }
+        });
+
         secured.MapDelete("/budget/players/{id}", (string id, BudgetService budget) =>
             budget.RemovePlayer(id) ? Results.NoContent() : Results.NotFound());
 
