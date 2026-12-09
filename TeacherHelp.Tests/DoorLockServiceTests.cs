@@ -32,6 +32,25 @@ public class DoorLockServiceTests : IDisposable
     }
 
     [Fact]
+    public void Deleted_panel_does_not_come_back_when_tablet_reconnects()
+    {
+        var doors = new DoorLockService(_root);
+        doors.Connect("c1", PanelId);
+        Assert.True(doors.DeletePanel(PanelId));
+        Assert.Null(doors.PanelOf("c1"));
+
+        // Tablet (np. po wybudzeniu albo restarcie serwera) łączy się ponownie tym samym identyfikatorem.
+        Assert.True(doors.Connect("c2", PanelId)!.Removed);
+        Assert.True(new DoorLockService(_root).Connect("c3", PanelId)!.Removed);
+        Assert.Empty(doors.Dashboard().Panels);
+
+        // „Podłącz jako nowy panel” – nowy identyfikator.
+        var fresh = doors.Connect("c4", "fedcba9876543210fedcba9876543210")!;
+        Assert.False(fresh.Removed);
+        Assert.Equal("Panel 1", fresh.Name);
+    }
+
+    [Fact]
     public void Student_enters_once_and_leaves_absent_list()
     {
         var doors = new DoorLockService(_root);

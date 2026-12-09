@@ -12,9 +12,13 @@
   --ok: #2fd07a;
   --no: #ff4d4d;
   --amber: #ffb547;
-  --gap: clamp(8px, 1.8vh, 18px);
+  --gap: clamp(8px, calc(1.8 * var(--vh)), 18px);
   color-scheme: dark;
+  /* Safari na iPadzie liczy 1vh od ekranu BEZ paska adresu, więc wszystko wychodziło za dół.
+     svh = widoczna wysokość przy pokazanym pasku (iPadOS 15.4+). */
+  --vh: 1vh;
 }
+@supports (height: 1svh) { :root { --vh: 1svh; } }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { height: 100%; margin: 0; }
 body {
@@ -26,69 +30,73 @@ body {
 
 /* Obudowa = cały ekran (bez marginesów, bez zaokrągleń). */
 .housing {
-  position: fixed; inset: 0; display: flex; flex-direction: column; gap: var(--gap);
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; overflow: hidden; display: flex; flex-direction: column; gap: var(--gap);
   padding: max(var(--gap), env(safe-area-inset-top)) max(var(--gap), env(safe-area-inset-right))
     max(var(--gap), env(safe-area-inset-bottom)) max(var(--gap), env(safe-area-inset-left));
   background: linear-gradient(160deg, #262b33, var(--case) 45%, #15181d);
 }
-.top { display: flex; align-items: center; gap: 14px; height: clamp(24px, 4.5vh, 40px); flex: none; }
-.panel-name { font-size: clamp(.8rem, 2.2vh, 1.1rem); color: #9aa3b2; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; }
-.panel-code { flex: 1; font-size: clamp(.75rem, 1.9vh, .95rem); color: #6b7483; font-family: ui-monospace, Consolas, monospace; }
+.top { display: flex; align-items: center; gap: 14px; height: clamp(24px, calc(4.5 * var(--vh)), 40px); flex: none; }
+.panel-name { font-size: clamp(.8rem, calc(2.2 * var(--vh)), 1.1rem); color: #9aa3b2; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; }
+.panel-code { flex: 1; font-size: clamp(.75rem, calc(1.9 * var(--vh)), .95rem); color: #6b7483; font-family: ui-monospace, Consolas, monospace; }
 .corner {
   background: none; border: 1px solid var(--case-edge); color: #9aa3b2; border-radius: 10px;
-  height: 100%; aspect-ratio: 1.2; font-size: clamp(.9rem, 2.4vh, 1.2rem); cursor: pointer;
+  height: 100%; aspect-ratio: 1.2; font-size: clamp(.9rem, calc(2.4 * var(--vh)), 1.2rem); cursor: pointer;
 }
-.led { width: clamp(12px, 2.4vh, 20px); aspect-ratio: 1; border-radius: 50%; flex: none; }
+.led { width: clamp(12px, calc(2.4 * var(--vh)), 20px); aspect-ratio: 1; border-radius: 50%; flex: none; }
 .led-red { background: var(--no); box-shadow: 0 0 14px var(--no), 0 0 0 3px #111; }
 .led-amber { background: var(--amber); box-shadow: 0 0 14px var(--amber), 0 0 0 3px #111; }
 .led-green { background: var(--ok); box-shadow: 0 0 18px var(--ok), 0 0 0 3px #111; }
 
 /* Ekrany: poziomo – obok siebie. */
-.screen { flex: 1; display: flex; gap: var(--gap); min-height: 0; }
+.screen { flex: 1; display: flex; gap: var(--gap); min-height: 0; min-width: 0; width: 100%; }
+/* Ekran zadania jako siatka o stałych proporcjach: duży napis na wyświetlaczu nie może już
+   wypchnąć prawej kolumny klawiszy za krawędź ekranu (starsze Safari na iPadzie). */
+#screen-task:not(.hidden) { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 
 /* ---------- Wyświetlacz ---------- */
 .lcd {
-  background: var(--lcd); color: var(--lcd-text); border-radius: clamp(10px, 2vh, 20px);
-  padding: clamp(12px, 3vh, 32px) clamp(14px, 3vw, 40px);
+  background: var(--lcd); color: var(--lcd-text); border-radius: clamp(10px, calc(2 * var(--vh)), 20px);
+  padding: clamp(12px, calc(3 * var(--vh)), 32px) clamp(14px, 3vw, 40px);
   border: 4px solid #070a08; box-shadow: inset 0 0 40px rgba(0,0,0,.85);
   font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; text-shadow: 0 0 10px rgba(125,255,176,.45);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(6px, 2vh, 20px);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(6px, calc(2 * var(--vh)), 20px);
   text-align: center; min-width: 0; position: relative; overflow: hidden;
 }
 /* Linie skanowania jak na starym wyświetlaczu. */
 .lcd::after {
-  content: ""; position: absolute; inset: 0; pointer-events: none;
+  content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none;
   background: repeating-linear-gradient(0deg, rgba(0,0,0,.18) 0 2px, transparent 2px 4px);
 }
 .lcd-full { flex: 1; }
 .lcd-task-box { flex: 1.35; }
 .lcd-side { flex: 0 0 38%; }
-.lcd-huge { font-size: clamp(2rem, 11vh, 7rem); font-weight: 800; letter-spacing: .06em; line-height: 1; }
-.lcd-big { font-size: clamp(1.3rem, 5.5vh, 3rem); font-weight: 700; }
-.lcd-small { font-size: clamp(1rem, 3.2vh, 1.6rem); opacity: .85; }
-.lock { width: clamp(48px, 14vh, 130px); height: auto; aspect-ratio: 1; fill: none; stroke: currentColor;
+.lcd-huge { font-size: clamp(2rem, calc(11 * var(--vh)), 7rem); font-weight: 800; letter-spacing: .06em; line-height: 1; }
+.lcd-big { font-size: clamp(1.3rem, calc(5.5 * var(--vh)), 3rem); font-weight: 700; }
+.lcd-small { font-size: clamp(1rem, calc(3.2 * var(--vh)), 1.6rem); opacity: .85; }
+.lock { width: clamp(48px, calc(14 * var(--vh)), 130px); height: auto; aspect-ratio: 1; fill: none; stroke: currentColor;
   stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 8px currentColor); }
 .lcd-off { color: var(--no); text-shadow: 0 0 10px rgba(255,77,77,.5); }
-.lcd-side .lcd-huge { font-size: clamp(1.6rem, 8vh, 4.4rem); }
+.lcd-side .lcd-huge { font-size: clamp(1.6rem, calc(8 * var(--vh)), 4.4rem); }
 
-.lcd-status { font-size: clamp(1.4rem, 7vh, 4rem); font-weight: 800; letter-spacing: .12em; color: var(--lcd-dim); }
-.lcd-label { font-size: clamp(.8rem, 2.4vh, 1.2rem); color: var(--lcd-dim); text-transform: uppercase; letter-spacing: .08em; }
+.lcd-status { font-size: clamp(1.4rem, calc(7 * var(--vh)), 4rem); font-weight: 800; letter-spacing: .12em; color: var(--lcd-dim); }
+.lcd-label { font-size: clamp(.8rem, calc(2.4 * var(--vh)), 1.2rem); color: var(--lcd-dim); text-transform: uppercase; letter-spacing: .08em; }
 .lcd-task {
   display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: .1em .35em;
-  font-size: clamp(1.8rem, 9vh, 5.5rem); font-weight: 700; line-height: 1.15;
+  font-size: clamp(1.8rem, calc(9 * var(--vh)), 5.5rem); font-weight: 700; line-height: 1.15;
+  max-width: 100%; overflow-wrap: anywhere;
 }
 .eq { color: var(--lcd-dim); }
 .input { min-width: 2.6ch; padding: 0 .2em; border-bottom: .07em solid var(--lcd-text); }
 .input.empty::after { content: "_"; animation: blink 1s steps(1) infinite; }
 .unit { font-size: .75em; }
-.lcd-msg { min-height: 1.3em; font-size: clamp(1rem, 3.2vh, 1.6rem); color: var(--lcd-dim); }
+.lcd-msg { min-height: 1.3em; font-size: clamp(1rem, calc(3.2 * var(--vh)), 1.6rem); color: var(--lcd-dim); }
 
 /* ACCESS DENIED – cały wyświetlacz na czerwono, napis miga. */
 .lcd.wrong { color: var(--no); text-shadow: 0 0 12px rgba(255,77,77,.6); animation: shake .45s; background: #1a0b0b; }
-.lcd.wrong .lcd-status { color: var(--no); font-size: clamp(1.8rem, 10vh, 6rem); animation: pulse .45s ease-in-out 4; }
+.lcd.wrong .lcd-status { color: var(--no); font-size: clamp(1.8rem, calc(10 * var(--vh)), 6rem); animation: pulse .45s ease-in-out 4; }
 .lcd.wrong .input { border-color: var(--no); }
 .lcd.wrong .lcd-msg, .lcd.wrong .lcd-label, .lcd.wrong .eq { color: var(--no); }
-.lcd-welcome { font-size: clamp(3rem, 22vh, 13rem); letter-spacing: .1em; }
+.lcd-welcome { font-size: clamp(3rem, calc(22 * var(--vh)), 13rem); letter-spacing: .1em; }
 .lcd-open { animation: glow 1.2s ease-out; }
 @keyframes blink { 50% { opacity: 0; } }
 @keyframes pulse { 50% { opacity: .4; } }
@@ -98,31 +106,34 @@ body {
 
 /* ---------- Klawiatura ---------- */
 .keypad {
-  flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(5, 1fr);
+  flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(5, minmax(0, 1fr));
+  width: 100%; overflow: hidden;
+  height: 100%; min-height: 0;
   gap: var(--gap); min-width: 0;
 }
 .keypad button {
-  font: 700 clamp(1.4rem, 7vh, 3.4rem) system-ui, sans-serif; color: var(--key-text);
-  background: linear-gradient(180deg, var(--key-top), var(--key)); border: 1px solid #454c58; border-radius: clamp(10px, 2vh, 20px);
-  box-shadow: 0 .45vh 0 #0e1013, inset 0 1px 0 rgba(255,255,255,.1); cursor: pointer; touch-action: manipulation; min-height: 0;
+  font: 700 clamp(1.4rem, calc(7 * var(--vh)), 3.4rem) system-ui, sans-serif; color: var(--key-text);
+  background: linear-gradient(180deg, var(--key-top), var(--key)); border: 1px solid #454c58; border-radius: clamp(10px, calc(2 * var(--vh)), 20px);
+  box-shadow: 0 calc(.45 * var(--vh)) 0 #0e1013, inset 0 1px 0 rgba(255,255,255,.1); cursor: pointer; touch-action: manipulation; min-height: 0;
+  padding: 0; line-height: 1; overflow: hidden;
 }
-.keypad button:active, .keypad button.pressed { transform: translateY(.35vh); box-shadow: 0 .1vh 0 #0e1013; filter: brightness(1.25); }
+.keypad button:active, .keypad button.pressed { transform: translateY(calc(.35 * var(--vh))); box-shadow: 0 calc(.1 * var(--vh)) 0 #0e1013; filter: brightness(1.25); }
 .keypad .key-ok { grid-column: span 2; background: linear-gradient(180deg, #34b56c, #22874f); border-color: #3dd07f; }
 .keypad .key-no { background: linear-gradient(180deg, #b94848, #8c3030); border-color: #d65a5a; }
 
 /* ---------- Wybór imienia ---------- */
 .names {
-  flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(130px, 22vh, 220px), 1fr));
-  grid-auto-rows: clamp(52px, 11vh, 100px); gap: var(--gap); overflow-y: auto; align-content: start; padding: 2px;
+  flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(130px, calc(22 * var(--vh)), 220px), 1fr));
+  grid-auto-rows: clamp(52px, calc(11 * var(--vh)), 100px); gap: var(--gap); overflow-y: auto; align-content: start; padding: 2px;
 }
 .names button {
-  font: 700 clamp(1rem, 3.4vh, 1.7rem) system-ui, sans-serif; color: var(--key-text); padding: 6px;
-  background: linear-gradient(180deg, var(--key-top), var(--key)); border: 1px solid #454c58; border-radius: clamp(10px, 1.8vh, 16px);
-  box-shadow: 0 .4vh 0 #0e1013; cursor: pointer; touch-action: manipulation;
+  font: 700 clamp(1rem, calc(3.4 * var(--vh)), 1.7rem) system-ui, sans-serif; color: var(--key-text); padding: 6px;
+  background: linear-gradient(180deg, var(--key-top), var(--key)); border: 1px solid #454c58; border-radius: clamp(10px, calc(1.8 * var(--vh)), 16px);
+  box-shadow: 0 calc(.4 * var(--vh)) 0 #0e1013; cursor: pointer; touch-action: manipulation;
 }
-.names button:active { transform: translateY(.3vh); box-shadow: 0 .1vh 0 #0e1013; filter: brightness(1.25); }
+.names button:active { transform: translateY(calc(.3 * var(--vh))); box-shadow: 0 calc(.1 * var(--vh)) 0 #0e1013; filter: brightness(1.25); }
 .cancel {
-  margin-top: auto; min-height: clamp(44px, 8vh, 64px); padding: 0 2em; font: 600 clamp(1rem, 2.8vh, 1.3rem) system-ui, sans-serif;
+  margin-top: auto; min-height: clamp(44px, calc(8 * var(--vh)), 64px); padding: 0 2em; font: 600 clamp(1rem, calc(2.8 * var(--vh)), 1.3rem) system-ui, sans-serif;
   color: #c4cad4; background: rgba(255,255,255,.04); border: 1px solid var(--case-edge); border-radius: 12px; cursor: pointer;
   position: relative; z-index: 1;
 }
@@ -130,6 +141,7 @@ body {
 /* Tablet trzymany pionowo (awaryjnie): wyświetlacz nad klawiaturą. */
 @media (orientation: portrait) {
   .screen { flex-direction: column; }
+  #screen-task:not(.hidden) { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1.35fr) minmax(0, 1fr); }
   .lcd-side { flex: 0 0 auto; }
   .lcd-task { font-size: clamp(1.8rem, 8vw, 4rem); }
   .lcd-huge { font-size: clamp(1.8rem, 9vw, 5rem); }
@@ -137,12 +149,19 @@ body {
   .keypad button { font-size: clamp(1.4rem, 7vw, 3rem); }
 }
 
+/* Panel usunięty przez nauczyciela – tablet może podłączyć się od nowa. */
+.rejoin {
+  margin-top: 1em; min-height: clamp(44px, calc(8 * var(--vh)), 64px); padding: 0 1.6em; font: 700 clamp(1rem, calc(2.8 * var(--vh)), 1.3rem) system-ui, sans-serif;
+  color: #f1d4d4; background: rgba(255,77,77,.12); border: 1px solid var(--no); border-radius: 12px; cursor: pointer; text-shadow: none;
+}
+.rejoin:active { filter: brightness(1.2); transform: translateY(2px); }
+
 /* Anonimowy powrót (np. z toalety) – na ekranie ACCESS GRANTED. */
 .return {
-  min-height: clamp(48px, 9vh, 76px); padding: 0 1.4em; font: 700 clamp(1rem, 3.2vh, 1.5rem) system-ui, sans-serif;
+  min-height: clamp(48px, calc(9 * var(--vh)), 76px); padding: 0 1.4em; font: 700 clamp(1rem, calc(3.2 * var(--vh)), 1.5rem) system-ui, sans-serif;
   color: #0c1610; background: var(--lcd-text); border: 0; border-radius: 12px; cursor: pointer; position: relative; z-index: 1;
   box-shadow: 0 0 18px rgba(125,255,176,.35); text-shadow: none;
 }
 .return:active { filter: brightness(1.2); transform: translateY(2px); }
-.lcd-tiny { font-size: clamp(.75rem, 2vh, 1rem); color: var(--lcd-dim); margin-top: -.4em; }
-.names-empty { grid-column: 1 / -1; align-self: center; text-align: center; color: #9aa3b2; font-size: clamp(1rem, 3vh, 1.5rem); padding: 2em 1em; }
+.lcd-tiny { font-size: clamp(.75rem, calc(2 * var(--vh)), 1rem); color: var(--lcd-dim); margin-top: -.4em; }
+.names-empty { grid-column: 1 / -1; align-self: center; text-align: center; color: #9aa3b2; font-size: clamp(1rem, calc(3 * var(--vh)), 1.5rem); padding: 2em 1em; }

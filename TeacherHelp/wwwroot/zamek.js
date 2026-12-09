@@ -14,11 +14,12 @@ function storageGet(key) { try { return localStorage.getItem(key); } catch { ret
 function storageSet(key, value) { try { localStorage.setItem(key, value); } catch { /* tryb prywatny */ } }
 
 // Jak w innych grach: getRandomValues działa też po zwykłym HTTP (crypto.randomUUID wymaga HTTPS).
-const browserId = storageGet(BROWSER_KEY) ?? (() => {
+function newBrowserId() {
   const id = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, "0")).join("");
   storageSet(BROWSER_KEY, id);
   return id;
-})();
+}
+let browserId = storageGet(BROWSER_KEY) ?? newBrowserId();
 
 let view = null;       // stan z serwera: { open, name, code, settings, waiting: [{ id, label }] }
 let online = false;
@@ -59,12 +60,15 @@ function show(name) {
 }
 
 function renderHeader() {
-  $("panel-name").textContent = view ? `${view.name}` : "Zamek szyfrowy";
+  $("panel-name").textContent = view && !view.removed ? `${view.name}` : "Zamek szyfrowy";
   $("off-code").textContent = view ? `kod ${view.code}` : "";
 }
 
 function renderOff() {
-  $("off-reason").textContent = !online ? "Brak połączenia z serwerem…" : "Poczekaj, aż nauczyciel otworzy wejście";
+  const removed = online && view?.removed;
+  $("off-reason").textContent = !online ? "Brak połączenia z serwerem…"
+    : removed ? "Nauczyciel usunął ten panel z listy." : "Poczekaj, aż nauczyciel otworzy wejście";
+  $("off-rejoin").classList.toggle("hidden", !removed);
 }
 
 function newTask() {
@@ -252,8 +256,13 @@ connection.on("newTask", () => {
   newTask();
   renderTask("Nowe zadanie od nauczyciela");
 });
-// Nauczyciel usunął panel – zapisujemy się od nowa (jako „Panel N”).
-connection.on("removed", () => register());
+// Nauczyciel usunął panel – sami nie wracamy na jego listę (także po ponownym połączeniu: serwer pamięta
+// usunięte panele). Podłączyć się od nowa, jako nowy „Panel N”, można przyciskiem na tablecie.
+connection.on("removed", () => apply({ ...(view ?? {}), open: false, removed: true }));
+$("off-rejoin").addEventListener("click", () => {
+  browserId = newBrowserId();
+  register();
+});
 
 async function register() {
   try {

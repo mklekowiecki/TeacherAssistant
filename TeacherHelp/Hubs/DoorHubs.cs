@@ -13,7 +13,7 @@ public sealed class DoorPanelHub(DoorLockService doors) : Hub
     public async Task<DoorPanelView?> Connect(string? browserId)
     {
         var view = doors.Connect(Context.ConnectionId, browserId);
-        if (view is not null) await Groups.AddToGroupAsync(Context.ConnectionId, DoorNotifier.Group(view.Id));
+        if (view is { Removed: false }) await Groups.AddToGroupAsync(Context.ConnectionId, DoorNotifier.Group(view.Id));
         return view;
     }
 
@@ -102,7 +102,7 @@ public sealed class DoorNotifier(
     // Nauczyciel przelosował zadanie z monitora – panel losuje nowe (i zgłasza je przez ShowTask).
     private void OnNewTask(string panelId) => _ = Send(() => panels.Clients.Group(Group(panelId)).SendAsync("newTask"));
 
-    // Usunięty panel: tablet łączy się od nowa i zapisuje jako nowy („Panel N”).
+    // Usunięty panel: tablet pokazuje „Panel usunięty” (sam nie wraca na listę nauczyciela).
     private void OnRemoved(string panelId) => _ = Send(() => panels.Clients.Group(Group(panelId)).SendAsync("removed"));
 
     private async Task Send(Func<Task> send)
