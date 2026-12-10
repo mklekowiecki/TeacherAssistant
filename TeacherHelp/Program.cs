@@ -124,6 +124,7 @@ var pages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     ["/zamek"] = "/zamek.html",
     ["/zamek-nauczyciel"] = "/zamek-nauczyciel.html",
     ["/dzwonek"] = "/dzwonek.html",
+    ["/mbot"] = "/mbot.html",
     ["/nauczyciel"] = "/teacher.html",
 };
 app.UseForwardedHeaders();
@@ -140,8 +141,14 @@ app.Use((ctx, next) =>
 });
 // no-cache: przeglÄ…darka zawsze pyta, czy plik siÄ™ zmieniÅ‚ (zwykle 304) â€“ po aktualizacji serwera
 // uczniowie i nauczyciel od razu dostajÄ… nowe strony i skrypty, a nie stare z pamiÄ™ci podrÄ™cznej.
+// mBot2 – Python: Pyodide ładuje swój moduł .mjs przez import() (musi przyjść jako JavaScript),
+// a sprawdzarka kodu to plik .py (domyślnie nieznany typ – serwer by go nie wysłał).
+var contentTypes = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
+contentTypes.Mappings[".mjs"] = "text/javascript";
+contentTypes.Mappings[".py"] = "text/plain; charset=utf-8";
 app.UseStaticFiles(new StaticFileOptions
 {
+    ContentTypeProvider = contentTypes,
     OnPrepareResponse = ctx => ctx.Context.Response.Headers.CacheControl = "no-cache",
 });
 app.UseAuthentication();

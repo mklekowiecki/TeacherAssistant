@@ -1,0 +1,108 @@
+/* mBot2 – Python: edytor, wyniki sprawdzenia i ściąga. Kolory z style.css (motyw jasny/ciemny). */
+.mbot {
+  display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; padding: 16px 20px;
+  max-width: 1500px; margin: 0 auto; align-items: start;
+}
+@media (max-width: 1000px) { .mbot { grid-template-columns: 1fr; } }
+.mbot .card { padding: 14px 16px; }
+.mbot h2 { font-size: 1rem; margin: 0; }
+
+.mbot-toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+.mbot-toolbar .spacer { flex: 1; }
+.mbot-toolbar select {
+  font: inherit; min-height: 40px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--surface); color: var(--text);
+}
+
+.py-status { font-size: .9rem; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border); }
+.py-status.loading { color: var(--muted); }
+.py-status.ready { color: var(--done); border-color: var(--done); background: var(--done-bg); }
+.py-status.failed { color: var(--danger); border-color: var(--danger); }
+
+/* Edytor */
+.mbot-code .CodeMirror {
+  height: 52vh; min-height: 300px; border: 1px solid var(--border); border-radius: 8px;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 15px; line-height: 1.5;
+  background: var(--surface); color: var(--text);
+}
+.mbot-code .CodeMirror-focused { border-color: var(--accent); }
+.mbot-code .CodeMirror-gutters { background: var(--bg); border-right: 1px solid var(--border); }
+.mbot-code .CodeMirror-linenumber { color: var(--muted); }
+.mbot-code .CodeMirror-cursor { border-left-color: var(--text); }
+.mbot-code .CodeMirror-selected { background: color-mix(in srgb, var(--accent) 18%, transparent) !important; }
+.mbot-code .CodeMirror-matchingbracket { color: var(--done) !important; font-weight: 700; }
+.mbot-gutter { width: 18px; }
+.mbot-mark { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin: 4px 0 0 3px; cursor: help; }
+.mbot-mark.error { background: var(--danger); }
+.mbot-mark.warning { background: var(--warn); }
+.mbot-mark.info { background: var(--accent); }
+.mbot-err { text-decoration: wavy underline var(--danger); text-decoration-skip-ink: none; text-underline-offset: 3px; }
+.mbot-warn { text-decoration: wavy underline var(--warn); text-decoration-skip-ink: none; text-underline-offset: 3px; }
+.mbot-line-error { background: color-mix(in srgb, var(--danger) 8%, transparent); }
+
+/* Kolory składni w ciemnym motywie (domyślny motyw CodeMirror jest jasny). */
+:root[data-theme="dark"] .cm-s-default .cm-keyword { color: #c792ea; }
+:root[data-theme="dark"] .cm-s-default .cm-string { color: #c3e88d; }
+:root[data-theme="dark"] .cm-s-default .cm-number { color: #f78c6c; }
+:root[data-theme="dark"] .cm-s-default .cm-comment { color: #7f8aa0; }
+:root[data-theme="dark"] .cm-s-default .cm-builtin { color: #82aaff; }
+:root[data-theme="dark"] .cm-s-default .cm-def { color: #82aaff; }
+:root[data-theme="dark"] .cm-s-default .cm-variable { color: var(--text); }
+:root[data-theme="dark"] .cm-s-default .cm-variable-2 { color: #89ddff; }
+:root[data-theme="dark"] .cm-s-default .cm-property { color: #ffcb6b; }
+:root[data-theme="dark"] .cm-s-default .cm-operator { color: #89ddff; }
+:root[data-theme="dark"] .cm-s-default .cm-meta { color: #ffcb6b; }
+:root[data-theme="dark"] .CodeMirror-hints { background: var(--surface); border-color: var(--border); color: var(--text); }
+
+/* Podpowiedzi po kropce */
+.CodeMirror-hints { font-size: 14px; max-width: 520px; z-index: 50; }
+.CodeMirror-hint { padding: 3px 8px; }
+.mbot-hint-name { font-family: ui-monospace, Consolas, monospace; font-weight: 600; }
+.mbot-hint-desc { display: block; font-family: system-ui, "Segoe UI", sans-serif; font-size: .8rem; color: var(--muted); white-space: normal; }
+li.CodeMirror-hint-active .mbot-hint-desc { color: inherit; opacity: .85; }
+
+/* Pasek z opisem funkcji pod kursorem */
+.mbot-signature {
+  min-height: 2.2em; margin-top: 8px; padding: 6px 10px; border-radius: 8px; background: var(--bg);
+  font-size: .92rem;
+}
+.mbot-signature:empty { visibility: hidden; }
+.mbot-signature code { font-family: ui-monospace, Consolas, monospace; }
+.mbot-signature .cur { background: color-mix(in srgb, var(--accent) 22%, transparent); border-radius: 4px; padding: 0 3px; font-weight: 700; }
+
+/* Wyniki sprawdzenia */
+.mbot-results-head { display: flex; align-items: baseline; gap: 12px; margin-top: 14px; }
+.mbot-summary { font-weight: 600; }
+.mbot-summary.ok { color: var(--done); }
+.mbot-summary.bad { color: var(--danger); }
+.mbot-summary.warn { color: var(--warn); }
+.mbot-results { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.mbot-results li {
+  display: flex; gap: 10px; align-items: baseline; padding: 8px 10px; border-radius: 6px; background: var(--bg);
+  border-left: 4px solid var(--border); cursor: pointer;
+}
+.mbot-results li:hover { outline: 1px solid var(--border); }
+.mbot-results li.error { border-left-color: var(--danger); }
+.mbot-results li.warning { border-left-color: var(--warn); }
+.mbot-results li.info { border-left-color: var(--accent); }
+.mbot-results .where { font-family: ui-monospace, Consolas, monospace; font-size: .85rem; color: var(--muted); white-space: nowrap; }
+.mbot-results .kind { font-weight: 700; white-space: nowrap; }
+.mbot-results li.error .kind { color: var(--danger); }
+.mbot-results li.warning .kind { color: var(--warn); }
+
+/* Ściąga */
+.mbot-help { position: sticky; top: 12px; max-height: calc(100vh - 24px); display: flex; flex-direction: column; }
+.mbot-help input[type=search] { width: 100%; margin: 10px 0 6px; }
+.mbot-help-tip { font-size: .85rem; margin: 0 0 8px; }
+.mbot-help-tip code, .mbot-help-tip kbd { font-family: ui-monospace, Consolas, monospace; font-size: .85em; }
+.mbot-help-list { overflow-y: auto; padding-right: 4px; }
+.mbot-help-list details { border-top: 1px solid var(--border); }
+.mbot-help-list summary { cursor: pointer; padding: 8px 2px; font-weight: 700; }
+.mbot-fn { padding: 6px 0 10px; }
+.mbot-fn + .mbot-fn { border-top: 1px dashed var(--border); }
+.mbot-fn-head { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; }
+.mbot-fn code { font-family: ui-monospace, Consolas, monospace; font-size: .88rem; word-break: break-word; }
+.mbot-fn p { margin: 4px 0 0; font-size: .88rem; }
+.mbot-fn .ret { color: var(--muted); }
+.mbot-fn .unverified { color: var(--warn); font-size: .8rem; }
+.mbot-fn button { min-height: 30px; padding: 3px 10px; font-size: .85rem; flex: 0 0 auto; }

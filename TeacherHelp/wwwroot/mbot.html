@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>mBot2 – Python</title>
+  <script src="theme.js"></script>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="lib/codemirror/codemirror.css">
+  <link rel="stylesheet" href="lib/codemirror/show-hint.css">
+  <link rel="stylesheet" href="mbot.css">
+  <script src="ui.js"></script>
+  <script src="lib/codemirror/codemirror.js"></script>
+  <script src="lib/codemirror/python.js"></script>
+  <script src="lib/codemirror/show-hint.js"></script>
+  <script src="lib/pyodide/pyodide.js"></script>
+  <script type="module" src="mbot.js"></script>
+</head>
+<body>
+  <header>
+    <h1>mBot2 – Python</h1>
+    <div class="header-right">
+      <span id="py-status" class="py-status loading" role="status">Wczytuję Pythona…</span>
+    </div>
+  </header>
+  <main class="mbot">
+    <section class="card mbot-editor">
+      <div class="mbot-toolbar">
+        <button id="check" type="button" disabled>Sprawdź kod</button>
+        <button id="copy" type="button" class="secondary">Kopiuj do mBlocka</button>
+        <span class="spacer"></span>
+        <select id="examples" aria-label="Przykładowe programy">
+          <option value="">Przykłady…</option>
+        </select>
+        <button id="download" type="button" class="secondary" title="Zapisz program jako plik .py">Pobierz .py</button>
+        <button id="open" type="button" class="secondary" title="Wczytaj program z pliku .py">Wczytaj .py</button>
+        <input id="open-file" type="file" accept=".py,text/x-python,text/plain" hidden>
+      </div>
+      <div id="editor" class="mbot-code"></div>
+      <div id="signature" class="mbot-signature" aria-live="polite"></div>
+      <div class="mbot-results-head">
+        <h2>Sprawdzenie kodu</h2>
+        <span id="summary" class="mbot-summary"></span>
+      </div>
+      <ul id="results" class="mbot-results"></ul>
+    </section>
+    <aside class="card mbot-help" aria-labelledby="help-title">
+      <h2 id="help-title">Ściąga</h2>
+      <input id="help-search" type="search" placeholder="Szukaj: jedź, kolor, ekran…" aria-label="Szukaj w ściądze">
+      <p class="muted mbot-help-tip">Kliknij <b>Wstaw</b>, żeby dodać polecenie w miejscu kursora.
+        W edytorze po kropce (np. <code>mbot2.</code>) pojawią się podpowiedzi, a <kbd>Ctrl</kbd>+<kbd>Spacja</kbd> pokazuje je na żądanie.</p>
+      <div id="help-list" class="mbot-help-list"></div>
+    </aside>
+  </main>
+</body>
+</html>

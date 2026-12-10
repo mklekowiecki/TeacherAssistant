@@ -1,0 +1,236 @@
+# Symulator mBot2 (Python) – specyfikacja
+
+Status: etap 1 wdrożony (2026-12-10) – strona `/mbot` (`mbot.html`, `mbot.js`, `mbot.css`), sprawdzarka
+`mbot-check.py` (Pyodide), opis funkcji `mbot-api.json`, kafelek „mBot2 – Python” w panelu nauczyciela.
+Etapy 2–5 (symulacja) – do zrobienia.
+
+## Problem
+
+Uczniowie przechodzą z programowania blokowego mBot2 na Pythona. Bez robota nie da się dziś sprawdzić,
+czy program w ogóle zadziała. Błędy (literówka w nazwie funkcji, złe wcięcie, robot wjeżdżający w ścianę)
+wychodzą dopiero po wgraniu, a robotów jest mniej niż uczniów.
+
+## Cel
+
+Strona w Teacher Help, na której uczeń:
+
+1. pisze program w Pythonie z **podpowiedziami funkcji** mBot2 i CyberPi,
+2. klika **„Sprawdź kod”** i dostaje po polsku listę błędów i ostrzeżeń przed wgraniem na robota,
+3. **uruchamia program w symulatorze** na planszy z przeszkodami, liniami i kolorami,
+4. klika **„Sprawdź zadanie”** i dostaje zaliczenie albo powód niezaliczenia,
+5. kopiuje gotowy kod do mBlocka.
+
+## Założenia
+
+- Bez „fajerwerków”: widok 2D z góry, prosta grafika. Liczy się poprawność, nie wygląd.
+- **Tylko podstawowe funkcje** (lista niżej). Wywołanie funkcji spoza listy daje komunikat
+  „ta funkcja nie jest obsługiwana w symulatorze”, a nie błąd programu.
+- Uczniowie pracują na **komputerach**. Pomijamy iPady.
+- Symulacja jest **przybliżona**. Parametry fizyczne pochodzą z kalibracji na prawdziwym robocie.
+  Zaliczenie w symulatorze nie gwarantuje identycznego zachowania robota.
+- Jedno źródło prawdy o API: plik z opisem funkcji (`mbot2-api.json`). Korzystają z niego podpowiedzi,
+  sprawdzanie kodu i symulator.
+
+## Architektura (skrót)
+
+- Nowa strona statyczna w `TeacherHelp/wwwroot` (np. `mbot.html` + `mbot-*.js`), jak inne moduły.
+  W MVP nie potrzeba nic po stronie serwera.
+- **Pyodide** (pełny Python w przeglądarce) do analizy i uruchamiania kodu, **hostowany lokalnie**
+  w `wwwroot/lib`, żeby działał w szkolnej sieci bez internetu. Pierwsze wczytanie to ok. 10 MB.
+- Edytor: CodeMirror (podświetlanie, autouzupełnianie z `mbot2-api.json`), też lokalnie.
+- Moduły `cyberpi`, `mbot2`, `mbuild`, `event`, `time` są podmienione na symulowane o tych samych nazwach.
+  Kod ucznia nie wymaga żadnych zmian.
+
+### Czas i współbieżność
+
+Robot wykonuje `time.sleep()` i blokujące ruchy (`straight`, `turn`, `forward(..., 1)`). Dodatkowo
+pisze się pętle aktywnego czekania `while not cyberpi.controller.is_press('a'): pass`.
+W przeglądarce nie wolno tego wykonać dosłownie, bo strona by zamarzła.
+
+Rozwiązanie: **czas wirtualny + przepisanie kodu (AST)** przed uruchomieniem.
+
+- każde wywołanie blokujące i każdy obieg pętli oddaje sterowanie planiście,
+- planista przesuwa fizykę o krok (np. 10 ms czasu symulacji),
+- funkcje ucznia, które w środku czekają, stają się generatorami (robi to transformacja, uczeń tego nie widzi),
+- program jest deterministyczny: ten sam kod daje zawsze ten sam przebieg,
+- „Sprawdź zadanie” liczy symulację bez rysowania, czyli 30 s jazdy w ułamku sekundy,
+- limit czasu symulacji (np. 60 s) i limit kroków chronią przed nieskończoną pętlą.
+
+Handlery `@event.…` w MVP: tylko `event.start` i `event.is_press(...)`, uruchamiane przez tego samego planistę.
+
+## Obsługiwane API (MVP)
+
+Źródła: przykłady MicroPython w [PerfecXX/mBot2](https://github.com/PerfecXX/mBot2)
+(`example/micropython/…`) oraz instrukcja „Python instruction manual” Makeblocka (mb10132).
+Oficjalne strony API (yuque / education.makeblock.com) nie dały się pobrać automatycznie.
+Pozycje oznaczone **[weryfikacja]** trzeba sprawdzić na robocie lub w mBlocku.
+
+### Dwa style importu – oba muszą działać
+
+```python
+import cyberpi, mbot2, mbuild          # styl z przykładów: mbot2.forward(...), mbuild.ultrasonic2.get(...)
+import cyberpi as cpi                  # styl z instrukcji: cpi.mbot2.forward(...), cpi.ultrasonic2.get(...)
+import time / from time import sleep
+```
+
+### Jazda – `mbot2` (też `cyberpi.mbot2`)
+
+| Funkcja | Opis | Uwagi |
+|---|---|---|
+| `forward(speed, run_time=None)` | jazda do przodu; bez czasu = bez końca | speed w RPM, ujemna = do tyłu. Zakres **[weryfikacja]** (prawdopodobnie −200…200) |
+| `backward(speed, run_time=None)` | do tyłu | |
+| `turn_left(speed, run_time=None)` / `turn_right(...)` | obrót w miejscu | |
+| `straight(distance_cm, speed=50)` | przejazd o dystans w cm, ujemny = do tyłu; blokuje | |
+| `turn(angle, speed=50)` | obrót o kąt; dodatni = w prawo, ujemny = w lewo; blokuje | |
+| `drive_speed(em1, em2)` | prędkość każdego koła (RPM) | kierunek kół **[weryfikacja]** |
+| `drive_power(left, right)` | moc kół −100…100 | w instrukcji jazda prosto to `drive_power(50, -50)`: prawe koło ma odwrotny znak |
+| `EM_stop(port="all")` | zatrzymanie silników | `"EM1"`, `"EM2"`, `"all"` |
+
+### Ultradźwięki – `mbuild.ultrasonic2` (też `cyberpi.ultrasonic2`)
+
+| Funkcja | Opis |
+|---|---|
+| `get(index=1)` | odległość w cm. Zakres i wartość „nic nie widzę” **[weryfikacja]** (spodziewane ok. 3–300) |
+
+Czujnik zawsze z przodu robota, wiązka o kącie ok. ±15° **[kalibracja]**.
+
+### Czujnik Quad RGB – `mbuild.quad_rgb_sensor` (też `cyberpi.quad_rgb_sensor`)
+
+Sondy: `"L2"`, `"L1"`, `"R1"`, `"R2"` (instrukcja używa też małych liter `'l2'`, więc przyjmujemy obie formy).
+
+| Funkcja | Opis |
+|---|---|
+| `is_line(probe, index=1)` | czy sonda jest na linii → `True/False` |
+| `get_line_sta("all", index=1)` | stan linii wszystkich sond (liczba bitowa) **[weryfikacja kodowania]** |
+| `get_ground_sta("all", index=1)` | stan tła **[weryfikacja]** |
+| `get_offset_track(index=1)` | odchylenie od linii −100…100 (−100 = czujnik na lewo od linii) |
+| `get_gray(probe, index=1)` | szarość/odbicie 0…100 |
+| `get_light(probe)` | natężenie światła |
+| `get_red / get_green / get_blue(probe)` | składowe 0…255 |
+| `get_color(probe)` | kolor jako kod hex |
+| `get_color_sta(probe)` | nazwa koloru, np. `"red"`. Pełna lista nazw **[weryfikacja]**; prawdopodobnie jak przy `set_led`: black, red, yellow, green, cyan, blue, purple, white |
+| `is_color(probe, color)` | czy sonda widzi kolor **[weryfikacja nazwy/sygnatury]** |
+| `set_led(color="white")` / `off_led()` | doświetlenie czujnika |
+
+### CyberPi
+
+| Funkcja | Opis |
+|---|---|
+| `console.print(x)` / `console.println(x)` / `console.clear()` | tekst na ekranie (zwykłe `print()` też trafia na ekran) |
+| `display.show_label(text, size=16, x, y, index)` | etykieta; size 12/16/24/32, index 0…7 |
+| `led.on(r, g, b, id="all")` / `led.off(id="all")` | 5 diod, `id` 1…5 lub `"all"` |
+| `audio.play_tone(freq, t)` / `audio.set_vol(v)` | dźwięk; w symulatorze ikonka nutki i opcjonalnie prawdziwy ton |
+| `controller.is_press(name)` | `a`, `b`, `up`, `down`, `left`, `right`, `middle`, `any_direction`, `any_button`, `any` |
+| `timer.get()` / `timer.reset()` | stoper (s) |
+| `get_yaw()` / `get_pitch()` / `get_roll()` / `reset_yaw()` | yaw liczony z ruchu robota, pitch/roll = 0 |
+| `get_brightness()` / `get_loudness()` | suwak w panelu symulatora |
+
+### Zdarzenia – `event` **[weryfikacja importu i nazw]**
+
+`@event.start` i `@event.is_press('a')`. Dokładną postać sprawdzić w mBlocku. Wygenerowany Python
+z bloków „gdy CyberPi startuje” / „gdy naciśnięto przycisk A” to najlepszy wzorzec.
+
+## Plansza
+
+- Wymiary domyślne 200 × 150 cm, siatka co 10 cm, skala widoczna na ekranie.
+- Elementy, wstawiane i przesuwane myszą:
+  - **ściana / przeszkoda**: prostokąt lub walec, z **kolorem** (ma znaczenie dla czujnika z przodu),
+  - **linia**: łamana z taśmy, grubość domyślnie 2 cm, kolor (czarna domyślnie),
+  - **pole na podłodze**: kolorowy prostokąt (meta, strefa zakazana, kolorowe pola do rozpoznawania),
+  - **pozycja startowa** robota: punkt i kierunek.
+- Plansza zapisuje się jako JSON (eksport/import pliku, później zapis w pokoju nauczyciela).
+
+## Robot w symulatorze
+
+- Napęd różnicowy, wymiary i rozstaw kół z kalibracji. Obrys ok. 13 × 12 cm **[kalibracja]**.
+- Prędkość RPM → cm/s według tabeli z kalibracji (nie liniowo z teorii).
+- `turn()` i `straight()` z błędem z kalibracji (np. `turn(90)` daje 87°). Domyślnie bez losowości,
+  opcjonalny „tryb realistyczny” z małym szumem.
+- **Zderzenie**: robot staje, plansza zaznacza miejsce, program dalej działa (jak w realu koła „buksują”),
+  a sprawdzanie zadania odnotowuje kolizję.
+
+### Montaż czujnika Quad RGB (ustawienie robota)
+
+| Montaż | Co widzą sondy |
+|---|---|
+| **Pod spodem** (standard) | podłogę pod przodem robota: linie i kolorowe pola; 4 sondy w rzędzie, rozstaw z kalibracji |
+| **Z przodu, patrzy przed siebie** | kolor przeszkody, jeśli ta jest bliżej niż *zasięg* (z kalibracji, spodziewane kilka cm); dalej widzi „brak”/ciemno. `is_line` i `get_offset_track` w tym montażu nie mają sensu, więc symulator pokazuje ostrzeżenie |
+
+Każda sonda patrzy w swoim punkcie, więc przy montażu z przodu L2 może widzieć czerwoną przeszkodę, a R2 jeszcze nic.
+
+## „Sprawdź kod” – analiza bez uruchamiania
+
+Komunikaty po polsku, z numerem linii, kliknięcie przenosi do linii.
+
+**Błędy (czerwone): program nie zadziała**
+- składnia: brak dwukropka, wcięcia, niezamknięte nawiasy i cudzysłowy,
+- nieznana funkcja/moduł z podpowiedzią najbliższej nazwy („`mbot2.foward` → czy chodziło o `mbot2.forward`?”),
+- brakujący import (`mbot2.forward` bez `import mbot2`),
+- zła liczba argumentów, zła nazwa argumentu,
+- wartość oczywiście spoza zakresu (stała w kodzie, np. `led.on(300, 0, 0)`, sonda `"L3"`, przycisk `'c'`),
+- nieznana zmienna (literówka w nazwie zmiennej).
+
+**Ostrzeżenia (żółte): zadziała, ale pewnie nie tak, jak chcesz**
+- `forward()`/`drive_power()` bez czasu i bez żadnego `EM_stop`/warunku stopu,
+- pętla `while True` bez czekania i bez odczytu czujnika,
+- użycie funkcji obsługiwanej przez robota, ale nie przez symulator,
+- konstrukcje niedostępne w MicroPythonie (lista do ustalenia, np. niektóre moduły standardowe).
+
+## Podpowiedzi
+
+- **Autouzupełnianie** po kropce: nazwa, argumenty, krótki polski opis, przykład.
+- **Ściąga** z boku, pogrupowana „po uczniowsku”: *Jazda*, *Skręty*, *Odległość*, *Linia*, *Kolor*,
+  *Ekran*, *Diody*, *Dźwięk*, *Przyciski*, *Czekanie*. Kliknięcie wstawia szablon w miejscu kursora.
+- **Most z bloków**: przy każdej funkcji nazwa odpowiadającego bloku z mBlocka
+  („blok *jedź do przodu z prędkością … przez … s*”). Uczniowie znają bloki, więc to najkrótsza droga.
+  Nazwy bloków spisać z mBlocka **[do zebrania]**.
+
+## Zadania ze sprawdzaniem
+
+Zadanie = plik JSON: plansza + start robota + montaż czujnika + warunki + limit czasu + opis dla ucznia.
+
+Warunki (łączone „i”):
+- `reach_zone`: dojechał do pola X (opcjonalnie: i stoi w nim na końcu),
+- `stop_before`: zatrzymał się w odległości a–b cm od przeszkody X,
+- `no_collision`: zero zderzeń,
+- `avoid_zone`: nie wjechał na pole X,
+- `follow_line`: nie zjechał z linii dalej niż N cm przez cały przejazd,
+- `display_shows` / `led_color`: na końcu ekran pokazuje tekst X / diody świecą kolorem X,
+- `time_limit`: zakończył w N s.
+
+Wynik dla ucznia: ✅ albo ❌ z konkretnym powodem i momentem („uderzył w czerwoną przeszkodę po 4,3 s”)
+oraz możliwością odtworzenia przejazdu.
+
+Zadania z rozgałęzieniem (np. czerwona przeszkoda → w lewo, niebieska → w prawo) sprawdzane są
+na **kilku wariantach planszy**. Zaliczenie wymaga przejścia wszystkich, żeby nie dało się
+„zahardkodować” odpowiedzi.
+
+## Kalibracja (jednorazowo, ok. 20–30 min z robotem)
+
+Protokół z gotowymi programami do wgrania, wyniki wpisywane w formularz:
+
+1. `forward(30/60/100/150, 2)`: zmierzony dystans → tabela RPM → cm/s.
+2. `straight(50)`, `straight(100)`: faktyczny dystans.
+3. `turn(90)`, `turn(-90)`, `turn(180)`: faktyczny kąt (kartka z kątomierzem).
+4. `drive_power(50, -50)` vs `drive_speed(60, 60)`: który kierunek to „przód” (wyjaśnia znaki).
+5. Ultradźwięki: odczyt dla 5/10/30/100 cm, odczyt „w pustkę”, szerokość wiązki (przesuwanie pudełka w bok).
+6. Quad RGB pod spodem: `get_gray`, `get_color_sta` na białym, czarnej taśmie i każdym kolorze z klasy.
+7. Quad RGB z przodu: od jakiej odległości `get_color_sta` rozpoznaje kolor przeszkody, dla każdego koloru.
+8. Lista wszystkich nazw zwracanych przez `get_color_sta`.
+9. Wymiary robota i rozstaw sond (linijka).
+10. W mBlocku: Python wygenerowany z bloków zdarzeń (`gdy start`, `gdy przycisk A`).
+
+## Etapy
+
+1. **Edytor + „Sprawdź kod” + ściąga**: już przydatne samo w sobie, bez symulacji.
+2. **Panel CyberPi**: ekran, diody, przyciski, timer, uruchamianie programu w czasie wirtualnym.
+3. **Plansza i jazda**: ruch, ultradźwięki, przeszkody, zderzenia, edytor planszy.
+4. **Quad RGB**: linia, kolory podłogi, montaż z przodu.
+5. **Zadania**: format, sprawdzanie, 3–5 przykładowych zadań.
+6. (później) Zadania w pokoju nauczyciela i wyniki uczniów w panelu.
+
+## Otwarte kwestie
+
+- Pełna lista funkcji spoza MVP, które uczniowie będą chcieli (decyzja po pierwszych lekcjach).
+- Czy zadania mają trafiać do modułu Lekcja (zapisy w pokoju, wyniki u nauczyciela) już w MVP, czy później.
+- Pyodide i CodeMirror lokalnie zwiększają paczkę instalacyjną (ok. 10–15 MB), ale bez tego strona nie działa offline.
