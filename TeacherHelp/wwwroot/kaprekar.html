@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stała Kaprekara</title>
+  <!--
+    Strona dla uczniów (adres /kaprekar), bez sesji i bez serwera – całość działa w przeglądarce.
+    Uczeń wybiera liczbę czterocyfrową (nie z samych jednakowych cyfr), a potem w każdym kroku wpisuje w słupku:
+    największą liczbę z jej cyfr, najmniejszą i różnicę (liczy na kartce). Strona mówi tylko „dobrze / źle”,
+    bez wskazywania, gdzie jest błąd. Pola są wyrównane do prawej, żeby było widać układ odejmowania pisemnego –
+    np. wynik 999 stoi pod jednościami, więc w następnym kroku trzeba pamiętać o zerze (0999 → 9990 − 0999).
+    Po otrzymaniu 6174 – puchar i liczba kroków.
+  -->
+  <script src="theme.js"></script>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    main.kap { max-width: 760px; display: grid; gap: 16px; }
+    .kap h2 { margin: 0 0 8px; font-size: 1.15rem; }
+    .kap ol.rules { margin: 6px 0 0; padding-left: 1.3em; }
+    .kap ol.rules li { margin: 2px 0; }
+
+    .start-form { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+    .start-form .num { font-size: 1.8rem; }
+    .msg { margin: 10px 0 0; min-height: 1.4em; font-weight: 600; }
+    .msg.bad { color: var(--danger); }
+    .msg.good { color: var(--done); }
+
+    /* Liczba w słupku: czcionka o stałej szerokości, cyfry wyrównane do prawej, w kratkach (jak w zeszycie). */
+    .num {
+      --cell: 1.5ch;
+      font-family: ui-monospace, Consolas, "Cascadia Mono", "Courier New", monospace;
+      font-size: 2.2rem; font-weight: 700; line-height: 1.2;
+      letter-spacing: .5ch; text-align: right;
+      width: calc(4 * var(--cell) + 1ch + 2px); padding: 4px .5ch;
+      background-image: linear-gradient(to right, var(--border) 0 1px, transparent 1px);
+      background-size: var(--cell) 100%;
+      background-repeat: repeat-x;
+      background-origin: content-box;
+      /* Krawędzie kratek co 1,5ch, przesunięte o 0,25ch od prawej – wtedy cyfra (1ch + 0,5ch odstępu) stoi pośrodku kratki. */
+      background-position: right .25ch top 0;
+    }
+    .num:disabled { color: var(--text); opacity: 1; background-color: var(--bg); }
+    .num.shown { border-color: transparent; background-color: transparent; }
+
+    .step { display: grid; gap: 14px; }
+    .step-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+    .step-head h2 { margin: 0; }
+    .step-head .from {
+      font-family: ui-monospace, Consolas, "Courier New", monospace; font-size: 1.3rem; font-weight: 700;
+      padding: 0 8px; border-radius: 6px; background: var(--bar-bg);
+    }
+    .step.done { border-color: var(--done); }
+    .step.done .step-head h2::after { content: " ✓"; color: var(--done); }
+
+    .column { display: grid; grid-template-columns: 1.6rem auto 1fr; align-items: center; gap: 6px 0; justify-self: start; }
+    .column .op { font-size: 2rem; font-weight: 700; text-align: center; color: var(--muted); }
+    .column .bar { grid-column: 1 / 3; height: 3px; background: var(--text); border-radius: 2px; }
+    .column .label { color: var(--muted); padding-left: 24px; }
+    .step-actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+    .step-actions .msg { margin: 0; }
+
+    .shake { animation: shake .35s; }
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20%, 60% { transform: translateX(-6px); }
+      40%, 80% { transform: translateX(6px); }
+    }
+    @media (prefers-reduced-motion: reduce) { .shake { animation: none; } }
+
+    .trophy { text-align: center; border: 2px solid #e0b000; background:
+      radial-gradient(circle at 50% 0, color-mix(in srgb, #ffd54a 35%, transparent), transparent 70%), var(--surface); }
+    .trophy .cup { font-size: 6rem; line-height: 1; filter: drop-shadow(0 6px 10px rgba(0,0,0,.25)); }
+    .trophy .big { font-family: ui-monospace, Consolas, monospace; font-size: 3rem; font-weight: 800; margin: 4px 0; }
+    .trophy .steps { font-size: 1.4rem; font-weight: 700; }
+    .trophy .chain { font-family: ui-monospace, Consolas, monospace; font-size: 1.1rem; margin: 12px 0 16px; word-break: break-word; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Stała Kaprekara</h1>
+    <div class="header-right"><span class="muted">Odejmowanie pisemne aż do 6174</span></div>
+  </header>
+  <main class="kap">
+    <section class="card" id="intro">
+      <h2>Jak to działa?</h2>
+      <ol class="rules">
+        <li>Wybierz liczbę czterocyfrową, w której nie wszystkie cyfry są takie same.</li>
+        <li>Ułóż jej cyfry od największej do najmniejszej – to <b>największa</b> liczba.</li>
+        <li>Ułóż te same cyfry od najmniejszej do największej – to <b>najmniejsza</b> liczba.</li>
+        <li>Odejmij pisemnie na kartce i wpisz wynik.</li>
+        <li>Z wynikiem zrób to samo – i tak dalej, aż otrzymasz <b>6174</b>.</li>
+      </ol>
+      <form class="start-form" id="start-form" autocomplete="off">
+        <label for="start-num">Twoja liczba:</label>
+        <input id="start-num" class="num" inputmode="numeric" maxlength="4" aria-describedby="start-msg">
+        <button type="submit">Zaczynamy</button>
+      </form>
+      <p class="msg bad" id="start-msg" role="alert"></p>
+    </section>
+
+    <div id="steps" style="display:grid; gap:16px"></div>
+
+    <section class="card trophy hidden" id="trophy" aria-live="polite">
+      <div class="cup" aria-hidden="true">🏆</div>
+      <div class="big">6174</div>
+      <div class="steps" id="trophy-steps"></div>
+      <div class="chain" id="trophy-chain"></div>
+      <button type="button" id="again">Nowa liczba</button>
+    </section>
+
+    <p class="hidden" id="restart-row"><button type="button" class="secondary" id="restart">Zacznij od nowa</button></p>
+  </main>
+
+  <script src="celebrate.js"></script>
+  <script>
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const TARGET = 6174;
+
+  // Największa i najmniejsza liczba z cyfr – zawsze z czterech cyfr (999 to 0999).
+  const digitsOf = n => String(n).padStart(4, "0").split("");
+  const largest = n => Number(digitsOf(n).sort().reverse().join(""));
+  const smallest = n => Number(digitsOf(n).sort().join(""));
+
+  // Zwraca opis, dlaczego liczba się nie nadaje, albo null.
+  function whyInvalid(text) {
+    if (!text) return "Wpisz liczbę czterocyfrową.";
+    if (!/^\d+$/.test(text)) return "Wpisz same cyfry.";
+    if (text.length < 4) return "To nie jest liczba czterocyfrowa – potrzebne są cztery cyfry.";
+    if (text[0] === "0") return "Liczba czterocyfrowa nie może zaczynać się od zera.";
+    if (/^(\d)\1{3}$/.test(text))
+      return `Wszystkie cyfry są takie same: największa i najmniejsza liczba to ${text}, więc różnica wyniesie 0 ` +
+        "i nigdy nie dojdziesz do 6174. Wybierz liczbę, w której są co najmniej dwie różne cyfry.";
+    return null;
+  }
+
+  let chain = [];   // kolejne liczby tak, jak je zapisał uczeń (np. "999" zamiast "0999")
+
+  function onlyDigits(input) {
+    input.addEventListener("input", () => {
+      const clean = input.value.replace(/\D/g, "").slice(0, 4);
+      if (clean !== input.value) input.value = clean;
+    });
+  }
+
+  function numInput(label) {
+    const el = document.createElement("input");
+    el.className = "num";
+    el.inputMode = "numeric";
+    el.maxLength = 4;
+    el.autocomplete = "off";
+    el.setAttribute("aria-label", label);
+    onlyDigits(el);
+    return el;
+  }
+
+  function addStep(fromText) {
+    const n = chain.length;   // numer kroku
+    const card = document.createElement("section");
+    card.className = "card step";
+    card.innerHTML = `
+      <div class="step-head"><h2>Krok ${n}</h2><span class="muted">liczba</span><span class="from"></span></div>
+      <div class="column">
+        <span class="op"></span><span data-slot="big"></span><span class="label">największa liczba</span>
+        <span class="op">−</span><span data-slot="small"></span><span class="label">najmniejsza liczba</span>
+        <span class="bar"></span><span></span>
+        <span class="op"></span><span data-slot="diff"></span><span class="label">różnica</span>
+      </div>
+      <div class="step-actions">
+        <button type="submit">Sprawdź</button>
+        <p class="msg" role="status"></p>
+      </div>`;
+    card.querySelector(".from").textContent = fromText;
+    const big = numInput(`Krok ${n}: największa liczba`);
+    const small = numInput(`Krok ${n}: najmniejsza liczba`);
+    const diff = numInput(`Krok ${n}: różnica`);
+    card.querySelector('[data-slot="big"]').replaceWith(big);
+    card.querySelector('[data-slot="small"]').replaceWith(small);
+    card.querySelector('[data-slot="diff"]').replaceWith(diff);
+    const button = card.querySelector("button");
+    const msg = card.querySelector(".msg");
+    const fields = [big, small, diff];
+
+    // Enter przechodzi do następnego pola, w ostatnim – sprawdza.
+    fields.forEach((f, i) => f.addEventListener("keydown", e => {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      if (i < fields.length - 1) fields[i + 1].focus(); else check();
+    }));
+    button.addEventListener("click", check);
+
+    function check() {
+      const value = Number(fromText);
+      const L = largest(value), S = smallest(value), D = L - S;
+      const filled = fields.every(f => f.value !== "");
+      if (!filled) { show("Uzupełnij wszystkie trzy liczby.", false); return; }
+      const ok = Number(big.value) === L && Number(small.value) === S && Number(diff.value) === D;
+      if (!ok) {
+        show("Źle. Sprawdź jeszcze raz.", false);
+        card.classList.remove("shake"); void card.offsetWidth; card.classList.add("shake");
+        return;
+      }
+      fields.forEach(f => { f.disabled = true; f.classList.add("shown"); });
+      button.remove();
+      card.classList.add("done");
+      chain.push(diff.value);
+      if (D === TARGET) { show("Dobrze!", true); win(); }
+      else { show("Dobrze! Teraz to samo z wynikiem.", true); addStep(diff.value); }
+    }
+
+    function show(text, good) {
+      msg.textContent = text;
+      msg.className = "msg " + (good ? "good" : "bad");
+    }
+
+    $("steps").append(card);
+    big.focus({ preventScroll: true });
+    card.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "nearest" });
+  }
+
+  function win() {
+    const steps = chain.length - 1;
+    $("trophy-steps").textContent = `Liczba kroków: ${steps}`;
+    $("trophy-chain").textContent = chain.join(" → ");
+    $("trophy").classList.remove("hidden");
+    $("restart-row").classList.add("hidden");
+    $("trophy").scrollIntoView({ behavior: "smooth", block: "center" });
+    Celebrate.finale(`🏆 6174 – liczba kroków: ${steps}`);
+    $("again").focus({ preventScroll: true });
+  }
+
+  function reset() {
+    chain = [];
+    $("steps").replaceChildren();
+    $("trophy").classList.add("hidden");
+    $("restart-row").classList.add("hidden");
+    $("start-num").disabled = false;
+    $("start-num").classList.remove("shown");
+    $("start-form").querySelector("button").disabled = false;
+    $("start-num").value = "";
+    $("start-msg").textContent = "";
+    $("start-num").focus();
+    window.scrollTo({ top: 0 });
+  }
+
+  onlyDigits($("start-num"));
+  $("start-form").addEventListener("submit", e => {
+    e.preventDefault();
+    const text = $("start-num").value.trim();
+    const why = whyInvalid(text);
+    $("start-msg").textContent = why ?? "";
+    if (why) { $("start-num").focus(); return; }
+    $("start-num").disabled = true;
+    $("start-form").querySelector("button").disabled = true;
+    chain = [text];
+    $("restart-row").classList.remove("hidden");
+    addStep(text);
+  });
+  $("restart").addEventListener("click", reset);
+  $("again").addEventListener("click", reset);
+  </script>
+</body>
+</html>

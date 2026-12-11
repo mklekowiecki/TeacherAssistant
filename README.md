@@ -25,6 +25,7 @@ nauczyciela z podstroną (np. `/lekcja`).
 | Uczniowie – ankieta         | `http://<IP-komputera-nauczyciela>/ankieta`  |
 | Uczniowie – symulator       | `http://<IP-komputera-nauczyciela>/obwod`    |
 | Uczniowie – mBot2 Python (edytor i symulator) | `http://<IP-komputera-nauczyciela>/mbot` |
+| Uczniowie – Stała Kaprekara | `http://<IP-komputera-nauczyciela>/kaprekar` |
 | Uczniowie – budżet domowy   | `http://<IP-komputera-nauczyciela>/budzet`   |
 | Gra „Wyścig do 60” (projektor) | `http://localhost/wyscig`                |
 | Gra „Bitwa na Ćwiartkach” (tablica) | `http://localhost/statki`          |
@@ -288,6 +289,15 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 - Aplikacja jest wybierana adresem (`#lekcja`, `#ankieta`, `#obwod`, `#budzet`, `#wyscig`) – działa „Wstecz” i odświeżenie strony.
   Pasek aplikacji ma powrót do kafelków i adres, który trzeba podać uczniom.
 - Lekcja i ankieta działają niezależnie, mogą trwać jednocześnie.
+
+**Stała Kaprekara (odejmowanie pisemne)**
+- Osobna strona dla uczniów `/kaprekar` (plik `kaprekar.html`), bez sesji i bez serwera, bez statystyk dla nauczyciela.
+- Uczeń wybiera liczbę czterocyfrową. Liczby z samych jednakowych cyfr (np. 3333), z zerem na początku i krótsze są
+  blokowane z wyjaśnieniem dlaczego.
+- W każdym kroku uczeń wpisuje w słupku największą liczbę z cyfr, najmniejszą i różnicę (liczy na kartce). Strona mówi tylko
+  „dobrze” albo „źle”, bez wskazania, gdzie jest błąd. Pola są wyrównane do prawej, w kratkach, jak w odejmowaniu pisemnym.
+  Dzięki temu wynik 999 stoi pod jednościami, a w następnym kroku uczeń sam musi zauważyć zero (9990 − 0999).
+- Po otrzymaniu 6174: puchar, liczba kroków i cały łańcuch liczb.
 
 **Symulator obwodu (dane do ćwiczeń w arkuszu kalkulacyjnym)**
 - Osobna strona dla uczniów `/obwod` (plik `obwod.html`), niezależna od sesji i bez serwera (działa w całości w przeglądarce).
