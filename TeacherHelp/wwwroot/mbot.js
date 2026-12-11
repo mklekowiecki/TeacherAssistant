@@ -28,6 +28,7 @@ cyberpi.led.on(0, 255, 0, id="all")
   },
   {
     title: "Stop przed przeszkodą",
+    arena: "Ściana na wprost",
     code: `import cyberpi, mbot2, mbuild
 
 cyberpi.console.println("Wciśnij A")
@@ -43,6 +44,7 @@ cyberpi.led.on(255, 0, 0, id="all")
   },
   {
     title: "Jazda po linii",
+    arena: "Trasa po linii (owal)",
     code: `import cyberpi, mbot2, mbuild
 
 while not cyberpi.controller.is_press("a"):
@@ -63,6 +65,7 @@ while True:
   },
   {
     title: "Kolor przeszkody (czujnik z przodu)",
+    arena: "Kolor przeszkody – czujnik z przodu",
     code: `import cyberpi, mbot2, mbuild
 
 mbuild.quad_rgb_sensor.set_led(color="white")
@@ -479,10 +482,11 @@ async function replaceCode(code, what) {
   if (current.trim() && current !== code && current !== DEFAULT_CODE) {
     const ok = await window.ui.confirm(`Wczytać ${what}?\nObecny program zniknie – możesz go najpierw pobrać jako .py.`,
       { yes: "Wczytaj", danger: true });
-    if (!ok) return;
+    if (!ok) return false;
   }
   editor.setValue(code);
   editor.focus();
+  return true;
 }
 
 // ---------- symulator: panel CyberPi i uruchamianie (etap 2) ----------
@@ -491,10 +495,10 @@ async function replaceCode(code, what) {
 
 const SIM_KEY = "mbot.sim";
 const PROBES = ["L2", "L1", "R1", "R2"];
-const PROBE_COLORS = [
-  ["white", "białe tło"], ["black", "czarna linia"], ["red", "czerwony"], ["yellow", "żółty"],
-  ["green", "zielony"], ["cyan", "błękitny"], ["blue", "niebieski"], ["purple", "fioletowy"],
-];
+const COLOR_PL = { white: "biały", black: "czarny", red: "czerwony", yellow: "żółty", green: "zielony",
+  cyan: "błękitny", blue: "niebieski", purple: "fioletowy" };
+const COLOR_CSS = { white: "#f4f5f7", black: "#25272b", red: "#e53935", yellow: "#fdd835", green: "#43a047",
+  cyan: "#26c6da", blue: "#1e63d6", purple: "#8e44ad" };
 const KEY_BUTTONS = { a: "a", b: "b", ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", Enter: "middle" };
 const STATE_TEXT = {
   running: ["Program działa", "run"],
@@ -506,7 +510,7 @@ const STATE_TEXT = {
 
 let sim = null;            // funkcje z mbot-run.py
 let run = null;            // bieżące uruchomienie
-let simSettings = { probes: {}, brightness: 50, loudness: 0, sound: false, speed: 1 };
+let simSettings = { brightness: 50, loudness: 0, sound: false, speed: 1 };
 let arena = null;          // plansza (mbot-arena.js)
 let runLineMarks = [];
 let crashLine = -1;
@@ -516,7 +520,6 @@ let lastScreenKey = "";
 
 function loadSimSettings() {
   try { Object.assign(simSettings, JSON.parse(localStorage.getItem(SIM_KEY)) || {}); } catch { /* brak */ }
-  for (const p of PROBES) simSettings.probes[p] ??= "white";
 }
 
 function saveSimSettings() {
@@ -531,22 +534,6 @@ function setupPanel() {
   loadSimSettings();
   const leds = $("cp-leds");
   for (let i = 0; i < 5; i++) leds.append(document.createElement("span"));
-
-  const probes = $("in-probes");
-  for (const p of PROBES) {
-    const label = document.createElement("label");
-    const sel = document.createElement("select");
-    for (const [v, t] of PROBE_COLORS) sel.add(new Option(t, v));
-    sel.value = simSettings.probes[p];
-    sel.setAttribute("aria-label", `Sonda ${p}`);
-    sel.addEventListener("change", () => {
-      simSettings.probes[p] = sel.value;
-      saveSimSettings();
-      simInput({ probes: { [p]: sel.value } });
-    });
-    label.append(p, sel);
-    probes.append(label);
-  }
 
   const slider = (id, key, fmt) => {
     const input = $(`in-${id}`), out = $(`out-${id}`);
@@ -666,7 +653,7 @@ function startRun() {
   }
   const cfg = {
     seed: Math.floor(Math.random() * 1e9),
-    inputs: { probes: simSettings.probes, brightness: simSettings.brightness, loudness: simSettings.loudness },
+    inputs: { brightness: simSettings.brightness, loudness: simSettings.loudness },
     arena: arena.get(),
   };
   const res = JSON.parse(sim.start(editor.getValue(), JSON.stringify(api), JSON.stringify(cfg)));
@@ -771,6 +758,7 @@ function render(st) {
   if (st.us) $("st-us").textContent = st.us.hit ? `${Math.round(Math.hypot(st.us.x2 - st.us.x, st.us.y2 - st.us.y))} cm` : "nic (300 cm)";
   $("st-bumps").textContent = String(st.bumps.length);
   $("st-bumps").className = st.bumping ? "bad" : "";
+  renderQuad(st.probes);
   arena.update(st);
   const leds = $("cp-leds").children;
   st.leds.forEach(([r, g, b], i) => {
@@ -789,6 +777,21 @@ function render(st) {
     playTone(st.tone);
   }
   setRunLines(st.status === "running" ? st.lines : []);
+}
+
+function renderQuad(probes) {
+  const el = $("st-quad");
+  const key = PROBES.map(p => probes[p]).join(",");
+  if (el.dataset.key === key) return;
+  el.dataset.key = key;
+  el.innerHTML = "";
+  for (const p of PROBES) {
+    const c = probes[p];
+    const s = document.createElement("span");
+    s.title = `${p}: ${COLOR_PL[c] ?? c}`;
+    s.innerHTML = `<i style="background:${COLOR_CSS[c] ?? "#888"}"></i>${p}`;
+    el.append(s);
+  }
 }
 
 function drawScreen(screen) {
@@ -918,7 +921,10 @@ async function init() {
   sel.addEventListener("change", async () => {
     const ex = EXAMPLES[Number(sel.value)];
     sel.value = "";
-    if (ex) await replaceCode(ex.code, `przykład „${ex.title}”`);
+    if (!ex || !(await replaceCode(ex.code, `przykład „${ex.title}”`))) return;
+    const preset = ARENA_PRESETS.find(p => p.title === ex.arena);
+    if (preset && await window.ui.confirm(`Do tego przykładu pasuje plansza „${preset.title}”.\nWczytać ją? Obecna plansza zniknie.`,
+      { yes: "Wczytaj planszę", no: "Zostaw moją" })) arena.set(preset.arena);
   });
 
   $("check").addEventListener("click", () => { runCheck(); $("results").scrollIntoView({ behavior: "smooth", block: "nearest" }); });

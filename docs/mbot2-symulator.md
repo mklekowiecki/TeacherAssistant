@@ -5,7 +5,9 @@ Status: etap 1 wdrożony (2026-12-10) – strona `/mbot` (`mbot.html`, `mbot.js`
 Etap 2 wdrożony (2026-12-10) – uruchamianie programu w czasie wirtualnym (`mbot-run.py`) i panel CyberPi
 (ekran, diody, przyciski A/B i joystick, koła, czujniki ustawiane ręcznie).
 Etap 3 wdrożony (2026-12-11) – plansza z widokiem z góry i edytorem przeszkód (`mbot-arena.js`), zderzenia,
-ultradźwięki liczone z planszy. Etapy 4–5 – do zrobienia.
+ultradźwięki liczone z planszy.
+Etap 4 wdrożony (2026-12-11) – Quad RGB z planszy: linie z taśmy, kolorowe pola, montaż pod spodem / z przodu.
+Etap 5 (zadania ze sprawdzaniem) – do zrobienia.
 
 ## Problem
 
@@ -257,6 +259,24 @@ Protokół z gotowymi programami do wgrania, wyniki wpisywane w formularz:
   (enkodery) może wtedy czekać dłużej **[weryfikacja]**.
 - Ultradźwięki: 7 promieni w stożku ±15° od przodu robota, najbliższe trafienie (przeszkody i ściany planszy);
   poniżej 3 cm zwraca 3, nic w zasięgu 300 cm = 300. Wiązka rysowana na planszy przy każdym odczycie.
+
+## Etap 4 – czujnik Quad RGB (stan wdrożenia)
+
+- Plansza ma też `"lines": [{"points": [[x, y], …], "width": 2, "color": "black"}]` (taśma, łamana),
+  `"zones": [{"x", "y", "w", "h", "color"}]` (kolorowe pola na podłodze) i `"quadMount": "bottom" | "front"`.
+- Edytor: „+ Linia” (klikanie kolejnych punktów; dwuklik / Enter kończy, klik w pierwszy punkt zamyka pętlę,
+  Esc przerywa), „+ Pole”, montaż czujnika w ustawieniach robota (klik w robota). Nowe gotowe plansze:
+  owal do jazdy po linii, kolorowe pola, kolor przeszkody z czujnikiem z przodu. Przykład w edytorze
+  proponuje pasującą planszę.
+- **Pod spodem**: sondy 6 cm przed osią kół, w bok +2,4 / +0,8 / −0,8 / −2,4 cm (L2, L1, R1, R2) **[kalibracja]**.
+  Kolor = linia (na wierzchu) → pole → białe tło. `is_line` = sonda na czarnym **[weryfikacja: czy kolorowe
+  linie też liczą się jako linia]**.
+- **Z przodu**: każda sonda patrzy prosto przed siebie z przodu robota; kolor przeszkody, jeśli jest bliżej niż
+  6 cm **[kalibracja]**, inaczej „black” **[weryfikacja: co zwraca czujnik bez przeszkody]**. `is_line`,
+  `get_line_sta` i `get_offset_track` dają wtedy uwagę, że w tym montażu nie mają sensu.
+- Panel: podgląd na żywo, co widzi każda sonda; sondy narysowane na robocie w kolorze, który widzą.
+  Ręczne ustawianie kolorów sond zniknęło (zostały jasność i głośność otoczenia).
+- Sprawdzone: przykład „Jazda po linii” okrąża owal (4,8 m, oś kół najwyżej 0,5 cm od linii).
 
 ## Etapy
 

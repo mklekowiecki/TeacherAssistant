@@ -58,6 +58,10 @@ DEFAULT_CFG = {
     "usMinCm": 3.0,           # bliżej czujnik nie mierzy
     "usMaxCm": 300.0,         # „nic nie widzę”
     "usHalfAngleDeg": 15.0,   # połowa kąta wiązki
+    # Czujnik Quad RGB [kalibracja]
+    "quadForwardCm": 6.0,     # montaż pod spodem: sondy tyle przed osią kół
+    "quadOffsetsCm": {"L2": 2.4, "L1": 0.8, "R1": -0.8, "R2": -2.4},   # w bok (+ = w lewo)
+    "quadFrontRangeCm": 6.0,  # montaż z przodu: z jakiej odległości widzi kolor przeszkody
 }
 
 # Plansza domyślna (gdy strona jej nie poda): 200 × 150 cm, robot na środku, przodem w prawo.
@@ -417,7 +421,7 @@ class Sim:
         self.buttons = set()
         self.pressed_queue = []
         inp = c.get("inputs") or {}
-        self.probes = {p: (inp.get("probes") or {}).get(p, "white") for p in PROBES}
+        self.quad_mount = self.arena.get("quadMount", "bottom")   # "bottom" = pod spodem, "front" = z przodu
         self.brightness = float(inp.get("brightness", 50))
         self.loudness = float(inp.get("loudness", 0))
         self.rng = random.Random(c["seed"])
@@ -517,6 +521,22 @@ class Sim:
                 if _rect_overlaps(pts, ob, fx, fy):
                     return _obstacle_name(ob)
         return None
+
+    def probe_point(self, ch):
+        """Punkt planszy, który widzi sonda (montaż pod spodem) albo początek jej promienia (z przodu)."""
+        c = self.cfg
+        fx, fy = math.cos(self.theta), math.sin(self.theta)
+        off = c["quadOffsetsCm"].get(ch, 0.0)
+        ahead = self.front if self.quad_mount == "front" else c["quadForwardCm"]
+        return self.x + fx * ahead - fy * off, self.y + fy * ahead + fx * off
+
+    def probe_color(self, ch):
+        px, py = self.probe_point(ch)
+        if self.quad_mount == "front":
+            dist, color = _ray_hit(px, py, math.cos(self.theta), math.sin(self.theta), self.arena)
+            # Bez przeszkody w zasięgu czujnik nie dostaje odbicia – przyjmujemy „czarny” [weryfikacja].
+            return color if dist <= self.cfg["quadFrontRangeCm"] else "black"
+        return floor_color(self.arena, px, py)
 
     def ultrasonic(self):
         """Odległość (cm) z wiązki ultradźwięków: kilka promieni w stożku, najbliższe trafienie."""
@@ -661,6 +681,7 @@ class Sim:
             "us": self.us_beam if self.us_beam and self.now - self.us_beam["t"] < 0.3 else None,
             "tone": tone and {"id": tone["id"], "freq": tone["freq"], "dur": tone["dur"], "vol": self.volume},
             "sensorLed": self.sensor_led,
+            "probes": {p: self.probe_color(p) for p in PROBES},
         }
 
 
@@ -700,15 +721,36 @@ def _rect_overlaps(pts, ob, fx, fy):
     return True
 
 
+def floor_color(arena, x, y):
+    """Kolor podłogi w punkcie: linie (taśma) nad polami, pola nad białym tłem; ostatnie na liście są na wierzchu."""
+    for ln in reversed(arena.get("lines", [])):
+        pts, half = ln.get("points", []), ln.get("width", 2) / 2
+        for (x1, y1), (x2, y2) in zip(pts, pts[1:]):
+            dx, dy = x2 - x1, y2 - y1
+            L2 = dx * dx + dy * dy
+            t = 0.0 if L2 == 0 else max(0.0, min(1.0, ((x - x1) * dx + (y - y1) * dy) / L2))
+            if (x - x1 - t * dx) ** 2 + (y - y1 - t * dy) ** 2 <= half * half:
+                return ln.get("color", "black")
+    for z in reversed(arena.get("zones", [])):
+        if abs(x - z["x"]) <= z["w"] / 2 and abs(y - z["y"]) <= z["h"] / 2:
+            return z.get("color", "white")
+    return "white"
+
+
 def _ray_distance(ox, oy, dx, dy, arena):
     """Odległość wzdłuż promienia do najbliższej przeszkody albo ściany planszy."""
-    best = math.inf
+    return _ray_hit(ox, oy, dx, dy, arena)[0]
+
+
+def _ray_hit(ox, oy, dx, dy, arena):
+    """(odległość, kolor) najbliższej przeszkody / ściany planszy (ściany są białe) wzdłuż promienia."""
+    best, color = math.inf, "white"
     W, H = arena["w"], arena["h"]
     # ściany planszy (promień zaczyna się w środku planszy – szukamy wyjścia)
     for t in ((W - ox) / dx if dx > 1e-12 else math.inf, -ox / dx if dx < -1e-12 else math.inf,
               (H - oy) / dy if dy > 1e-12 else math.inf, -oy / dy if dy < -1e-12 else math.inf):
         if 0 <= t < best:
-            best = t
+            best, color = t, "white"
     for ob in arena.get("obstacles", []):
         if ob.get("kind") == "circle":
             cx, cy = ox - ob["x"], oy - ob["y"]
@@ -720,7 +762,7 @@ def _ray_distance(ox, oy, dx, dy, arena):
                 if t < 0 <= -b + math.sqrt(disc):
                     t = 0.0                      # czujnik w środku przeszkody
                 if 0 <= t < best:
-                    best = t
+                    best, color = t, ob.get("color", "white")
         else:
             tmin, tmax = -math.inf, math.inf
             for o, d, lo, hi in ((ox, dx, ob["x"] - ob["w"] / 2, ob["x"] + ob["w"] / 2),
@@ -735,8 +777,8 @@ def _ray_distance(ox, oy, dx, dy, arena):
             if tmin <= tmax and tmax >= 0:
                 t = max(tmin, 0.0)
                 if t < best:
-                    best = t
-    return best
+                    best, color = t, ob.get("color", "white")
+    return best, color
 
 
 # ---------------------------------------------------------------- błędy po polsku
@@ -892,11 +934,18 @@ def u_get(index=1):
 
 # --- mbuild.quad_rgb_sensor
 def _probe_color(ch):
-    return SIM.probes.get(ch, "white")
+    return SIM.probe_color(ch)
+
+
+def _front_line_warning(fname):
+    if SIM.quad_mount == "front":
+        SIM.warn_once("front:" + fname, f"{fname}() przy czujniku Quad RGB z przodu nie ma sensu – czujnik nie widzi "
+                                        "podłogi. Zmień montaż w ustawieniach robota na planszy albo użyj get_color_sta().")
 
 
 @api("mbuild.quad_rgb_sensor.is_line")
 def q_is_line(ch, index=1):
+    _front_line_warning("is_line")
     return _probe_color(ch) == "black"
 
 
@@ -910,6 +959,7 @@ def _line_bits(test):
 
 @api("mbuild.quad_rgb_sensor.get_line_sta")
 def q_line_sta(ch="all", index=1):
+    _front_line_warning("get_line_sta")
     if ch == "all":
         return _line_bits(lambda c: c == "black")
     return int(_probe_color(ch) == "black")
@@ -924,6 +974,7 @@ def q_ground_sta(ch="all", index=1):
 
 @api("mbuild.quad_rgb_sensor.get_offset_track")
 def q_offset(index=1):
+    _front_line_warning("get_offset_track")
     pos = {"L2": -1.5, "L1": -0.5, "R1": 0.5, "R2": 1.5}
     on = [pos[p] for p in PROBES if _probe_color(p) == "black"]
     if not on:
@@ -1242,7 +1293,7 @@ def sim_run_until(t):
 
 
 def sim_input(data_json):
-    """Wejścia z panelu: {"button": "a", "down": true} / {"probes": {...}} / {"brightness": 50} / {"loudness": 10}."""
+    """Wejścia z panelu: {"button": "a", "down": true} / {"brightness": 50} / {"loudness": 10}."""
     d = json.loads(data_json)
     if SIM is None:
         return "{}"
@@ -1254,10 +1305,6 @@ def sim_input(data_json):
                 SIM.pressed_queue.append(name)
         else:
             SIM.buttons.discard(name)
-    if "probes" in d:
-        for p, c in d["probes"].items():
-            if p in SIM.probes:
-                SIM.probes[p] = c
     if "brightness" in d:
         SIM.brightness = float(d["brightness"])
     if "loudness" in d:

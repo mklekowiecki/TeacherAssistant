@@ -59,6 +59,8 @@
           <button type="button" class="secondary" data-tool="select" aria-pressed="true" title="Kliknij i przeciągnij robota albo przeszkodę">Zaznacz / przesuń</button>
           <button type="button" class="secondary" data-tool="rect" aria-pressed="false" title="Przeciągnij na planszy, żeby narysować prostokąt">+ Prostokąt</button>
           <button type="button" class="secondary" data-tool="circle" aria-pressed="false" title="Kliknij środek i przeciągnij, żeby ustawić promień">+ Walec</button>
+          <button type="button" class="secondary" data-tool="line" aria-pressed="false" title="Linia z taśmy na podłodze: klikaj kolejne punkty, dwuklik kończy">+ Linia</button>
+          <button type="button" class="secondary" data-tool="zone" aria-pressed="false" title="Kolorowe pole na podłodze (robot po nim przejeżdża)">+ Pole</button>
           <label class="arena-color">Kolor <select id="arena-color" aria-label="Kolor przeszkody"></select></label>
           <span class="spacer"></span>
           <select id="arena-presets" aria-label="Gotowe plansze"><option value="">Gotowe plansze…</option></select>
@@ -103,14 +105,12 @@
           <dt>Obrót (yaw)</dt><dd id="st-yaw">0°</dd>
           <dt>Ultradźwięki</dt><dd id="st-us">–</dd>
           <dt>Zderzenia</dt><dd id="st-bumps">0</dd>
+          <dt>Quad RGB</dt><dd id="st-quad" class="cp-quad">–</dd>
           <dt>Dźwięk</dt><dd id="st-tone">–</dd>
         </dl>
         <details class="cp-sensors" open>
-          <summary>Czujniki – wartości ustawiane ręcznie</summary>
-          <p class="muted">Ultradźwięki mierzą odległość na planszy. Pozostałe czujniki ustawiasz tu ręcznie – zmiany działają od razu, także w trakcie programu.</p>
-          <div class="cp-row cp-probes"><span>Quad RGB – co jest pod sondą</span>
-            <div id="in-probes" class="cp-probe-list"></div>
-          </div>
+          <summary>Otoczenie – jasność i głośność</summary>
+          <p class="muted">Ultradźwięki i Quad RGB czytają z planszy. Jasność i głośność otoczenia ustawiasz tu – zmiany działają od razu, także w trakcie programu.</p>
           <label class="cp-row"><span>Jasność otoczenia</span>
             <input id="in-brightness" type="range" min="0" max="100" step="1" value="50">
             <output id="out-brightness">50</output>
