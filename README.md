@@ -294,10 +294,12 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 - Osobna strona dla uczniów `/kaprekar` (plik `kaprekar.html`), bez sesji i bez serwera, bez statystyk dla nauczyciela.
 - Uczeń wybiera liczbę czterocyfrową. Liczby z samych jednakowych cyfr (np. 3333), z zerem na początku i krótsze są
   blokowane z wyjaśnieniem dlaczego.
-- W każdym kroku uczeń wpisuje w słupku największą liczbę z cyfr, najmniejszą i różnicę (liczy na kartce). Strona mówi tylko
-  „dobrze” albo „źle”, bez wskazania, gdzie jest błąd. Pola są wyrównane do prawej, w kratkach, jak w odejmowaniu pisemnym.
+- W każdym kroku uczeń wpisuje w słupku największą liczbę z cyfr, najmniejszą i różnicę (liczy na kartce). Przy błędzie strona
+  zaznacza na czerwono linijkę (największa, najmniejsza, różnica), ale nie cyfrę. Różnica jest oceniana względem liczb ucznia:
+  gdy źle ułożył cyfry, ale dobrze odjął, zaznaczona jest tylko linijka wyżej. Strona jest kartką z zeszytu w kratkę
+  (jak okno misji w Zadaniach), a każda cyfra stoi w swojej kratce, wyrównana do prawej jak w odejmowaniu pisemnym.
   Dzięki temu wynik 999 stoi pod jednościami, a w następnym kroku uczeń sam musi zauważyć zero (9990 − 0999).
-- Po otrzymaniu 6174: puchar, liczba kroków i cały łańcuch liczb.
+- Po otrzymaniu 6174: puchar na żółtej karteczce, liczba kroków i cały łańcuch liczb.
 
 **Symulator obwodu (dane do ćwiczeń w arkuszu kalkulacyjnym)**
 - Osobna strona dla uczniów `/obwod` (plik `obwod.html`), niezależna od sesji i bez serwera (działa w całości w przeglądarce).

@@ -7,58 +7,87 @@
   <!--
     Strona dla uczniów (adres /kaprekar), bez sesji i bez serwera – całość działa w przeglądarce.
     Uczeń wybiera liczbę czterocyfrową (nie z samych jednakowych cyfr), a potem w każdym kroku wpisuje w słupku:
-    największą liczbę z jej cyfr, najmniejszą i różnicę (liczy na kartce). Strona mówi tylko „dobrze / źle”,
-    bez wskazywania, gdzie jest błąd. Pola są wyrównane do prawej, żeby było widać układ odejmowania pisemnego –
+    największą liczbę z jej cyfr, najmniejszą i różnicę (liczy na kartce). Przy błędzie strona wskazuje linijkę
+    (największa, najmniejsza, różnica), ale nie cyfrę. Pola są wyrównane do prawej, żeby było widać układ odejmowania pisemnego –
     np. wynik 999 stoi pod jednościami, więc w następnym kroku trzeba pamiętać o zerze (0999 → 9990 − 0999).
     Po otrzymaniu 6174 – puchar i liczba kroków.
   -->
   <script src="theme.js"></script>
   <link rel="stylesheet" href="style.css">
   <style>
-    main.kap { max-width: 760px; display: grid; gap: 16px; }
-    .kap h2 { margin: 0 0 8px; font-size: 1.15rem; }
-    .kap ol.rules { margin: 6px 0 0; padding-left: 1.3em; }
-    .kap ol.rules li { margin: 2px 0; }
+    /* Kartka z zeszytu jak okno misji w Zadaniach (style.css: .paper-dialog) – papier, czerwony margines, pinezka,
+       atrament – ale w kratkę, bo to matematyka. Wszystko na kartce stoi w kratkach: wysokości i odstępy to
+       wielokrotności --sq, a każda cyfra liczby zajmuje dokładnie jedną kratkę. */
+    main.kap { max-width: 880px; padding-top: 34px; }
+    .sheet, .trophy {
+      --surface: var(--paper); --text: var(--paper-text); --muted: var(--paper-muted); --bg: #f4efe2;
+      --border: rgba(70, 52, 20, .28); --accent: #2f6fdf; --accent-text: #fff;
+      --done: #1f8a4c; --danger: #c93030;
+      --ink: #1c3f8c; --grid: rgba(47, 111, 223, .2); --margin-line: rgba(224, 68, 62, .55);
+      color-scheme: light; color: var(--paper-text);
+    }
+    .sheet {
+      --sq: 40px;
+      position: relative; padding: var(--sq) var(--sq) var(--sq) calc(3 * var(--sq)); border-radius: 2px;
+      line-height: var(--sq);
+      background:
+        linear-gradient(90deg, transparent calc(2 * var(--sq) - 1px), var(--margin-line) calc(2 * var(--sq) - 1px) calc(2 * var(--sq) + 1px), transparent calc(2 * var(--sq) + 1px)),
+        linear-gradient(var(--grid) 1px, transparent 1px) 0 0 / var(--sq) var(--sq),
+        linear-gradient(90deg, var(--grid) 1px, transparent 1px) 0 0 / var(--sq) var(--sq),
+        var(--paper);
+      box-shadow: 0 3px 4px rgba(0, 0, 0, .3), 0 18px 40px rgba(0, 0, 0, .25);
+    }
+    .sheet .note-pin { left: auto; right: 46px; top: -8px; width: 18px; height: 18px; margin: 0; }
+    .sheet :is(h2, p, ol, form) { margin: 0; }
+    .sheet h2 { font-size: 1.2rem; line-height: var(--sq); }
+    .sheet ol.rules { padding-left: 1.3em; }
+    .sheet button { height: var(--sq); min-height: 0; padding: 0 16px; line-height: 1; }
 
-    .start-form { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
-    .start-form .num { font-size: 1.8rem; }
-    .msg { margin: 10px 0 0; min-height: 1.4em; font-weight: 600; }
+    .start-form { display: flex; flex-wrap: wrap; align-items: center; margin-top: var(--sq); }
+    .start-form label { width: calc(4 * var(--sq)); font-weight: 600; }
+    .start-form button { margin-left: var(--sq); }
+    .msg { min-height: var(--sq); font-weight: 600; }
     .msg.bad { color: var(--danger); }
     .msg.good { color: var(--done); }
 
-    /* Liczba w słupku: czcionka o stałej szerokości, cyfry wyrównane do prawej, w kratkach (jak w zeszycie). */
+    /* Liczba: każda cyfra w swojej kratce (odstęp liter dopełnia szerokość cyfry do --sq), wyrównanie do prawej.
+       Pole jest szersze od 4 kratek o pół odstępu – wtedy cyfry stoją pośrodku kratek. */
     .num {
-      --cell: 1.5ch;
+      --fill: rgba(47, 111, 223, .08);
+      display: block; height: var(--sq); padding: 0; border: 0; border-radius: 0;
       font-family: ui-monospace, Consolas, "Cascadia Mono", "Courier New", monospace;
-      font-size: 2.2rem; font-weight: 700; line-height: 1.2;
-      letter-spacing: .5ch; text-align: right;
-      width: calc(4 * var(--cell) + 1ch + 2px); padding: 4px .5ch;
-      background-image: linear-gradient(to right, var(--border) 0 1px, transparent 1px);
-      background-size: var(--cell) 100%;
-      background-repeat: repeat-x;
-      background-origin: content-box;
-      /* Krawędzie kratek co 1,5ch, przesunięte o 0,25ch od prawej – wtedy cyfra (1ch + 0,5ch odstępu) stoi pośrodku kratki. */
-      background-position: right .25ch top 0;
+      font-size: calc(var(--sq) * .72); font-weight: 700; line-height: var(--sq); color: var(--ink);
+      letter-spacing: calc(var(--sq) - 1ch); text-align: right;
+      width: calc(4 * var(--sq) + (var(--sq) - 1ch) / 2);
+      background: linear-gradient(var(--fill), var(--fill)) 0 0 / calc(4 * var(--sq)) 100% no-repeat;
     }
-    .num:disabled { color: var(--text); opacity: 1; background-color: var(--bg); }
-    .num.shown { border-color: transparent; background-color: transparent; }
+    .num:focus, .num:focus-visible { outline: none; border: 0; --fill: rgba(47, 111, 223, .2); }
+    .num:disabled { opacity: 1; color: var(--ink); -webkit-text-fill-color: var(--ink); --fill: transparent; }
 
-    .step { display: grid; gap: 14px; }
-    .step-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
-    .step-head h2 { margin: 0; }
-    .step-head .from {
-      font-family: ui-monospace, Consolas, "Courier New", monospace; font-size: 1.3rem; font-weight: 700;
-      padding: 0 8px; border-radius: 6px; background: var(--bar-bg);
+    .steps-list .step { position: relative; margin-top: var(--sq); }
+    .step-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .step-head .muted { font-size: .95rem; }
+    .step-head .from { font-family: ui-monospace, Consolas, "Courier New", monospace; font-size: 1.3rem; font-weight: 700; }
+    .step .stamp { position: absolute; right: 0; top: calc(var(--sq) * 1.4); margin: 0; font-size: .95rem;
+      line-height: 1.4; padding: 3px 12px; color: var(--stamp-done); }
+
+    .column {
+      position: relative; display: grid; grid-auto-rows: var(--sq); align-items: center;
+      grid-template-columns: var(--sq) calc(4 * var(--sq)) auto;
     }
-    .step.done { border-color: var(--done); }
-    .step.done .step-head h2::after { content: " ✓"; color: var(--done); }
-
-    .column { display: grid; grid-template-columns: 1.6rem auto 1fr; align-items: center; gap: 6px 0; justify-self: start; }
-    .column .op { font-size: 2rem; font-weight: 700; text-align: center; color: var(--muted); }
-    .column .bar { grid-column: 1 / 3; height: 3px; background: var(--text); border-radius: 2px; }
-    .column .label { color: var(--muted); padding-left: 24px; }
-    .step-actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-    .step-actions .msg { margin: 0; }
+    /* Kreska pod odjemnikiem – na linii kratki, jak w zeszycie. */
+    .column::after {
+      content: ""; position: absolute; left: 4px; top: calc(2 * var(--sq) - 1px); width: calc(5 * var(--sq) - 8px);
+      height: 3px; background: var(--paper-text); border-radius: 2px; pointer-events: none;
+    }
+    .column .op { font-size: calc(var(--sq) * .72); font-weight: 700; text-align: center; color: var(--paper-text); }
+    .column .label { padding-left: var(--sq); color: var(--muted); font-size: .95rem; white-space: nowrap; }
+    /* Błędna linijka: czerwone tło pola i czerwony podpis z ✗ (znika, gdy uczeń zacznie poprawiać). */
+    .num.wrong { --fill: rgba(201, 48, 48, .14); }
+    .num.wrong:focus { --fill: rgba(201, 48, 48, .24); }
+    .column .label.wrong { color: var(--danger); font-weight: 700; }
+    .column .label.wrong::before { content: "✗ "; }
+    .step-actions { display: flex; flex-wrap: wrap; align-items: center; column-gap: 20px; }
 
     .shake { animation: shake .35s; }
     @keyframes shake {
@@ -66,14 +95,39 @@
       20%, 60% { transform: translateX(-6px); }
       40%, 80% { transform: translateX(6px); }
     }
-    @media (prefers-reduced-motion: reduce) { .shake { animation: none; } }
+    @media (prefers-reduced-motion: reduce) { .shake, .stamp-drop { animation: none; } }
 
-    .trophy { text-align: center; border: 2px solid #e0b000; background:
-      radial-gradient(circle at 50% 0, color-mix(in srgb, #ffd54a 35%, transparent), transparent 70%), var(--surface); }
-    .trophy .cup { font-size: 6rem; line-height: 1; filter: drop-shadow(0 6px 10px rgba(0,0,0,.25)); }
-    .trophy .big { font-family: ui-monospace, Consolas, monospace; font-size: 3rem; font-weight: 800; margin: 4px 0; }
+    #restart-row { margin-top: var(--sq); }
+
+    /* Puchar: żółta karteczka przyklejona taśmą pod kartką (jak komentarz nauczyciela w Zadaniach). */
+    .trophy {
+      position: relative; width: min(100%, 420px); margin: 34px auto 10px; padding: 26px 20px 20px; text-align: center;
+      background: var(--sticky); color: #3d2708; border-radius: 2px; transform: rotate(-1.5deg);
+      box-shadow: 0 2px 3px rgba(0, 0, 0, .2), 0 8px 18px rgba(0, 0, 0, .18);
+    }
+    .trophy::before {
+      content: ""; position: absolute; top: -10px; left: 50%; width: 90px; height: 20px; margin-left: -45px;
+      background: rgba(255, 255, 255, .6); transform: rotate(-3deg); box-shadow: 0 1px 2px rgba(0, 0, 0, .1);
+    }
+    .trophy .cup { font-size: 5.5rem; line-height: 1; filter: drop-shadow(0 6px 8px rgba(0,0,0,.25)); }
+    .trophy .big { font-family: ui-monospace, Consolas, monospace; font-size: 2.8rem; font-weight: 800; margin: 4px 0; color: var(--ink); }
     .trophy .steps { font-size: 1.4rem; font-weight: 700; }
-    .trophy .chain { font-family: ui-monospace, Consolas, monospace; font-size: 1.1rem; margin: 12px 0 16px; word-break: break-word; }
+    .trophy .chain { font-family: ui-monospace, Consolas, monospace; font-size: 1.05rem; margin: 10px 0 16px; word-break: break-word; }
+
+    @media (max-width: 560px) {
+      main.kap { padding: 24px 8px; }
+      .sheet { --sq: 32px; padding: var(--sq) calc(var(--sq) / 2) var(--sq) calc(2 * var(--sq));
+        background:
+          linear-gradient(90deg, transparent calc(var(--sq) - 1px), var(--margin-line) calc(var(--sq) - 1px) calc(var(--sq) + 1px), transparent calc(var(--sq) + 1px)),
+          linear-gradient(var(--grid) 1px, transparent 1px) 0 0 / var(--sq) var(--sq),
+          linear-gradient(90deg, var(--grid) 1px, transparent 1px) 0 0 / var(--sq) var(--sq),
+          var(--paper); }
+      .sheet .note-pin { right: 24px; }
+      .column .label { padding-left: calc(var(--sq) / 2); font-size: .8rem; }
+      .step .stamp { top: 3px; font-size: .8rem; padding: 1px 8px; } /* w wierszu „Krok N”, nie na podpisach */
+      .start-form label { width: auto; margin-right: var(--sq); }
+      .start-form button { margin-left: calc(var(--sq) / 2); }
+    }
   </style>
 </head>
 <body>
@@ -82,7 +136,8 @@
     <div class="header-right"><span class="muted">Odejmowanie pisemne aż do 6174</span></div>
   </header>
   <main class="kap">
-    <section class="card" id="intro">
+    <section class="sheet" aria-label="Kartka z obliczeniami">
+      <span class="note-pin" aria-hidden="true"></span>
       <h2>Jak to działa?</h2>
       <ol class="rules">
         <li>Wybierz liczbę czterocyfrową, w której nie wszystkie cyfry są takie same.</li>
@@ -97,19 +152,19 @@
         <button type="submit">Zaczynamy</button>
       </form>
       <p class="msg bad" id="start-msg" role="alert"></p>
+
+      <div id="steps" class="steps-list"></div>
+
+      <p class="hidden" id="restart-row"><button type="button" class="secondary" id="restart">Zacznij od nowa</button></p>
     </section>
 
-    <div id="steps" style="display:grid; gap:16px"></div>
-
-    <section class="card trophy hidden" id="trophy" aria-live="polite">
+    <section class="trophy hidden" id="trophy" aria-live="polite">
       <div class="cup" aria-hidden="true">🏆</div>
       <div class="big">6174</div>
       <div class="steps" id="trophy-steps"></div>
       <div class="chain" id="trophy-chain"></div>
       <button type="button" id="again">Nowa liczba</button>
     </section>
-
-    <p class="hidden" id="restart-row"><button type="button" class="secondary" id="restart">Zacznij od nowa</button></p>
   </main>
 
   <script src="celebrate.js"></script>
@@ -158,17 +213,16 @@
   function addStep(fromText) {
     const n = chain.length;   // numer kroku
     const card = document.createElement("section");
-    card.className = "card step";
+    card.className = "step";
     card.innerHTML = `
       <div class="step-head"><h2>Krok ${n}</h2><span class="muted">liczba</span><span class="from"></span></div>
       <div class="column">
         <span class="op"></span><span data-slot="big"></span><span class="label">największa liczba</span>
         <span class="op">−</span><span data-slot="small"></span><span class="label">najmniejsza liczba</span>
-        <span class="bar"></span><span></span>
         <span class="op"></span><span data-slot="diff"></span><span class="label">różnica</span>
       </div>
       <div class="step-actions">
-        <button type="submit">Sprawdź</button>
+        <button type="button">Sprawdź</button>
         <p class="msg" role="status"></p>
       </div>`;
     card.querySelector(".from").textContent = fromText;
@@ -181,6 +235,10 @@
     const button = card.querySelector("button");
     const msg = card.querySelector(".msg");
     const fields = [big, small, diff];
+    const labels = [...card.querySelectorAll(".column .label")];
+    const NAMES = ["największa liczba", "najmniejsza liczba", "różnica"];
+    const mark = (i, wrong) => { fields[i].classList.toggle("wrong", wrong); labels[i].classList.toggle("wrong", wrong); };
+    fields.forEach((f, i) => f.addEventListener("input", () => mark(i, false)));
 
     // Enter przechodzi do następnego pola, w ostatnim – sprawdza.
     fields.forEach((f, i) => f.addEventListener("keydown", e => {
@@ -195,18 +253,28 @@
       const L = largest(value), S = smallest(value), D = L - S;
       const filled = fields.every(f => f.value !== "");
       if (!filled) { show("Uzupełnij wszystkie trzy liczby.", false); return; }
-      const ok = Number(big.value) === L && Number(small.value) === S && Number(diff.value) === D;
-      if (!ok) {
-        show("Źle. Sprawdź jeszcze raz.", false);
+      const b = Number(big.value), s = Number(small.value), d = Number(diff.value);
+      // Różnicę oceniamy względem liczb ucznia: jeśli źle ułożył cyfry, ale dobrze odjął, błąd jest tylko wyżej.
+      const wrong = [b !== L, s !== S, (b === L && s === S) ? d !== D : d !== b - s];
+      wrong.forEach((w, i) => mark(i, w));
+      const carried = !wrong[2] && d !== D;
+      if (wrong.some(Boolean) || carried) {
+        const bad = NAMES.filter((_, i) => wrong[i]);
+        let text = bad.length === 1 ? `Źle w linijce: ${bad[0]}.` : `Źle w linijkach: ${bad.slice(0, -1).join(", ")} i ${bad.at(-1)}.`;
+        if (carried) text += " Odejmowanie jest dobre dla Twoich liczb – po poprawce policz różnicę jeszcze raz.";
+        show(text, false);
+        fields[wrong.indexOf(true)].focus({ preventScroll: true });
         card.classList.remove("shake"); void card.offsetWidth; card.classList.add("shake");
         return;
       }
       fields.forEach(f => { f.disabled = true; f.classList.add("shown"); });
       button.remove();
       card.classList.add("done");
+      const stamp = Object.assign(document.createElement("span"), { className: "stamp stamp-drop", textContent: "Dobrze" });
+      card.append(stamp);
       chain.push(diff.value);
-      if (D === TARGET) { show("Dobrze!", true); win(); }
-      else { show("Dobrze! Teraz to samo z wynikiem.", true); addStep(diff.value); }
+      if (D === TARGET) { show("Wyszło 6174!", true); win(); }
+      else { show("Teraz to samo z wynikiem.", true); addStep(diff.value); }
     }
 
     function show(text, good) {
