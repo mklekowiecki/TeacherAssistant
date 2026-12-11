@@ -50,7 +50,18 @@ DEFAULT_CFG = {
     "pureLoopCostMs": 0.05,   # obieg pętli bez poleceń robota (same obliczenia)
     "seed": None,
     "inputs": {},
+    "arena": None,
+    # Obrys robota względem osi kół (cm) i ultradźwięki [kalibracja]
+    "bodyFrontCm": 9.0,       # od osi kół do przodu (czujnik ultradźwiękowy)
+    "bodyBackCm": 6.0,        # od osi kół do tyłu
+    "bodyWidthCm": 13.0,
+    "usMinCm": 3.0,           # bliżej czujnik nie mierzy
+    "usMaxCm": 300.0,         # „nic nie widzę”
+    "usHalfAngleDeg": 15.0,   # połowa kąta wiązki
 }
+
+# Plansza domyślna (gdy strona jej nie poda): 200 × 150 cm, robot na środku, przodem w prawo.
+DEFAULT_ARENA = {"w": 200, "h": 150, "start": {"x": 100, "y": 75, "heading": 0}, "obstacles": []}
 
 SIM = None   # bieżąca symulacja (jedna naraz)
 
@@ -380,8 +391,16 @@ class Sim:
         self.sync_warned = False
         # stan robota
         self.wheels = [0.0, 0.0]    # obr/min, + = do przodu (lewe, prawe)
-        self.x = self.y = 0.0
-        self.theta = math.pi / 2    # kierunek jazdy (radiany, przeciwnie do wskazówek) – „w górę”
+        # Plansza: cm, początek w lewym dolnym rogu, y w górę; kierunek 0° = w prawo, 90° = w górę.
+        self.arena = c.get("arena") or DEFAULT_ARENA
+        start = self.arena.get("start") or DEFAULT_ARENA["start"]
+        self.x, self.y = float(start["x"]), float(start["y"])
+        self.theta = math.radians(float(start.get("heading", 0)))
+        self.front, self.back = c["bodyFrontCm"], c["bodyBackCm"]
+        self.half_w = c["bodyWidthCm"] / 2
+        self.bumping = None         # w co robot właśnie się wbija (None = nie stoi na przeszkodzie)
+        self.bumps = []             # zderzenia: {t, x, y, what}
+        self.us_beam = None         # ostatni pomiar ultradźwięków (do narysowania wiązki)
         self.odometer = 0.0
         self.yaw = 0.0              # stopnie, + = w prawo (jak turn())
         self.timer0 = 0.0
@@ -398,7 +417,6 @@ class Sim:
         self.buttons = set()
         self.pressed_queue = []
         inp = c.get("inputs") or {}
-        self.distance = float(inp.get("distance", 300))
         self.probes = {p: (inp.get("probes") or {}).get(p, "white") for p in PROBES}
         self.brightness = float(inp.get("brightness", 50))
         self.loudness = float(inp.get("loudness", 0))
@@ -429,21 +447,97 @@ class Sim:
             self.now += dt
         self.now = t
 
-    def _step(self, dt):
+    def _pose_after(self, dt):
         vl = self.wheels[0] * self.cm_per_rpm
         vr = self.wheels[1] * self.cm_per_rpm
         v = (vl + vr) / 2
         w = (vr - vl) / self.track
-        th = self.theta
+        th, x, y = self.theta, self.x, self.y
         if abs(w) < 1e-9:
-            self.x += v * math.cos(th) * dt
-            self.y += v * math.sin(th) * dt
+            x += v * math.cos(th) * dt
+            y += v * math.sin(th) * dt
         else:
-            self.x += v / w * (math.sin(th + w * dt) - math.sin(th))
-            self.y -= v / w * (math.cos(th + w * dt) - math.cos(th))
-        self.theta = th + w * dt
-        self.odometer += abs(v) * dt
-        self.yaw -= math.degrees(w * dt)
+            x += v / w * (math.sin(th + w * dt) - math.sin(th))
+            y -= v / w * (math.cos(th + w * dt) - math.cos(th))
+        return x, y, th + w * dt, abs(v) * dt, -math.degrees(w * dt)
+
+    def _step(self, dt):
+        x, y, th, dist, dyaw = self._pose_after(dt)
+        hit = self.collision(x, y, th)
+        if hit is None:
+            self.x, self.y, self.theta = x, y, th
+            self.odometer += dist
+            self.yaw += dyaw
+            self.bumping = None
+            return
+        # Zderzenie: dojeżdżamy do miejsca styku (bisekcja), dalej koła „buksują” – robot stoi.
+        lo, hi = 0.0, 1.0
+        for _ in range(8):
+            mid = (lo + hi) / 2
+            if self.collision(*self._pose_after(dt * mid)[:3]) is None:
+                lo = mid
+            else:
+                hi = mid
+        if lo > 0:
+            x, y, th, dist, dyaw = self._pose_after(dt * lo)
+            self.x, self.y, self.theta = x, y, th
+            self.odometer += dist
+            self.yaw += dyaw
+        if self.bumping != hit:
+            self.bumping = hit
+            fx, fy = math.cos(self.theta), math.sin(self.theta)
+            px, py = self.x + fx * self.front, self.y + fy * self.front
+            self.bumps.append({"t": round(self.now, 2), "x": round(px, 1), "y": round(py, 1), "what": hit})
+            self.emit("warn", f"Zderzenie: robot uderzył {hit} – koła buksują, robot stoi.")
+
+    # --- geometria planszy
+    def corners(self, x, y, th):
+        fx, fy = math.cos(th), math.sin(th)
+        lx, ly = -fy, fx
+        f, b, h = self.front, self.back, self.half_w
+        return [(x + fx * f + lx * h, y + fy * f + ly * h), (x + fx * f - lx * h, y + fy * f - ly * h),
+                (x - fx * b - lx * h, y - fy * b - ly * h), (x - fx * b + lx * h, y - fy * b + ly * h)]
+
+    def collision(self, x, y, th):
+        """Opis przeszkody, w którą wbiłby się robot w tej pozycji, albo None."""
+        pts = self.corners(x, y, th)
+        W, H = self.arena["w"], self.arena["h"]
+        if any(px < 0 or px > W or py < 0 or py > H for px, py in pts):
+            return "w ścianę planszy"
+        fx, fy = math.cos(th), math.sin(th)
+        for ob in self.arena.get("obstacles", []):
+            if ob.get("kind") == "circle":
+                dx, dy = ob["x"] - x, ob["y"] - y
+                lf = max(-self.back, min(self.front, dx * fx + dy * fy))
+                ll = max(-self.half_w, min(self.half_w, -dx * fy + dy * fx))
+                cx, cy = x + fx * lf - fy * ll, y + fy * lf + fx * ll
+                if (ob["x"] - cx) ** 2 + (ob["y"] - cy) ** 2 < ob["r"] ** 2:
+                    return _obstacle_name(ob)
+            else:
+                if _rect_overlaps(pts, ob, fx, fy):
+                    return _obstacle_name(ob)
+        return None
+
+    def ultrasonic(self):
+        """Odległość (cm) z wiązki ultradźwięków: kilka promieni w stożku, najbliższe trafienie."""
+        c = self.cfg
+        fx, fy = math.cos(self.theta), math.sin(self.theta)
+        ox, oy = self.x + fx * self.front, self.y + fy * self.front
+        half = math.radians(c["usHalfAngleDeg"])
+        best, best_dir = math.inf, (fx, fy)
+        for i in range(7):
+            a = self.theta - half + 2 * half * i / 6
+            dx, dy = math.cos(a), math.sin(a)
+            d = _ray_distance(ox, oy, dx, dy, self.arena)
+            if d < best:
+                best, best_dir = d, (dx, dy)
+        hit = best <= c["usMaxCm"]
+        shown = min(best, c["usMaxCm"])
+        self.us_beam = {"t": self.now, "x": round(ox, 1), "y": round(oy, 1),
+                        "x2": round(ox + best_dir[0] * shown, 1), "y2": round(oy + best_dir[1] * shown, 1), "hit": hit}
+        if not hit:
+            return c["usMaxCm"]
+        return max(c["usMinCm"], best)
 
     # --- planista
     def spawn(self, fn, name, handler=None, args=()):
@@ -562,6 +656,9 @@ class Sim:
             "odometer": round(self.odometer, 1),
             "yaw": round(_wrap180(self.yaw), 1),
             "pose": {"x": round(self.x, 2), "y": round(self.y, 2), "heading": round(math.degrees(self.theta) % 360, 2)},
+            "bumping": self.bumping,
+            "bumps": self.bumps,
+            "us": self.us_beam if self.us_beam and self.now - self.us_beam["t"] < 0.3 else None,
             "tone": tone and {"id": tone["id"], "freq": tone["freq"], "dur": tone["dur"], "vol": self.volume},
             "sensorLed": self.sensor_led,
         }
@@ -579,6 +676,67 @@ def _press_matches(name, pressed):
     if name == "any_direction":
         return bool(pressed & {"up", "down", "left", "right", "middle"})
     return name in pressed
+
+
+COLOR_PL = {"black": "czarną", "white": "białą", "red": "czerwoną", "yellow": "żółtą", "green": "zieloną",
+            "cyan": "błękitną", "blue": "niebieską", "purple": "fioletową"}
+
+
+def _obstacle_name(ob):
+    color = COLOR_PL.get(ob.get("color"), "")
+    return f"w {color} przeszkodę".replace("  ", " ")
+
+
+def _rect_overlaps(pts, ob, fx, fy):
+    """Czy obrócony prostokąt robota (pts) nachodzi na prostokąt przeszkody (środek x, y; w, h) – test osi (SAT)."""
+    x0, x1 = ob["x"] - ob["w"] / 2, ob["x"] + ob["w"] / 2
+    y0, y1 = ob["y"] - ob["h"] / 2, ob["y"] + ob["h"] / 2
+    rect = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+    for ax, ay in ((1, 0), (0, 1), (fx, fy), (-fy, fx)):
+        a = [px * ax + py * ay for px, py in pts]
+        b = [px * ax + py * ay for px, py in rect]
+        if max(a) <= min(b) or max(b) <= min(a):
+            return False
+    return True
+
+
+def _ray_distance(ox, oy, dx, dy, arena):
+    """Odległość wzdłuż promienia do najbliższej przeszkody albo ściany planszy."""
+    best = math.inf
+    W, H = arena["w"], arena["h"]
+    # ściany planszy (promień zaczyna się w środku planszy – szukamy wyjścia)
+    for t in ((W - ox) / dx if dx > 1e-12 else math.inf, -ox / dx if dx < -1e-12 else math.inf,
+              (H - oy) / dy if dy > 1e-12 else math.inf, -oy / dy if dy < -1e-12 else math.inf):
+        if 0 <= t < best:
+            best = t
+    for ob in arena.get("obstacles", []):
+        if ob.get("kind") == "circle":
+            cx, cy = ox - ob["x"], oy - ob["y"]
+            b = cx * dx + cy * dy
+            c = cx * cx + cy * cy - ob["r"] ** 2
+            disc = b * b - c
+            if disc >= 0:
+                t = -b - math.sqrt(disc)
+                if t < 0 <= -b + math.sqrt(disc):
+                    t = 0.0                      # czujnik w środku przeszkody
+                if 0 <= t < best:
+                    best = t
+        else:
+            tmin, tmax = -math.inf, math.inf
+            for o, d, lo, hi in ((ox, dx, ob["x"] - ob["w"] / 2, ob["x"] + ob["w"] / 2),
+                                 (oy, dy, ob["y"] - ob["h"] / 2, ob["y"] + ob["h"] / 2)):
+                if abs(d) < 1e-12:
+                    if o < lo or o > hi:
+                        tmin, tmax = math.inf, -math.inf
+                        break
+                else:
+                    t1, t2 = (lo - o) / d, (hi - o) / d
+                    tmin, tmax = max(tmin, min(t1, t2)), min(tmax, max(t1, t2))
+            if tmin <= tmax and tmax >= 0:
+                t = max(tmin, 0.0)
+                if t < best:
+                    best = t
+    return best
 
 
 # ---------------------------------------------------------------- błędy po polsku
@@ -729,7 +887,7 @@ def m_em_stop(port="all"):
 # --- mbuild.ultrasonic2
 @api("mbuild.ultrasonic2.get")
 def u_get(index=1):
-    return round(SIM.distance, 1)
+    return round(SIM.ultrasonic(), 1)
 
 
 # --- mbuild.quad_rgb_sensor
@@ -1084,7 +1242,7 @@ def sim_run_until(t):
 
 
 def sim_input(data_json):
-    """Wejścia z panelu: {"button": "a", "down": true} / {"distance": 20} / {"probes": {...}} / {"brightness": 50}..."""
+    """Wejścia z panelu: {"button": "a", "down": true} / {"probes": {...}} / {"brightness": 50} / {"loudness": 10}."""
     d = json.loads(data_json)
     if SIM is None:
         return "{}"
@@ -1096,8 +1254,6 @@ def sim_input(data_json):
                 SIM.pressed_queue.append(name)
         else:
             SIM.buttons.discard(name)
-    if "distance" in d:
-        SIM.distance = float(d["distance"])
     if "probes" in d:
         for p, c in d["probes"].items():
             if p in SIM.probes:

@@ -2,8 +2,12 @@
 .mbot {
   display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; padding: 16px 20px;
   max-width: 1500px; margin: 0 auto; align-items: start;
+  grid-template-areas: "editor side" "arena side";
 }
-@media (max-width: 1000px) { .mbot { grid-template-columns: 1fr; } }
+.mbot-editor { grid-area: editor; }
+.mbot-arena { grid-area: arena; }
+.mbot-side { grid-area: side; }
+@media (max-width: 1000px) { .mbot { grid-template-columns: 1fr; grid-template-areas: "editor" "arena" "side"; } }
 .mbot .card { padding: 14px 16px; }
 .mbot h2 { font-size: 1rem; margin: 0; }
 
@@ -21,7 +25,7 @@
 
 /* Edytor */
 .mbot-code .CodeMirror {
-  height: 52vh; min-height: 300px; border: 1px solid var(--border); border-radius: 8px;
+  height: 44vh; min-height: 280px; border: 1px solid var(--border); border-radius: 8px;
   font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 15px; line-height: 1.5;
   background: var(--surface); color: var(--text);
 }
@@ -189,3 +193,27 @@ li.CodeMirror-hint-active .mbot-hint-desc { color: inherit; opacity: .85; }
 .mbot-fn .ret { color: var(--muted); }
 .mbot-fn .unverified { color: var(--warn); font-size: .8rem; }
 .mbot-fn button { min-height: 30px; padding: 3px 10px; font-size: .85rem; flex: 0 0 auto; }
+
+/* Plansza */
+.arena-head { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+.arena-tools { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.arena-tools .spacer { flex: 1; }
+.arena-tools button { min-height: 34px; padding: 4px 12px; }
+.arena-tools button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+.arena-tools select {
+  width: auto; font: inherit; min-height: 34px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--surface); color: var(--text);
+}
+.arena-color { display: flex; gap: 6px; align-items: center; margin-left: 6px; }
+.arena-wrap { display: flex; justify-content: center; }
+.arena-wrap canvas { display: block; border-radius: 6px; touch-action: none; }
+.arena-wrap canvas:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.arena-props { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin-top: 10px; min-height: 36px; font-size: .92rem; }
+.arena-field { display: inline-flex; gap: 4px; align-items: center; }
+.arena-field input {
+  width: 4.8em; font: inherit; padding: 3px 6px; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--surface); color: var(--text);
+}
+.arena-props button { min-height: 30px; padding: 2px 10px; font-size: .88rem; }
+.arena-props .muted { font-size: .85rem; }
+.cp-status dd.bad { color: var(--danger); font-weight: 600; }

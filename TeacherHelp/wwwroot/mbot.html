@@ -52,6 +52,25 @@
       </div>
       <ul id="results" class="mbot-results"></ul>
     </section>
+    <section class="card mbot-arena" aria-labelledby="arena-title">
+      <div class="arena-head">
+        <h2 id="arena-title">Plansza</h2>
+        <div id="arena-tools" class="arena-tools" role="toolbar" aria-label="Narzędzia planszy">
+          <button type="button" class="secondary" data-tool="select" aria-pressed="true" title="Kliknij i przeciągnij robota albo przeszkodę">Zaznacz / przesuń</button>
+          <button type="button" class="secondary" data-tool="rect" aria-pressed="false" title="Przeciągnij na planszy, żeby narysować prostokąt">+ Prostokąt</button>
+          <button type="button" class="secondary" data-tool="circle" aria-pressed="false" title="Kliknij środek i przeciągnij, żeby ustawić promień">+ Walec</button>
+          <label class="arena-color">Kolor <select id="arena-color" aria-label="Kolor przeszkody"></select></label>
+          <span class="spacer"></span>
+          <select id="arena-presets" aria-label="Gotowe plansze"><option value="">Gotowe plansze…</option></select>
+          <button id="arena-save" type="button" class="secondary" title="Zapisz planszę jako plik .json">Pobierz</button>
+          <button id="arena-load" type="button" class="secondary" title="Wczytaj planszę z pliku .json">Wczytaj</button>
+          <input id="arena-file" type="file" accept=".json,application/json" hidden>
+        </div>
+      </div>
+      <div class="arena-wrap"><canvas id="arena" tabindex="0" aria-label="Plansza z robotem i przeszkodami (widok z góry)"></canvas></div>
+      <div id="arena-props" class="arena-props"></div>
+      <label class="cp-check"><input id="arena-trail" type="checkbox" checked> Pokazuj ślad przejazdu</label>
+    </section>
     <aside class="card mbot-side">
       <div class="mbot-tabs" role="tablist" aria-label="Panel boczny">
         <button id="tab-sim" type="button" role="tab" aria-selected="true" aria-controls="pane-sim">Robot</button>
@@ -82,15 +101,13 @@
           <dt>Koła (obr/min)</dt><dd id="st-wheels">L 0 · P 0</dd>
           <dt>Przejechane</dt><dd id="st-odo">0 cm</dd>
           <dt>Obrót (yaw)</dt><dd id="st-yaw">0°</dd>
+          <dt>Ultradźwięki</dt><dd id="st-us">–</dd>
+          <dt>Zderzenia</dt><dd id="st-bumps">0</dd>
           <dt>Dźwięk</dt><dd id="st-tone">–</dd>
         </dl>
         <details class="cp-sensors" open>
           <summary>Czujniki – wartości ustawiane ręcznie</summary>
-          <p class="muted">Dopóki nie ma planszy, ustawiasz tu, co „widzą” czujniki. Zmiany działają od razu, także w trakcie programu.</p>
-          <label class="cp-row"><span>Ultradźwięki</span>
-            <input id="in-distance" type="range" min="3" max="300" step="1" value="300">
-            <output id="out-distance">300 cm</output>
-          </label>
+          <p class="muted">Ultradźwięki mierzą odległość na planszy. Pozostałe czujniki ustawiasz tu ręcznie – zmiany działają od razu, także w trakcie programu.</p>
           <div class="cp-row cp-probes"><span>Quad RGB – co jest pod sondą</span>
             <div id="in-probes" class="cp-probe-list"></div>
           </div>

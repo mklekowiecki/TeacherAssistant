@@ -3,7 +3,9 @@
 Status: etap 1 wdrożony (2026-12-10) – strona `/mbot` (`mbot.html`, `mbot.js`, `mbot.css`), sprawdzarka
 `mbot-check.py` (Pyodide), opis funkcji `mbot-api.json`, kafelek „mBot2 – Python” w panelu nauczyciela.
 Etap 2 wdrożony (2026-12-10) – uruchamianie programu w czasie wirtualnym (`mbot-run.py`) i panel CyberPi
-(ekran, diody, przyciski A/B i joystick, koła, czujniki ustawiane ręcznie). Etapy 3–5 – do zrobienia.
+(ekran, diody, przyciski A/B i joystick, koła, czujniki ustawiane ręcznie).
+Etap 3 wdrożony (2026-12-11) – plansza z widokiem z góry i edytorem przeszkód (`mbot-arena.js`), zderzenia,
+ultradźwięki liczone z planszy. Etapy 4–5 – do zrobienia.
 
 ## Problem
 
@@ -239,6 +241,22 @@ Protokół z gotowymi programami do wgrania, wyniki wpisywane w formularz:
   `get_line_sta("all")` – L2 to najstarszy bit (L2 L1 R1 R2); `drive_speed` – prawe koło z odwrotnym znakiem
   jak w `drive_power`; ultradźwięki bez przeszkody = 300 cm.
 - Gdy program się skończy, a silniki dalej pracują (brak `EM_stop`), symulacja trwa do „Stop” – jak na robocie.
+
+## Etap 3 – plansza (stan wdrożenia)
+
+- `mbot-arena.js`: widok z góry, siatka co 10 cm, edycja myszą – prostokąty i walce w 8 kolorach czujnika,
+  przesuwanie (też strzałkami), Delete usuwa, pola liczbowe dla zaznaczonego elementu, pozycja i kierunek startu.
+  Gotowe plansze, zapis w przeglądarce, pobieranie / wczytywanie `.json`. W trakcie programu edycja jest zablokowana.
+- Format planszy: `{"w": 200, "h": 150, "start": {"x", "y", "heading"}, "obstacles": [{"kind": "rect", "x", "y",
+  "w", "h", "color"} | {"kind": "circle", "x", "y", "r", "color"}]}` – cm, (x, y) to środek, y w górę, kierunek
+  0° = w prawo, 90° = w górę.
+- Obrys robota względem osi kół: 9 cm do przodu, 6 cm do tyłu, szerokość 13 cm **[kalibracja]**.
+- Zderzenie: robot dojeżdża do miejsca styku i stoi (koła „buksują”, droga i yaw się nie zmieniają),
+  komunikat w „Komunikatach programu”, czerwony obrys i znacznik na planszy, licznik zderzeń.
+  `straight()` / `turn()` liczą czas, więc przy zderzeniu kończą się po swoim czasie – prawdziwy robot
+  (enkodery) może wtedy czekać dłużej **[weryfikacja]**.
+- Ultradźwięki: 7 promieni w stożku ±15° od przodu robota, najbliższe trafienie (przeszkody i ściany planszy);
+  poniżej 3 cm zwraca 3, nic w zasięgu 300 cm = 300. Wiązka rysowana na planszy przy każdym odczycie.
 
 ## Etapy
 

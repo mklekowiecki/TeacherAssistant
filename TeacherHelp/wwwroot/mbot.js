@@ -3,6 +3,8 @@
 // Sprawdzanie robi mbot-check.py, uruchamianie mbot-run.py – oba w przeglądarce przez Pyodide (lib/pyodide, bez internetu).
 // Opis funkcji robota – jedno źródło: mbot-api.json (ściąga, podpowiedzi po kropce, pasek z opisem i analiza).
 // Program ucznia zapisuje się w przeglądarce (localStorage), więc odświeżenie strony go nie gubi.
+import { createArena, PRESETS as ARENA_PRESETS } from "./mbot-arena.js";
+
 const STORAGE_KEY = "mbot.code";
 const CHECK_DELAY_MS = 600;
 
@@ -504,7 +506,8 @@ const STATE_TEXT = {
 
 let sim = null;            // funkcje z mbot-run.py
 let run = null;            // bieżące uruchomienie
-let simSettings = { distance: 300, probes: {}, brightness: 50, loudness: 0, sound: false, speed: 1 };
+let simSettings = { probes: {}, brightness: 50, loudness: 0, sound: false, speed: 1 };
+let arena = null;          // plansza (mbot-arena.js)
 let runLineMarks = [];
 let crashLine = -1;
 let audioCtx = null;
@@ -556,7 +559,6 @@ function setupPanel() {
       simInput({ [key]: simSettings[key] });
     });
   };
-  slider("distance", "distance", v => v >= 300 ? "nic (300)" : `${v} cm`);
   slider("brightness", "brightness", String);
   slider("loudness", "loudness", String);
 
@@ -587,6 +589,7 @@ function setupPanel() {
   }, true);
 
   $("log-clear").addEventListener("click", () => { $("cp-log").innerHTML = ""; });
+  setupArena();
   $("run").addEventListener("click", startRun);
   $("stop").addEventListener("click", () => stopRun("Zatrzymany"));
 
@@ -594,6 +597,43 @@ function setupPanel() {
     tab.addEventListener("click", () => showTab(tab.id));
   }
   drawScreen({ mode: "console", console: [""], labels: [] });
+}
+
+function setupArena() {
+  arena = createArena({
+    canvas: $("arena"), props: $("arena-props"), tools: $("arena-tools"), colorSelect: $("arena-color"),
+  });
+  const presets = $("arena-presets");
+  ARENA_PRESETS.forEach((p, i) => presets.add(new Option(p.title, String(i))));
+  presets.addEventListener("change", async () => {
+    const p = ARENA_PRESETS[Number(presets.value)];
+    presets.value = "";
+    if (!p) return;
+    if (await window.ui.confirm(`Wczytać planszę „${p.title}”?\nObecna plansza zniknie – możesz ją najpierw pobrać.`, { yes: "Wczytaj", danger: true })) {
+      arena.set(p.arena);
+    }
+  });
+  $("arena-save").addEventListener("click", () => {
+    const blob = new Blob([JSON.stringify(arena.get(), null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "plansza-mbot2.json";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+  $("arena-load").addEventListener("click", () => $("arena-file").click());
+  $("arena-file").addEventListener("change", async e => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      arena.set(JSON.parse(await file.text()));
+      window.ui.toast(`Wczytano planszę ${file.name}`, "success");
+    } catch {
+      window.ui.toast("To nie jest plik planszy (.json z tego edytora)", "error");
+    }
+  });
+  $("arena-trail").addEventListener("change", e => arena.setTrail(e.target.checked));
 }
 
 function showTab(id) {
@@ -626,7 +666,8 @@ function startRun() {
   }
   const cfg = {
     seed: Math.floor(Math.random() * 1e9),
-    inputs: { distance: simSettings.distance, probes: simSettings.probes, brightness: simSettings.brightness, loudness: simSettings.loudness },
+    inputs: { probes: simSettings.probes, brightness: simSettings.brightness, loudness: simSettings.loudness },
+    arena: arena.get(),
   };
   const res = JSON.parse(sim.start(editor.getValue(), JSON.stringify(api), JSON.stringify(cfg)));
   logLine({ t: 0, kind: "sys", text: "▶ Start programu" });
@@ -635,7 +676,11 @@ function startRun() {
     setState("error");
     return;
   }
-  run = { target: 0, last: performance.now(), raf: 0 };
+  run = { target: 0, last: performance.now(), raf: 0, usShown: 0 };
+  arena.setLocked(true);
+  arena.startRun();
+  $("st-us").textContent = "–";
+  document.querySelector(".mbot-arena").scrollIntoView({ behavior: "smooth", block: "nearest" });
   lastToneId = 0;
   lastScreenKey = "";
   for (const b of document.querySelectorAll(".cyberpi button.down-now")) b.classList.remove("down-now");
@@ -643,7 +688,7 @@ function startRun() {
   $("editor").classList.add("running");
   $("run").hidden = true;
   $("stop").hidden = false;
-  $("stop").focus();
+  $("stop").focus({ preventScroll: true });
   run.raf = requestAnimationFrame(frame);
 }
 
@@ -696,11 +741,12 @@ function endRun() {
   run = null;
   for (const b of document.querySelectorAll(".cyberpi button.down-now")) b.classList.remove("down-now");
   setRunLines([]);
+  arena.setLocked(false);
   editor.setOption("readOnly", false);
   $("editor").classList.remove("running");
   $("run").hidden = false;
   $("stop").hidden = true;
-  $("run").focus();
+  $("run").focus({ preventScroll: true });
 }
 
 function fmtTime(t) {
@@ -722,6 +768,10 @@ function render(st) {
   $("st-odo").textContent = `${st.odometer.toFixed(1).replace(".", ",")} cm`;
   $("st-yaw").textContent = `${Math.round(st.yaw)}°`;
   $("st-tone").textContent = st.tone ? `♪ ${Math.round(st.tone.freq)} Hz` : "–";
+  if (st.us) $("st-us").textContent = st.us.hit ? `${Math.round(Math.hypot(st.us.x2 - st.us.x, st.us.y2 - st.us.y))} cm` : "nic (300 cm)";
+  $("st-bumps").textContent = String(st.bumps.length);
+  $("st-bumps").className = st.bumping ? "bad" : "";
+  arena.update(st);
   const leds = $("cp-leds").children;
   st.leds.forEach(([r, g, b], i) => {
     const on = r || g || b;
