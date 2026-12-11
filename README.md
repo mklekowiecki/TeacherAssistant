@@ -24,6 +24,7 @@ nauczyciela z podstroną (np. `/lekcja`).
 | Uczniowie – lekcja (zadania) | `http://<IP-komputera-nauczyciela>/lekcja`  |
 | Uczniowie – ankieta         | `http://<IP-komputera-nauczyciela>/ankieta`  |
 | Uczniowie – symulator       | `http://<IP-komputera-nauczyciela>/obwod`    |
+| Uczniowie – mBot2 Python (edytor i symulator) | `http://<IP-komputera-nauczyciela>/mbot` |
 | Uczniowie – budżet domowy   | `http://<IP-komputera-nauczyciela>/budzet`   |
 | Gra „Wyścig do 60” (projektor) | `http://localhost/wyscig`                |
 | Gra „Bitwa na Ćwiartkach” (tablica) | `http://localhost/statki`          |

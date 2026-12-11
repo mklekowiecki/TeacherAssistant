@@ -1,5 +1,6 @@
-// mBot2 – Python (etap 1 symulatora, docs/mbot2-symulator.md): edytor z podpowiedziami, sprawdzanie kodu i ściąga.
-// Sprawdzanie robi mbot-check.py uruchamiany w przeglądarce przez Pyodide (lib/pyodide, bez internetu).
+// mBot2 – Python (symulator, docs/mbot2-symulator.md): edytor z podpowiedziami, sprawdzanie kodu, ściąga
+// i uruchamianie programu na symulowanym CyberPi (ekran, diody, przyciski, koła – etap 2).
+// Sprawdzanie robi mbot-check.py, uruchamianie mbot-run.py – oba w przeglądarce przez Pyodide (lib/pyodide, bez internetu).
 // Opis funkcji robota – jedno źródło: mbot-api.json (ściąga, podpowiedzi po kropce, pasek z opisem i analiza).
 // Program ucznia zapisuje się w przeglądarce (localStorage), więc odświeżenie strony go nie gubi.
 const STORAGE_KEY = "mbot.code";
@@ -410,12 +411,19 @@ function plural(n, one, few, many) {
 async function loadPython() {
   const status = $("py-status");
   try {
-    const [pyodide, source] = await Promise.all([
+    const text = name => fetch(name).then(r => { if (!r.ok) throw new Error(name + ": " + r.status); return r.text(); });
+    const [pyodide, source, runtime] = await Promise.all([
       loadPyodide({ indexURL: new URL("lib/pyodide/", location.href).href }),
-      fetch("mbot-check.py").then(r => { if (!r.ok) throw new Error("mbot-check.py: " + r.status); return r.text(); }),
+      text("mbot-check.py"),
+      text("mbot-run.py"),
     ]);
     pyodide.runPython(source);
     checkFn = pyodide.globals.get("check");
+    // Symulator w osobnej przestrzeni nazw – nie miesza się ze sprawdzarką.
+    const ns = pyodide.globals.get("dict")();
+    pyodide.runPython(runtime, { globals: ns });
+    sim = { start: ns.get("sim_start"), runUntil: ns.get("sim_run_until"), input: ns.get("sim_input"), stop: ns.get("sim_stop") };
+    $("run").disabled = false;
     status.textContent = "Python gotowy";
     status.className = "py-status ready";
     $("check").disabled = false;
@@ -475,6 +483,350 @@ async function replaceCode(code, what) {
   editor.focus();
 }
 
+// ---------- symulator: panel CyberPi i uruchamianie (etap 2) ----------
+// Program działa w czasie wirtualnym (mbot-run.py): co klatkę animacji przesuwamy czas symulacji
+// o tyle, ile minęło naprawdę (× szybkość), i rysujemy stan: ekran, diody, koła, komunikaty.
+
+const SIM_KEY = "mbot.sim";
+const PROBES = ["L2", "L1", "R1", "R2"];
+const PROBE_COLORS = [
+  ["white", "białe tło"], ["black", "czarna linia"], ["red", "czerwony"], ["yellow", "żółty"],
+  ["green", "zielony"], ["cyan", "błękitny"], ["blue", "niebieski"], ["purple", "fioletowy"],
+];
+const KEY_BUTTONS = { a: "a", b: "b", ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", Enter: "middle" };
+const STATE_TEXT = {
+  running: ["Program działa", "run"],
+  waiting: ["Czeka na przycisk (zdarzenie)", "run"],
+  finished: ["Program zakończony", "ok"],
+  error: ["Błąd – program zatrzymany", "bad"],
+  stopped: ["Zatrzymany", ""],
+};
+
+let sim = null;            // funkcje z mbot-run.py
+let run = null;            // bieżące uruchomienie
+let simSettings = { distance: 300, probes: {}, brightness: 50, loudness: 0, sound: false, speed: 1 };
+let runLineMarks = [];
+let crashLine = -1;
+let audioCtx = null;
+let lastToneId = 0;
+let lastScreenKey = "";
+
+function loadSimSettings() {
+  try { Object.assign(simSettings, JSON.parse(localStorage.getItem(SIM_KEY)) || {}); } catch { /* brak */ }
+  for (const p of PROBES) simSettings.probes[p] ??= "white";
+}
+
+function saveSimSettings() {
+  try { localStorage.setItem(SIM_KEY, JSON.stringify(simSettings)); } catch { /* tryb prywatny */ }
+}
+
+function simInput(data) {
+  if (run && sim) sim.input(JSON.stringify(data));
+}
+
+function setupPanel() {
+  loadSimSettings();
+  const leds = $("cp-leds");
+  for (let i = 0; i < 5; i++) leds.append(document.createElement("span"));
+
+  const probes = $("in-probes");
+  for (const p of PROBES) {
+    const label = document.createElement("label");
+    const sel = document.createElement("select");
+    for (const [v, t] of PROBE_COLORS) sel.add(new Option(t, v));
+    sel.value = simSettings.probes[p];
+    sel.setAttribute("aria-label", `Sonda ${p}`);
+    sel.addEventListener("change", () => {
+      simSettings.probes[p] = sel.value;
+      saveSimSettings();
+      simInput({ probes: { [p]: sel.value } });
+    });
+    label.append(p, sel);
+    probes.append(label);
+  }
+
+  const slider = (id, key, fmt) => {
+    const input = $(`in-${id}`), out = $(`out-${id}`);
+    input.value = simSettings[key];
+    out.textContent = fmt(simSettings[key]);
+    input.addEventListener("input", () => {
+      simSettings[key] = Number(input.value);
+      out.textContent = fmt(simSettings[key]);
+      saveSimSettings();
+      simInput({ [key]: simSettings[key] });
+    });
+  };
+  slider("distance", "distance", v => v >= 300 ? "nic (300)" : `${v} cm`);
+  slider("brightness", "brightness", String);
+  slider("loudness", "loudness", String);
+
+  $("in-sound").checked = simSettings.sound;
+  $("in-sound").addEventListener("change", e => { simSettings.sound = e.target.checked; saveSimSettings(); });
+  $("speed").value = String(simSettings.speed);
+  $("speed").addEventListener("change", e => { simSettings.speed = Number(e.target.value); saveSimSettings(); });
+
+  for (const btn of document.querySelectorAll(".cyberpi button[data-btn]")) {
+    const name = btn.dataset.btn;
+    const down = e => { e.preventDefault(); btn.setPointerCapture?.(e.pointerId); pressButton(name, true); };
+    const up = () => pressButton(name, false);
+    btn.addEventListener("pointerdown", down);
+    btn.addEventListener("pointerup", up);
+    btn.addEventListener("pointercancel", up);
+    btn.addEventListener("lostpointercapture", up);
+  }
+  document.addEventListener("keydown", e => {
+    const name = KEY_BUTTONS[e.key];
+    if (!run || !name || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (e.target instanceof Element && e.target.closest("input, select")) return;
+    e.preventDefault();
+    if (!e.repeat) pressButton(name, true);
+  }, true);
+  document.addEventListener("keyup", e => {
+    const name = KEY_BUTTONS[e.key];
+    if (run && name) pressButton(name, false);
+  }, true);
+
+  $("log-clear").addEventListener("click", () => { $("cp-log").innerHTML = ""; });
+  $("run").addEventListener("click", startRun);
+  $("stop").addEventListener("click", () => stopRun("Zatrzymany"));
+
+  for (const tab of document.querySelectorAll(".mbot-tabs [role=tab]")) {
+    tab.addEventListener("click", () => showTab(tab.id));
+  }
+  drawScreen({ mode: "console", console: [""], labels: [] });
+}
+
+function showTab(id) {
+  for (const tab of document.querySelectorAll(".mbot-tabs [role=tab]")) {
+    const on = tab.id === id;
+    tab.setAttribute("aria-selected", String(on));
+    $(tab.getAttribute("aria-controls")).hidden = !on;
+  }
+}
+
+function pressButton(name, down) {
+  const el = document.querySelector(`.cyberpi button[data-btn="${name}"]`);
+  el?.classList.toggle("down-now", down);
+  simInput({ button: name, down });
+}
+
+function startRun() {
+  if (!sim || run) return;
+  runCheck();
+  const errors = lastResults.filter(r => r.level === "error");
+  if (errors.length) {
+    window.ui.toast(`Najpierw popraw ${errors.length} ${plural(errors.length, "błąd", "błędy", "błędów")} w kodzie`, "error");
+    $("results").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    return;
+  }
+  clearCrash();
+  showTab("tab-sim");
+  if (simSettings.sound) {
+    try { audioCtx ??= new AudioContext(); audioCtx.resume(); } catch { /* brak dźwięku */ }
+  }
+  const cfg = {
+    seed: Math.floor(Math.random() * 1e9),
+    inputs: { distance: simSettings.distance, probes: simSettings.probes, brightness: simSettings.brightness, loudness: simSettings.loudness },
+  };
+  const res = JSON.parse(sim.start(editor.getValue(), JSON.stringify(api), JSON.stringify(cfg)));
+  logLine({ t: 0, kind: "sys", text: "▶ Start programu" });
+  if (!res.ok) {
+    showCrash(res.error);
+    setState("error");
+    return;
+  }
+  run = { target: 0, last: performance.now(), raf: 0 };
+  lastToneId = 0;
+  lastScreenKey = "";
+  for (const b of document.querySelectorAll(".cyberpi button.down-now")) b.classList.remove("down-now");
+  editor.setOption("readOnly", true);
+  $("editor").classList.add("running");
+  $("run").hidden = true;
+  $("stop").hidden = false;
+  $("stop").focus();
+  run.raf = requestAnimationFrame(frame);
+}
+
+function frame(now) {
+  if (!run) return;
+  // Symulacja jest dokładna przy każdym kroku; limit 1 s tylko po powrocie z karty w tle (bez dużego skoku czasu).
+  const real = Math.min((now - run.last) / 1000, 1);
+  run.last = now;
+  run.target += real * simSettings.speed;
+  let st;
+  try {
+    st = JSON.parse(sim.runUntil(run.target));
+  } catch (e) {
+    console.error(e);
+    logLine({ t: run.target, kind: "error", text: "Błąd symulatora – zatrzymano. Spróbuj odświeżyć stronę." });
+    endRun();
+    return;
+  }
+  render(st);
+  const motorsOn = st.wheels[0] !== 0 || st.wheels[1] !== 0;
+  if (st.status === "error") {
+    showCrash(st.error);
+    endRun();
+  } else if (st.status === "finished" && !motorsOn) {
+    const end = st.endT ?? st.t;
+    logLine({ t: end, kind: "sys", text: `■ Koniec programu po ${fmtTime(end)}` });
+    endRun();
+  } else {
+    if (st.status === "finished" && !run.finishedNote) {
+      run.finishedNote = true;
+      logLine({ t: st.t, kind: "warn", text: "Program się skończył, ale silniki dalej pracują (brak EM_stop) – robot jedzie, dopóki go nie zatrzymasz." });
+    }
+    run.raf = requestAnimationFrame(frame);
+  }
+}
+
+function stopRun(text) {
+  if (!run) return;
+  sim.stop();
+  const st = JSON.parse(sim.runUntil(run.target));
+  render(st);
+  setState("stopped");
+  logLine({ t: st.t, kind: "sys", text: `■ ${text} po ${fmtTime(st.t)}` });
+  endRun();
+}
+
+function endRun() {
+  if (!run) return;
+  cancelAnimationFrame(run.raf);
+  run = null;
+  for (const b of document.querySelectorAll(".cyberpi button.down-now")) b.classList.remove("down-now");
+  setRunLines([]);
+  editor.setOption("readOnly", false);
+  $("editor").classList.remove("running");
+  $("run").hidden = false;
+  $("stop").hidden = true;
+  $("run").focus();
+}
+
+function fmtTime(t) {
+  return `${t.toFixed(1).replace(".", ",")} s`;
+}
+
+function setState(status, extra = "") {
+  const [text, cls] = STATE_TEXT[status] ?? [status, ""];
+  const el = $("st-state");
+  el.textContent = text + extra;
+  el.className = cls;
+}
+
+function render(st) {
+  const motorsOn = st.wheels[0] !== 0 || st.wheels[1] !== 0;
+  setState(st.status, st.status === "finished" && motorsOn ? " – silniki pracują" : "");
+  $("st-time").textContent = fmtTime(st.t);
+  $("st-wheels").textContent = `L ${Math.round(st.wheels[0])} · P ${Math.round(st.wheels[1])}`;
+  $("st-odo").textContent = `${st.odometer.toFixed(1).replace(".", ",")} cm`;
+  $("st-yaw").textContent = `${Math.round(st.yaw)}°`;
+  $("st-tone").textContent = st.tone ? `♪ ${Math.round(st.tone.freq)} Hz` : "–";
+  const leds = $("cp-leds").children;
+  st.leds.forEach(([r, g, b], i) => {
+    const on = r || g || b;
+    leds[i].style.background = on ? `rgb(${r},${g},${b})` : "";
+    leds[i].style.boxShadow = on ? `0 0 10px rgb(${r},${g},${b})` : "";
+  });
+  const key = JSON.stringify(st.screen);
+  if (key !== lastScreenKey) {
+    lastScreenKey = key;
+    drawScreen(st.screen);
+  }
+  for (const entry of st.log) logLine(entry);
+  if (st.tone && st.tone.id !== lastToneId) {
+    lastToneId = st.tone.id;
+    playTone(st.tone);
+  }
+  setRunLines(st.status === "running" ? st.lines : []);
+}
+
+function drawScreen(screen) {
+  const canvas = $("cp-screen");
+  const dpr = window.devicePixelRatio || 1;
+  const px = 256 * dpr;
+  if (canvas.width !== px) { canvas.width = px; canvas.height = px; }
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(px / 128, 0, 0, px / 128, 0, 0);    // ekran CyberPi: 128 × 128 pikseli
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, 128, 128);
+  ctx.fillStyle = "#fff";
+  ctx.textBaseline = "top";
+  if (screen.mode === "label") {
+    for (const l of screen.labels) {
+      ctx.font = `${l.size}px system-ui, "Segoe UI", sans-serif`;
+      ctx.fillText(l.text, l.x, l.y);
+    }
+    return;
+  }
+  ctx.font = `12px system-ui, "Segoe UI", sans-serif`;
+  const lines = [];
+  for (const raw of screen.console) {
+    let line = "";
+    for (const ch of raw) {
+      if (ctx.measureText(line + ch).width > 124) { lines.push(line); line = ""; }
+      line += ch;
+    }
+    lines.push(line);
+  }
+  if (lines.length > 1 && lines.at(-1) === "") lines.pop();
+  const visible = lines.slice(-9);                      // 9 linii po 14 px – starsze przewijają się w górę
+  visible.forEach((l, i) => ctx.fillText(l, 2, 2 + i * 14));
+}
+
+function logLine({ t, kind, text }) {
+  const list = $("cp-log");
+  const li = document.createElement("li");
+  li.className = kind;
+  const time = document.createElement("span");
+  time.className = "t";
+  time.textContent = `[${t.toFixed(2).replace(".", ",")}]`;
+  li.append(time, kind === "warn" ? "⚠ " + text : text);
+  list.append(li);
+  while (list.children.length > 300) list.firstChild.remove();
+  list.scrollTop = list.scrollHeight;
+}
+
+function setRunLines(lines) {
+  const key = lines.join(",");
+  if (key === runLineMarks.key) return;
+  for (const l of runLineMarks) editor.removeLineClass(l, "background", "mbot-line-run");
+  runLineMarks = lines.map(l => l - 1).filter(l => l >= 0 && l < editor.lineCount());
+  for (const l of runLineMarks) editor.addLineClass(l, "background", "mbot-line-run");
+  runLineMarks.key = key;
+}
+
+function showCrash(error) {
+  if (!error) return;
+  if (error.line) {
+    crashLine = error.line - 1;
+    editor.addLineClass(crashLine, "background", "mbot-line-crash");
+    editor.scrollIntoView(CodeMirror.Pos(crashLine, 0), 80);
+  }
+  window.ui.toast(error.line ? `Błąd w linii ${error.line} – szczegóły w „Komunikatach programu”` : error.text, "error");
+}
+
+function clearCrash() {
+  if (crashLine >= 0 && crashLine < editor.lineCount()) editor.removeLineClass(crashLine, "background", "mbot-line-crash");
+  crashLine = -1;
+}
+
+function playTone(tone) {
+  if (!simSettings.sound) return;
+  try {
+    audioCtx ??= new AudioContext();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = "square";
+    osc.frequency.value = tone.freq;
+    gain.gain.value = 0.05 * (tone.vol / 100);
+    osc.connect(gain).connect(audioCtx.destination);
+    const t0 = audioCtx.currentTime;
+    osc.start(t0);
+    osc.stop(t0 + tone.dur / simSettings.speed);
+  } catch { /* przeglądarka bez dźwięku */ }
+}
+
 // ---------- start ----------
 
 async function init() {
@@ -505,6 +857,7 @@ async function init() {
     if (word && word[0].includes(".")) cm.showHint({ hint, completeSingle: false });
   });
   editor.on("change", () => {
+    clearCrash();
     try { localStorage.setItem(STORAGE_KEY, editor.getValue()); } catch { /* tryb prywatny */ }
     scheduleCheck();
   });
@@ -530,6 +883,7 @@ async function init() {
   $("help-search").addEventListener("input", e => renderHelp(e.target.value));
 
   renderHelp();
+  setupPanel();
   updateSignature();
   loadPython();
 }

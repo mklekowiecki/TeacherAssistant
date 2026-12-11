@@ -26,7 +26,15 @@
   <main class="mbot">
     <section class="card mbot-editor">
       <div class="mbot-toolbar">
-        <button id="check" type="button" disabled>Sprawdź kod</button>
+        <button id="run" type="button" disabled title="Uruchom program w symulatorze (najpierw sprawdza kod)">▶ Uruchom</button>
+        <button id="stop" type="button" class="danger solid" hidden>■ Stop</button>
+        <select id="speed" aria-label="Szybkość symulacji" title="Szybkość symulacji">
+          <option value="0.5">×0,5</option>
+          <option value="1" selected>×1</option>
+          <option value="2">×2</option>
+          <option value="5">×5</option>
+        </select>
+        <button id="check" type="button" class="secondary" disabled>Sprawdź kod</button>
         <button id="copy" type="button" class="secondary">Kopiuj do mBlocka</button>
         <span class="spacer"></span>
         <select id="examples" aria-label="Przykładowe programy">
@@ -44,12 +52,70 @@
       </div>
       <ul id="results" class="mbot-results"></ul>
     </section>
-    <aside class="card mbot-help" aria-labelledby="help-title">
-      <h2 id="help-title">Ściąga</h2>
+    <aside class="card mbot-side">
+      <div class="mbot-tabs" role="tablist" aria-label="Panel boczny">
+        <button id="tab-sim" type="button" role="tab" aria-selected="true" aria-controls="pane-sim">Robot</button>
+        <button id="tab-help" type="button" role="tab" aria-selected="false" aria-controls="pane-help">Ściąga</button>
+      </div>
+      <div id="pane-sim" class="mbot-pane" role="tabpanel" aria-labelledby="tab-sim">
+        <div class="cyberpi">
+          <canvas id="cp-screen" width="256" height="256" role="img" aria-label="Ekran CyberPi"></canvas>
+          <div id="cp-leds" class="cp-leds" aria-label="Diody CyberPi"></div>
+          <div class="cp-controls">
+            <div class="cp-ab">
+              <button type="button" data-btn="a" title="Przycisk A (klawisz A)">A</button>
+              <button type="button" data-btn="b" title="Przycisk B (klawisz B)">B</button>
+            </div>
+            <div class="cp-joy" aria-label="Joystick">
+              <button type="button" data-btn="up" class="up" title="Joystick w górę (strzałka)">▲</button>
+              <button type="button" data-btn="left" class="left" title="Joystick w lewo (strzałka)">◀</button>
+              <button type="button" data-btn="middle" class="middle" title="Joystick – wciśnięcie (Enter)">●</button>
+              <button type="button" data-btn="right" class="right" title="Joystick w prawo (strzałka)">▶</button>
+              <button type="button" data-btn="down" class="down" title="Joystick w dół (strzałka)">▼</button>
+            </div>
+          </div>
+        </div>
+        <p class="muted cp-tip">Przyciski: kliknij i przytrzymaj. Gdy program działa – też klawisze <kbd>A</kbd>, <kbd>B</kbd>, strzałki i <kbd>Enter</kbd>.</p>
+        <dl class="cp-status">
+          <dt>Stan</dt><dd id="st-state">Gotowy do uruchomienia</dd>
+          <dt>Czas</dt><dd id="st-time">0,0 s</dd>
+          <dt>Koła (obr/min)</dt><dd id="st-wheels">L 0 · P 0</dd>
+          <dt>Przejechane</dt><dd id="st-odo">0 cm</dd>
+          <dt>Obrót (yaw)</dt><dd id="st-yaw">0°</dd>
+          <dt>Dźwięk</dt><dd id="st-tone">–</dd>
+        </dl>
+        <details class="cp-sensors" open>
+          <summary>Czujniki – wartości ustawiane ręcznie</summary>
+          <p class="muted">Dopóki nie ma planszy, ustawiasz tu, co „widzą” czujniki. Zmiany działają od razu, także w trakcie programu.</p>
+          <label class="cp-row"><span>Ultradźwięki</span>
+            <input id="in-distance" type="range" min="3" max="300" step="1" value="300">
+            <output id="out-distance">300 cm</output>
+          </label>
+          <div class="cp-row cp-probes"><span>Quad RGB – co jest pod sondą</span>
+            <div id="in-probes" class="cp-probe-list"></div>
+          </div>
+          <label class="cp-row"><span>Jasność otoczenia</span>
+            <input id="in-brightness" type="range" min="0" max="100" step="1" value="50">
+            <output id="out-brightness">50</output>
+          </label>
+          <label class="cp-row"><span>Głośność otoczenia</span>
+            <input id="in-loudness" type="range" min="0" max="100" step="1" value="0">
+            <output id="out-loudness">0</output>
+          </label>
+          <label class="cp-check"><input id="in-sound" type="checkbox"> Odtwarzaj dźwięki (play_tone)</label>
+        </details>
+        <div class="cp-log-head">
+          <h2>Komunikaty programu</h2>
+          <button id="log-clear" type="button" class="secondary">Wyczyść</button>
+        </div>
+        <ul id="cp-log" class="cp-log" aria-live="polite"></ul>
+      </div>
+      <div id="pane-help" class="mbot-pane mbot-help" role="tabpanel" aria-labelledby="tab-help" hidden>
       <input id="help-search" type="search" placeholder="Szukaj: jedź, kolor, ekran…" aria-label="Szukaj w ściądze">
       <p class="muted mbot-help-tip">Kliknij <b>Wstaw</b>, żeby dodać polecenie w miejscu kursora.
         W edytorze po kropce (np. <code>mbot2.</code>) pojawią się podpowiedzi, a <kbd>Ctrl</kbd>+<kbd>Spacja</kbd> pokazuje je na żądanie.</p>
       <div id="help-list" class="mbot-help-list"></div>
+      </div>
     </aside>
   </main>
 </body>

@@ -2,7 +2,8 @@
 
 Status: etap 1 wdrożony (2026-12-10) – strona `/mbot` (`mbot.html`, `mbot.js`, `mbot.css`), sprawdzarka
 `mbot-check.py` (Pyodide), opis funkcji `mbot-api.json`, kafelek „mBot2 – Python” w panelu nauczyciela.
-Etapy 2–5 (symulacja) – do zrobienia.
+Etap 2 wdrożony (2026-12-10) – uruchamianie programu w czasie wirtualnym (`mbot-run.py`) i panel CyberPi
+(ekran, diody, przyciski A/B i joystick, koła, czujniki ustawiane ręcznie). Etapy 3–5 – do zrobienia.
 
 ## Problem
 
@@ -219,6 +220,25 @@ Protokół z gotowymi programami do wgrania, wyniki wpisywane w formularz:
 8. Lista wszystkich nazw zwracanych przez `get_color_sta`.
 9. Wymiary robota i rozstaw sond (linijka).
 10. W mBlocku: Python wygenerowany z bloków zdarzeń (`gdy start`, `gdy przycisk A`).
+
+## Etap 2 – jak działa uruchamianie (stan wdrożenia)
+
+- `mbot-run.py` przepisuje kod ucznia (AST): każde wywołanie idzie przez `_sim_call`, każdy obieg pętli oddaje
+  sterowanie. Program główny jest owinięty w funkcję-generator (zmienne z poziomu programu jako `global`).
+- Koszt czasu: obieg pętli z poleceniem robota/czujnikiem 1 ms, bez nich 0,05 ms (`loopCostMs`, `pureLoopCostMs`).
+  Dzięki temu `while not is_press("a"): pass` ani `while True: x += 1` nie zawieszają strony.
+- Zdarzenia: `@event.start` rusza po programie głównym; `@event.is_press(...)` na naciśnięcie. Ponowne
+  naciśnięcie, gdy funkcja jeszcze działa, jest pomijane **[weryfikacja]**.
+- Argumenty sprawdzane w trakcie działania wg `mbot-api.json`: zła wartość (np. sonda `"L3"` w zmiennej) = błąd,
+  liczba spoza zakresu = uwaga i przycięcie (dla funkcji niezweryfikowanych tylko uwaga).
+- Funkcje spoza listy: uwaga „symulator jeszcze tego nie obsługuje” i `None` – program działa dalej.
+- Błędy w trakcie (np. `"Wynik: " + liczba`) po polsku, z zaznaczeniem linii w edytorze.
+- `print()` trafia do „Komunikatów programu”, nie na ekran CyberPi **[weryfikacja: co robi print na robocie]**.
+- Parametry ruchu (do kalibracji): koło 6,4 cm, rozstaw 11,5 cm, `drive_power` 100 % ≈ 200 obr/min.
+- Przyjęte założenia **[weryfikacja]**: `turn()` i `get_yaw()` – dodatnie w prawo, yaw w zakresie −180…180;
+  `get_line_sta("all")` – L2 to najstarszy bit (L2 L1 R1 R2); `drive_speed` – prawe koło z odwrotnym znakiem
+  jak w `drive_power`; ultradźwięki bez przeszkody = 300 cm.
+- Gdy program się skończy, a silniki dalej pracują (brak `EM_stop`), symulacja trwa do „Stop” – jak na robocie.
 
 ## Etapy
 

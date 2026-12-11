@@ -10,7 +10,7 @@
 .mbot-toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
 .mbot-toolbar .spacer { flex: 1; }
 .mbot-toolbar select {
-  font: inherit; min-height: 40px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px;
+  width: auto; max-width: 11em; font: inherit; min-height: 40px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px;
   background: var(--surface); color: var(--text);
 }
 
@@ -90,8 +90,91 @@ li.CodeMirror-hint-active .mbot-hint-desc { color: inherit; opacity: .85; }
 .mbot-results li.error .kind { color: var(--danger); }
 .mbot-results li.warning .kind { color: var(--warn); }
 
+/* Panel boczny: zakładki Robot / Ściąga */
+.mbot-side { position: sticky; top: 12px; max-height: calc(100vh - 24px); display: flex; flex-direction: column; }
+@media (max-width: 1000px) { .mbot-side { position: static; max-height: none; } }
+.mbot-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin: -4px 0 10px; }
+.mbot-tabs button {
+  background: transparent; color: var(--muted); border: none; border-bottom: 3px solid transparent;
+  border-radius: 0; min-height: 36px; padding: 4px 14px; font-weight: 600;
+}
+.mbot-tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+.mbot-pane { overflow-y: auto; min-height: 0; padding-right: 4px; }
+.mbot-pane[hidden] { display: none; }
+
+/* Uruchamianie */
+.mbot-code.running .CodeMirror { border-color: var(--done); }
+.mbot-line-run { background: color-mix(in srgb, var(--done) 20%, transparent); }
+.mbot-line-crash { background: color-mix(in srgb, var(--danger) 22%, transparent); }
+
+/* CyberPi */
+.cyberpi {
+  display: grid; grid-template-columns: auto 1fr; gap: 10px 14px; align-items: center;
+  padding: 12px; border-radius: 14px; background: #2b2f36; color: #e8eaee;
+}
+.cyberpi canvas {
+  grid-column: 1 / -1; justify-self: center; width: 256px; height: 256px; border-radius: 6px;
+  background: #000; border: 6px solid #15171b; image-rendering: auto;
+}
+.cp-leds { grid-column: 1 / -1; display: flex; justify-content: center; gap: 14px; }
+.cp-leds span { width: 22px; height: 22px; border-radius: 50%; background: #3d424b; border: 2px solid #1b1e23; }
+.cp-controls { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; padding: 0 8px; }
+.cp-ab { display: flex; gap: 10px; }
+.cyberpi button {
+  min-height: 0; padding: 0; border-radius: 50%; border: 2px solid #15171b; background: #4a505b; color: #fff;
+  font-weight: 700; user-select: none; touch-action: none;
+}
+.cp-ab button { width: 46px; height: 46px; font-size: 1.1rem; }
+.cp-joy { display: grid; grid-template-columns: repeat(3, 34px); grid-template-rows: repeat(3, 34px); gap: 2px; }
+.cp-joy button { width: 34px; height: 34px; font-size: .8rem; border-radius: 8px; }
+.cp-joy .up { grid-column: 2; grid-row: 1; }
+.cp-joy .left { grid-column: 1; grid-row: 2; }
+.cp-joy .middle { grid-column: 2; grid-row: 2; border-radius: 50%; }
+.cp-joy .right { grid-column: 3; grid-row: 2; }
+.cp-joy .down { grid-column: 2; grid-row: 3; }
+.cyberpi button.down-now, .cyberpi button:active { background: var(--accent); }
+.cp-tip { font-size: .82rem; margin: 6px 0 8px; }
+.cp-tip kbd { font-family: ui-monospace, Consolas, monospace; font-size: .85em; }
+
+.cp-status { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 0 0 10px; font-size: .92rem; }
+.cp-status dt { color: var(--muted); }
+.cp-status dd { margin: 0; font-variant-numeric: tabular-nums; }
+#st-state.ok { color: var(--done); font-weight: 600; }
+#st-state.bad { color: var(--danger); font-weight: 600; }
+#st-state.run { color: var(--accent); font-weight: 600; }
+
+.cp-sensors { border-top: 1px solid var(--border); padding: 6px 0; }
+.cp-sensors summary { cursor: pointer; font-weight: 700; padding: 4px 0; }
+.cp-sensors p { font-size: .82rem; margin: 4px 0 8px; }
+.cp-row { display: grid; grid-template-columns: minmax(0, 1fr) 5.5em; gap: 0 10px; align-items: center; margin: 8px 0; font-size: .9rem; }
+.cp-row > span { grid-column: 1 / -1; }
+.cp-row input[type=range] { width: 100%; min-width: 0; margin: 0; }
+.cp-row output { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cp-probes { grid-template-columns: minmax(0, 1fr); }
+.cp-probe-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.cp-probe-list label { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: .78rem; color: var(--muted); }
+.cp-probe-list select {
+  font: inherit; font-size: .8rem; padding: 3px 2px; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--surface); color: var(--text); width: 100%; min-width: 0;
+}
+.cp-check { display: flex; gap: 6px; align-items: center; font-size: .9rem; margin: 8px 0 2px; }
+
+.cp-log-head { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--border); padding-top: 8px; }
+.cp-log-head button { min-height: 28px; padding: 2px 10px; font-size: .85rem; }
+.cp-log {
+  list-style: none; margin: 6px 0 0; padding: 6px 8px; border-radius: 6px; background: var(--bg);
+  font-family: ui-monospace, Consolas, monospace; font-size: .82rem; max-height: 220px; min-height: 60px; overflow-y: auto;
+}
+.cp-log:empty::before { content: "Tu pojawią się wyniki print() i uwagi symulatora."; color: var(--muted); font-family: system-ui, sans-serif; }
+.cp-log li { padding: 1px 0; white-space: pre-wrap; word-break: break-word; }
+.cp-log .t { color: var(--muted); margin-right: 6px; }
+.cp-log .warn { color: var(--warn); }
+.cp-log .error { color: var(--danger); font-weight: 600; }
+.cp-log .info { color: var(--muted); }
+.cp-log .sys { color: var(--accent); }
+
 /* Ściąga */
-.mbot-help { position: sticky; top: 12px; max-height: calc(100vh - 24px); display: flex; flex-direction: column; }
+.mbot-help { display: flex; flex-direction: column; }
 .mbot-help input[type=search] { width: 100%; margin: 10px 0 6px; }
 .mbot-help-tip { font-size: .85rem; margin: 0 0 8px; }
 .mbot-help-tip code, .mbot-help-tip kbd { font-family: ui-monospace, Consolas, monospace; font-size: .85em; }
