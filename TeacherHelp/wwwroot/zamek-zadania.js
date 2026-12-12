@@ -13,6 +13,8 @@ export const TOPICS = {
   time: "Czas (s, min, h, doba, tydzień)",
   capacity: "Pojemność (ml, l)",
   money: "Pieniądze (gr, zł)",
+  percent: "Procenty – podstawowe (50% z 100)",
+  percentExt: "Procenty – rozszerzone, z ułamkami (4% z 10)",
 };
 
 const rand = (min, max) => min + Math.floor(Math.random() * (max - min + 1));
@@ -133,10 +135,39 @@ function arithmetic(topic, s) {
   }
 }
 
+// Procenty do policzenia w pamięci: p% z n = p · n : 100 – mnożymy i skreślamy dwa zera
+// (50% z 100 → 50 · 100 = 5000 → 50; 4% z 10 → 4 · 10 = 40 → 0,40 = 0,4).
+// Podstawowe: wynik całkowity. Rozszerzone: wynik jest ułamkiem dziesiętnym (0,4; 0,25; 1,5).
+// Iloczyn p · n zostaje „na tabliczkę mnożenia” – jedna liczba jednocyfrowa albo okrągła (dziesiątki, setki).
+function percent(topic, s) {
+  const pairs = [];
+  if (topic === "percent") {
+    const top = Math.max(20, Math.min(s.maxNumber, 1000));
+    const numbers = [];
+    for (let n = 2; n <= Math.min(top, 20); n++) numbers.push(n);
+    for (let n = 30; n <= Math.min(top, 100); n += 10) numbers.push(n);
+    for (let n = 200; n <= top; n += 100) numbers.push(n);
+    for (const p of [1, 2, 5, 10, 20, 25, 50, 75, 100])
+      for (const n of numbers)
+        if ((p * n) % 100 === 0 && (p < 10 || n <= 100 || p % 10 === 0 && n % 100 === 0)) pairs.push([p, n]);
+  } else {
+    const digits = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+    const tens = [10, 20, 30, 40, 50, 60, 70, 80, 90];
+    for (const p of digits) for (const n of [...digits, ...tens]) pairs.push([p, n]); // 4% z 10, 8% z 5
+    for (const p of [...tens, 25]) for (const n of digits) pairs.push([p, n]);     // 30% z 5, 25% z 3
+    pairs.splice(0, pairs.length, ...pairs.filter(([p, n]) => (p * n) % 100 !== 0));
+  }
+  // Najpierw procent, potem liczba – żeby „100% z …” nie trafiało się częściej niż „5% z …”.
+  const p = pick([...new Set(pairs.map(([q]) => q))]);
+  const n = pick(pairs.filter(([q]) => q === p))[1];
+  return { prompt: `${p}% z ${fmt(n)}`, unit: "", answer: Math.round(p * n) / 100 };
+}
+
 export function generate(settings) {
   const s = { topics: ["add"], maxNumber: 100, decimals: false, ...settings };
   const topics = s.topics.filter(t => t in TOPICS);
   const topic = pick(topics.length ? topics : ["add"]);
+  if (topic === "percent" || topic === "percentExt") return percent(topic, s);
   return CONVERSIONS[topic] ? conversion(topic, s) : arithmetic(topic, s);
 }
 

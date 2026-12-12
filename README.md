@@ -399,7 +399,8 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   dioda, klawisze 0–9, przecinek, ⌫, ✗ i ✓. Uczeń rozwiązuje zadanie, po dobrej odpowiedzi stuka swoje imię („Imię N.”),
   panel pokazuje „Drzwi otwarte”. Zamknięte wejście albo brak połączenia z serwerem – „Zamek nieczynny”.
 - Zadania losuje i sprawdza przeglądarka panelu (`zamek-zadania.js`, to zabawa, nie sprawdzian): dodawanie, odejmowanie,
-  mnożenie, dzielenie, długość, masa, czas, pojemność, pieniądze; zakres liczb (20/100/1000/10 000), ułamki dziesiętne
+  mnożenie, dzielenie, długość, masa, czas, pojemność, pieniądze, procenty (podstawowe: „50% z 100”, „5% z 20”;
+  rozszerzone z ułamkiem w wyniku: „4% z 10”, „8% z 5” – w pamięci: mnożymy i skreślamy dwa zera); zakres liczb (20/100/1000/10 000), ułamki dziesiętne
   i zachowanie po błędzie (to samo zadanie albo nowe) – osobno dla każdej klasy.
 - Panel przedstawia się losowym identyfikatorem z `localStorage`; nowy tablet pojawia się w panelu nauczyciela jako „Panel N”
   z kodem (4 znaki widoczne na tablecie) i stanem „aktywny / rozłączony”. Nauczyciel nadaje mu nazwę (np. „Sala 12”).

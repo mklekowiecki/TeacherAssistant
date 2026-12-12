@@ -67,7 +67,7 @@ public sealed class DoorLockService
     public const int MaxMaxNumber = 10_000;
 
     /// <summary>Typy zadań – muszą się zgadzać z TOPICS w wwwroot/zamek-zadania.js.</summary>
-    public static readonly IReadOnlyList<string> TopicKeys = ["add", "sub", "mul", "div", "length", "mass", "time", "capacity", "money"];
+    public static readonly IReadOnlyList<string> TopicKeys = ["add", "sub", "mul", "div", "length", "mass", "time", "capacity", "money", "percent", "percentExt"];
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
