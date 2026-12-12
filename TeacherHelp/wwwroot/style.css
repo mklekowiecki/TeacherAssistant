@@ -219,6 +219,13 @@ button.danger.solid { background: var(--danger); color: #fff; }
 .category-filter button:hover { color: var(--text); }
 .category-filter button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
 .app-category { margin-top: 20px; }
+.subject-filter { display: flex; width: fit-content; max-width: 100%; }
+.filter-empty { margin-top: 24px; }
+.app-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.app-tag {
+  font-size: .78rem; font-weight: 600; padding: 2px 9px; border-radius: 999px;
+  background: var(--bar-bg); color: var(--muted);
+}
 .app-category.hidden { display: none; }
 .category-title {
   display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 1rem;
