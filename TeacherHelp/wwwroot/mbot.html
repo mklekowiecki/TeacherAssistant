@@ -35,12 +35,18 @@
           <option value="5">×5</option>
         </select>
         <button id="check" type="button" class="secondary" disabled>Sprawdź kod</button>
+        <button id="check-task" type="button" class="task-btn" hidden disabled title="Sprawdź program na wszystkich wariantach zadania">✓ Sprawdź zadanie</button>
         <button id="copy" type="button" class="secondary">Kopiuj do mBlocka</button>
+        <button id="upload-robot" type="button" class="secondary" title="Wgraj program prosto na mBot2 (Chrome/Edge)">⇪ Wgraj na robota</button>
+        <select id="upload-via" aria-label="Jak połączyć z robotem">
+          <option value="ble">przez Bluetooth</option>
+          <option value="usb">przez kabel USB</option>
+        </select>
         <span class="spacer"></span>
         <select id="examples" aria-label="Przykładowe programy">
           <option value="">Przykłady…</option>
         </select>
-        <button id="download" type="button" class="secondary" title="Zapisz program jako plik .py">Pobierz .py</button>
+        <button id="download" type="button" class="secondary" title="Zapisz program jako plik .py">Zapisz .py</button>
         <button id="open" type="button" class="secondary" title="Wczytaj program z pliku .py">Wczytaj .py</button>
         <input id="open-file" type="file" accept=".py,text/x-python,text/plain" hidden>
       </div>
@@ -64,7 +70,7 @@
           <label class="arena-color">Kolor <select id="arena-color" aria-label="Kolor przeszkody"></select></label>
           <span class="spacer"></span>
           <select id="arena-presets" aria-label="Gotowe plansze"><option value="">Gotowe plansze…</option></select>
-          <button id="arena-save" type="button" class="secondary" title="Zapisz planszę jako plik .json">Pobierz</button>
+          <button id="arena-save" type="button" class="secondary" title="Zapisz planszę jako plik .json">Zapisz</button>
           <button id="arena-load" type="button" class="secondary" title="Wczytaj planszę z pliku .json">Wczytaj</button>
           <input id="arena-file" type="file" accept=".json,application/json" hidden>
         </div>
@@ -76,6 +82,7 @@
     <aside class="card mbot-side">
       <div class="mbot-tabs" role="tablist" aria-label="Panel boczny">
         <button id="tab-sim" type="button" role="tab" aria-selected="true" aria-controls="pane-sim">Robot</button>
+        <button id="tab-task" type="button" role="tab" aria-selected="false" aria-controls="pane-task">Zadanie</button>
         <button id="tab-help" type="button" role="tab" aria-selected="false" aria-controls="pane-help">Ściąga</button>
       </div>
       <div id="pane-sim" class="mbot-pane" role="tabpanel" aria-labelledby="tab-sim">
@@ -126,6 +133,26 @@
           <button id="log-clear" type="button" class="secondary">Wyczyść</button>
         </div>
         <ul id="cp-log" class="cp-log" aria-live="polite"></ul>
+      </div>
+      <div id="pane-task" class="mbot-pane mbot-task" role="tabpanel" aria-labelledby="tab-task" hidden>
+        <div id="task-pick">
+          <p class="muted">Zadanie to plansza i warunki zaliczenia. „Sprawdź zadanie” uruchamia program na kilku wariantach
+            planszy w przyspieszonym czasie – zaliczenie wymaga wszystkich.</p>
+          <div id="task-list" class="task-list"></div>
+          <button id="task-load" type="button" class="secondary">Wczytaj zadanie z pliku (.json)</button>
+          <input id="task-file" type="file" accept=".json,application/json" hidden>
+        </div>
+        <div id="task-view" hidden>
+          <h2 id="task-title"></h2>
+          <p id="task-desc"></p>
+          <details class="task-hint"><summary>Podpowiedź – przydatne polecenia</summary><p id="task-hint"></p></details>
+          <h3>Warianty planszy</h3>
+          <ul id="task-variants" class="task-variants"></ul>
+          <button id="task-check" type="button" class="task-btn wide">✓ Sprawdź zadanie</button>
+          <div id="task-summary" class="task-summary" aria-live="polite"></div>
+          <div id="task-results"></div>
+          <button id="task-exit" type="button" class="secondary">Zakończ zadanie – wróć do mojej planszy</button>
+        </div>
       </div>
       <div id="pane-help" class="mbot-pane mbot-help" role="tabpanel" aria-labelledby="tab-help" hidden>
       <input id="help-search" type="search" placeholder="Szukaj: jedź, kolor, ekran…" aria-label="Szukaj w ściądze">

@@ -1,0 +1,615 @@
+{
+ "_comment": "Zadania ze sprawdzaniem dla symulatora mBot2 (docs/mbot2-symulator.md, etap 5). Format opisany w specyfikacji.",
+ "tasks": [
+  {
+   "id": "stop-sciana",
+   "title": "Stop przed ścianą",
+   "description": "Jedź prosto i zatrzymaj się 5–15 cm przed ścianą, nie dotykając jej. Ściana stoi w różnych odległościach – program musi mierzyć, a nie liczyć centymetry na sztywno.",
+   "hint": "mbuild.ultrasonic2.get(), mbot2.forward(), pętla while, mbot2.EM_stop()",
+   "timeLimit": 30,
+   "goals": [
+    {
+     "type": "stop_before",
+     "min": 5,
+     "max": 15
+    },
+    {
+     "type": "no_collision"
+    }
+   ],
+   "variants": [
+    {
+     "name": "Ściana daleko",
+     "arena": {
+      "w": 200,
+      "h": 150,
+      "start": {
+       "x": 30,
+       "y": 75,
+       "heading": 0
+      },
+      "quadMount": "bottom",
+      "obstacles": [
+       {
+        "kind": "rect",
+        "x": 160,
+        "y": 75,
+        "w": 4,
+        "h": 100,
+        "color": "white"
+       }
+      ],
+      "lines": [],
+      "zones": []
+     }
+    },
+    {
+     "name": "Ściana blisko",
+     "arena": {
+      "w": 200,
+      "h": 150,
+      "start": {
+       "x": 30,
+       "y": 75,
+       "heading": 0
+      },
+      "quadMount": "bottom",
+      "obstacles": [
+       {
+        "kind": "rect",
+        "x": 90,
+        "y": 75,
+        "w": 4,
+        "h": 100,
+        "color": "white"
+       }
+      ],
+      "lines": [],
+      "zones": []
+     }
+    },
+    {
+     "name": "Ściana pośrodku",
+     "arena": {
+      "w": 200,
+      "h": 150,
+      "start": {
+       "x": 20,
+       "y": 75,
+       "heading": 0
+      },
+      "quadMount": "bottom",
+      "obstacles": [
+       {
+        "kind": "rect",
+        "x": 125,
+        "y": 75,
+        "w": 4,
+        "h": 100,
+        "color": "white"
+       }
+      ],
+      "lines": [],
+      "zones": []
+     }
+    }
+   ]
+  },
+  {
+   "id": "kwadrat",
+   "title": "Kwadrat i powrót na start",
+   "description": "Przejedź po kwadracie o boku 40 cm i zatrzymaj się tam, skąd ruszyłeś (najwyżej 3 cm od startu).",
+   "hint": "pętla for, mbot2.straight(), mbot2.turn()",
+   "timeLimit": 30,
+   "goals": [
+    {
+     "type": "end_near_start",
+     "maxDist": 3,
+     "minDistance": 150
+    },
+    {
+     "type": "no_collision"
+    },
+    {
+     "type": "finish",
+     "max": 30
+    }
+   ],
+   "variants": [
+    {
+     "name": "Pusta plansza",
+     "arena": {
+      "w": 200,
+      "h": 150,
+      "start": {
+       "x": 100,
+       "y": 75,
+       "heading": 0
+      },
+      "quadMount": "bottom",
+      "obstacles": [],
+      "lines": [],
+      "zones": []
+     }
+    }
+   ]
+  },
+  {
+   "id": "linia",
+   "title": "Jazda po linii",
+   "description": "Po naciśnięciu przycisku A jedź po czarnej linii i nie zjeżdżaj z niej. Przejedź co najmniej 3 metry. Sprawdzanie samo naciska A po pół sekundy.",
+   "hint": "cyberpi.controller.is_press('a'), mbuild.quad_rgb_sensor.is_line(), mbot2.forward(), mbot2.turn_left(), mbot2.turn_right()",
+   "timeLimit": 30,
+   "presses": [
+    {
+     "t": 0.5,
+     "button": "a",
+     "dur": 0.2
+    }
+   ],
+   "goals": [
+    {
+     "type": "follow_line",
+     "maxOff": 4,
+     "minDistance": 300
+    },
+    {
+     "type": "no_collision"
+    }
+   ],
+   "variants": [
+    {
+     "name": "Owal w lewo",
+     "arena": {
+      "w": 200,
+      "h": 150,
+      "start": {
+       "x": 100,
+       "y": 30,
+       "heading": 0
+      },
+      "quadMount": "bottom",
+      "obstacles": [],
+      "lines": [
+       {
+        "points": [
+         [
+          145.0,
+          30.0
+         ],
+         [
+          156.6,
+          31.5
+         ],
+         [
+          167.5,
+          36.0
+         ],
+         [
+          176.8,
+          43.2
+         ],
+         [
+          184.0,
+          52.5
+         ],
+         [
+          188.5,
+          63.4
+         ],
+         [
+          190.0,
+          75.0
+         ],
+         [
+          188.5,
+          86.6
+         ],
+         [
+          184.0,
+          97.5
+         ],
+         [
+          176.8,
+          106.8
+         ],
+         [
+          167.5,
+          114.0
+         ],
+         [
+          156.6,
+          118.5
+         ],
+         [
+          145.0,
+          120.0
+         ],
+         [
+          55.0,
+          120.0
+         ],
+         [
+          43.4,
+          118.5
+         ],
+         [
+          32.5,
+          114.0
+         ],
+         [
+          23.2,
+          106.8
+         ],
+         [
+          16.0,
+          97.5
+         ],
+         [
+          11.5,
+          86.6
+         ],
+         [
+          10.0,
+          75.0
+         ],
+         [
+          11.5,
+          63.4
+         ],
+         [
+          16.0,
+          52.5
+         ],
+         [
+          23.2,
+          43.2
+         ],
+         [
+          32.5,
+          36.0
+         ],
+         [
+          43.4,
+          31.5
+         ],
+         [
+          55.0,
+          30.0
+         ],
+         [
+          145.0,
+          30.0
+         ]
+        ],
+        "width": 2,
+        "color": "black"
+       }
+      ],
+      "zones": []
+     }
+    },
+    {
+     "name": "Owal w prawo, ciaśniejsze zakręty",
+     "arena": {
+      "w": 200,
+      "h": 150,
+      "start": {
+       "x": 100,
+       "y": 25,
+       "heading": 180
+      },
+      "quadMount": "bottom",
+      "obstacles": [],
+      "lines": [
+       {
+        "points": [
+         [
+          140.0,
+          25.0
+         ],
+         [
+          152.9,
+          26.7
+         ],
+         [
+          165.0,
+          31.7
+         ],
+         [
+          175.4,
+          39.6
+         ],
+         [
+          183.3,
+          50.0
+         ],
+         [
+          188.3,
+          62.1
+         ],
+         [
+          190.0,
+          75.0
+         ],
+         [
+          188.3,
+          87.9
+         ],
+         [
+          183.3,
+          100.0
+         ],
+         [
+          175.4,
+          110.4
+         ],
+         [
+          165.0,
+          118.3
+         ],
+         [
+          152.9,
+          123.3
+         ],
+         [
+          140.0,
+          125.0
+         ],
+         [
+          60.0,
+          125.0
+         ],
+         [
+          47.1,
+          123.3
+         ],
+         [
+          35.0,
+          118.3
+         ],
+         [
+          24.6,
+          110.4
+         ],
+         [
+          16.7,
+          100.0
+         ],
+         [
+          11.7,
+          87.9
+         ],
+         [
+          10.0,
+          75.0
+         ],
+         [
+          11.7,
+          62.1
+         ],
+         [
+          16.7,
+          50.0
+         ],
+         [
+          24.6,
+          39.6
+         ],
+         [
+          35.0,
+          31.7
+         ],
+         [
+          47.1,
+          26.7
+         ],
+         [
+          60.0,
+          25.0
+         ],
+         [
+          140.0,
+          25.0
+         ]
+        ],
+        "width": 2,
+        "color": "black"
+       }
+      ],
+      "zones": []
+     }
+    }
+   ]
+  },
+  {
+   "id": "kolor-przeszkody",
+   "title": "Czerwona – w lewo, niebieska – w prawo",
+   "description": "Czujnik Quad RGB jest z przodu. Podjedź do przeszkody, sprawdź jej kolor i skręć: przy czerwonej w lewo, przy niebieskiej w prawo. Potem przejedź 50 cm i stań na żółtym polu (fioletowego nie dotykaj).",
+   "hint": "mbuild.ultrasonic2.get(), mbuild.quad_rgb_sensor.get_color_sta('L1'), if / elif, mbot2.turn(), mbot2.straight()",
+   "timeLimit": 30,
+   "goals": [
+    {
+     "type": "no_collision"
+    },
+    {
+     "type": "reach_zone",
+     "color": "yellow",
+     "stay": true
+    },
+    {
+     "type": "avoid_zone",
+     "color": "purple"
+    }
+   ],
+   "variants": [
+    {
+     "name": "Czerwona przeszkoda",
+     "arena": {
+      "w": 200,
+      "h": 150,
+      "start": {
+       "x": 25,
+       "y": 75,
+       "heading": 0
+      },
+      "quadMount": "front",
+      "obstacles": [
+       {
+        "kind": "rect",
+        "x": 100,
+        "y": 75,
+        "w": 10,
+        "h": 30,
+        "color": "red"
+       }
+      ],
+      "lines": [],
+      "zones": [
+       {
+        "x": 80,
+        "y": 130,
+        "w": 40,
+        "h": 30,
+        "color": "yellow"
+       },
+       {
+        "x": 80,
+        "y": 20,
+        "w": 40,
+        "h": 30,
+        "color": "purple"
+       }
+      ]
+     }
+    },
+    {
+     "name": "Niebieska przeszkoda",
+     "arena": {
+      "w": 200,
+      "h": 150,
+      "start": {
+       "x": 25,
+       "y": 75,
+       "heading": 0
+      },
+      "quadMount": "front",
+      "obstacles": [
+       {
+        "kind": "rect",
+        "x": 100,
+        "y": 75,
+        "w": 10,
+        "h": 30,
+        "color": "blue"
+       }
+      ],
+      "lines": [],
+      "zones": [
+       {
+        "x": 80,
+        "y": 130,
+        "w": 40,
+        "h": 30,
+        "color": "purple"
+       },
+       {
+        "x": 80,
+        "y": 20,
+        "w": 40,
+        "h": 30,
+        "color": "yellow"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "zielone-pole",
+   "title": "Meta na zielonym polu",
+   "description": "Jedź prosto, aż czujnik pod spodem zobaczy zielone pole. Zatrzymaj się na nim, zapal diody na zielono i wyświetl napis META. Żółte pole po drodze nie jest metą.",
+   "hint": "mbuild.quad_rgb_sensor.get_color_sta('L1'), mbot2.EM_stop(), cyberpi.led.on(), cyberpi.console.println()",
+   "timeLimit": 30,
+   "goals": [
+    {
+     "type": "reach_zone",
+     "color": "green",
+     "stay": true
+    },
+    {
+     "type": "led_color",
+     "color": "green"
+    },
+    {
+     "type": "display_shows",
+     "text": "META"
+    }
+   ],
+   "variants": [
+    {
+     "name": "Meta blisko",
+     "arena": {
+      "w": 200,
+      "h": 150,
+      "start": {
+       "x": 20,
+       "y": 75,
+       "heading": 0
+      },
+      "quadMount": "bottom",
+      "obstacles": [],
+      "lines": [],
+      "zones": [
+       {
+        "x": 60,
+        "y": 75,
+        "w": 20,
+        "h": 60,
+        "color": "yellow"
+       },
+       {
+        "x": 110,
+        "y": 75,
+        "w": 20,
+        "h": 60,
+        "color": "green"
+       }
+      ]
+     }
+    },
+    {
+     "name": "Meta daleko",
+     "arena": {
+      "w": 200,
+      "h": 150,
+      "start": {
+       "x": 20,
+       "y": 75,
+       "heading": 0
+      },
+      "quadMount": "bottom",
+      "obstacles": [],
+      "lines": [],
+      "zones": [
+       {
+        "x": 90,
+        "y": 75,
+        "w": 20,
+        "h": 60,
+        "color": "yellow"
+       },
+       {
+        "x": 165,
+        "y": 75,
+        "w": 20,
+        "h": 60,
+        "color": "green"
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

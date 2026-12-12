@@ -4,6 +4,7 @@
 // Opis funkcji robota – jedno źródło: mbot-api.json (ściąga, podpowiedzi po kropce, pasek z opisem i analiza).
 // Program ucznia zapisuje się w przeglądarce (localStorage), więc odświeżenie strony go nie gubi.
 import { createArena, PRESETS as ARENA_PRESETS } from "./mbot-arena.js";
+import { CyberPiLink } from "./mbot-upload.js";
 
 const STORAGE_KEY = "mbot.code";
 const CHECK_DELAY_MS = 600;
@@ -427,8 +428,10 @@ async function loadPython() {
     // Symulator w osobnej przestrzeni nazw – nie miesza się ze sprawdzarką.
     const ns = pyodide.globals.get("dict")();
     pyodide.runPython(runtime, { globals: ns });
-    sim = { start: ns.get("sim_start"), runUntil: ns.get("sim_run_until"), input: ns.get("sim_input"), stop: ns.get("sim_stop") };
+    sim = { start: ns.get("sim_start"), runUntil: ns.get("sim_run_until"), input: ns.get("sim_input"), stop: ns.get("sim_stop"),
+      checkVariant: ns.get("sim_check_variant") };
     $("run").disabled = false;
+    $("check-task").disabled = $("task-check").disabled = false;
     status.textContent = "Python gotowy";
     status.className = "py-status ready";
     $("check").disabled = false;
@@ -480,7 +483,7 @@ function download() {
 async function replaceCode(code, what) {
   const current = editor.getValue();
   if (current.trim() && current !== code && current !== DEFAULT_CODE) {
-    const ok = await window.ui.confirm(`Wczytać ${what}?\nObecny program zniknie – możesz go najpierw pobrać jako .py.`,
+    const ok = await window.ui.confirm(`Wczytać ${what}?\nObecny program zniknie – możesz go najpierw zapisać jako .py.`,
       { yes: "Wczytaj", danger: true });
     if (!ok) return false;
   }
@@ -596,7 +599,7 @@ function setupArena() {
     const p = ARENA_PRESETS[Number(presets.value)];
     presets.value = "";
     if (!p) return;
-    if (await window.ui.confirm(`Wczytać planszę „${p.title}”?\nObecna plansza zniknie – możesz ją najpierw pobrać.`, { yes: "Wczytaj", danger: true })) {
+    if (await window.ui.confirm(`Wczytać planszę „${p.title}”?\nObecna plansza zniknie – możesz ją najpierw zapisać.`, { yes: "Wczytaj", danger: true })) {
       arena.set(p.arena);
     }
   });
@@ -638,7 +641,7 @@ function pressButton(name, down) {
 }
 
 function startRun() {
-  if (!sim || run) return;
+  if (!sim || run || checking) return;
   runCheck();
   const errors = lastResults.filter(r => r.level === "error");
   if (errors.length) {
@@ -833,7 +836,7 @@ function logLine({ t, kind, text }) {
   li.className = kind;
   const time = document.createElement("span");
   time.className = "t";
-  time.textContent = `[${t.toFixed(2).replace(".", ",")}]`;
+  time.textContent = t == null ? "[robot]" : `[${t.toFixed(2).replace(".", ",")}]`;
   li.append(time, kind === "warn" ? "⚠ " + text : text);
   list.append(li);
   while (list.children.length > 300) list.firstChild.remove();
@@ -922,6 +925,7 @@ async function init() {
     const ex = EXAMPLES[Number(sel.value)];
     sel.value = "";
     if (!ex || !(await replaceCode(ex.code, `przykład „${ex.title}”`))) return;
+    if (task) return;     // w trakcie zadania plansza należy do zadania
     const preset = ARENA_PRESETS.find(p => p.title === ex.arena);
     if (preset && await window.ui.confirm(`Do tego przykładu pasuje plansza „${preset.title}”.\nWczytać ją? Obecna plansza zniknie.`,
       { yes: "Wczytaj planszę", no: "Zostaw moją" })) arena.set(preset.arena);
@@ -929,6 +933,7 @@ async function init() {
 
   $("check").addEventListener("click", () => { runCheck(); $("results").scrollIntoView({ behavior: "smooth", block: "nearest" }); });
   $("copy").addEventListener("click", copyCode);
+  setupUpload();
   $("download").addEventListener("click", download);
   $("open").addEventListener("click", () => $("open-file").click());
   $("open-file").addEventListener("change", async e => {
@@ -940,8 +945,322 @@ async function init() {
 
   renderHelp();
   setupPanel();
+  setupTasks();
   updateSignature();
   loadPython();
+}
+
+// ---------- wgrywanie na prawdziwego robota (USB, Web Serial) ----------
+let link = null;
+let uploading = false;
+const VIA_KEY = "mbot.uploadVia";
+const VIA_TEXT = { usb: "kabel USB", ble: "Bluetooth" };
+
+function setUploadLabel(text) {
+  const via = link?.connected ? link.via : $("upload-via").value;
+  $("upload-robot").textContent = text ?? (link?.connected ? `⇪ Wgraj na robota (połączony: ${VIA_TEXT[via]})` : "⇪ Wgraj na robota");
+  $("upload-via").hidden = !!link?.connected;
+}
+
+function setupUpload() {
+  const sel = $("upload-via");
+  try { sel.value = localStorage.getItem(VIA_KEY) || "ble"; } catch { /* tryb prywatny */ }
+  if (!sel.value) sel.value = "ble";
+  sel.addEventListener("change", () => {
+    try { localStorage.setItem(VIA_KEY, sel.value); } catch { /* tryb prywatny */ }
+  });
+  $("upload-robot").addEventListener("click", uploadToRobot);
+  setUploadLabel();
+}
+
+/** Polski opis błędu połączenia; null = użytkownik sam zamknął okno wyboru. */
+function connectErrorText(e, via, instant = false) {
+  const m = String(e?.message ?? e);
+  if (!instant && /cancel|No port selected|chooser/i.test(m)) return null;
+  if (via === "ble" && /adapter|Bluetooth.*(not available|unavailable|off)|radio/i.test(m)) {
+    return "Bluetooth w komputerze jest wyłączony albo niedostępny. Włącz go w ustawieniach Windows i spróbuj jeszcze raz.";
+  }
+  if (instant || e?.name === "NotFoundError" || e?.name === "SecurityError" || e?.name === "NotAllowedError") {
+    return "Przeglądarka nie pokazała okna wyboru " + (via === "ble" ? "robota" : "portu") +
+      ". Otwórz tę stronę w Chrome albo Edge (nie w podglądzie w innej aplikacji)" +
+      (via === "ble" ? " i sprawdź, czy Bluetooth w komputerze jest włączony." : ".");
+  }
+  if (/open|busy|access|in use/i.test(m)) {
+    return "Port robota jest zajęty – zamknij mBlock i mLink (także w zasobniku obok zegara) i spróbuj jeszcze raz.";
+  }
+  return "Nie udało się połączyć z robotem: " + m;
+}
+
+async function uploadToRobot() {
+  if (uploading) return;
+  const via = link?.connected ? link.via : $("upload-via").value;
+  if (!CyberPiLink.supported(via)) {
+    await window.ui.confirm(
+      `Wgrywanie prosto na robota (${VIA_TEXT[via]}) działa tylko w Chrome albo Edge i tylko przy bezpiecznym połączeniu ` +
+      "(adres https://… albo localhost na komputerze z serwerem).\nNa razie użyj „Kopiuj do mBlocka”.",
+      { yes: "Rozumiem", no: "Zamknij" });
+    return;
+  }
+  runCheck();
+  const errors = lastResults.filter(r => r.level === "error");
+  if (errors.length) {
+    window.ui.toast(`Najpierw popraw ${errors.length} ${plural(errors.length, "błąd", "błędy", "błędów")} w kodzie`, "error");
+    return;
+  }
+  uploading = true;
+  const btn = $("upload-robot");
+  btn.disabled = true;
+  try {
+    if (!link?.connected) {
+      link ??= new CyberPiLink({
+        onLog: text => logLine({ t: null, kind: "robot", text }),
+        onDisconnect: () => { setUploadLabel(); window.ui.toast("Robot odłączony", "info"); },
+      });
+      setUploadLabel(via === "ble" ? "Wybierz robota (Makeblock…)…" : "Wybierz port robota…");
+      const asked = performance.now();
+      try {
+        await link.connect(via);
+      } catch (e) {
+        console.error(e);
+        // Odmowa szybsza niż ludzki klik = okno wyboru w ogóle się nie pokazało (np. podgląd w innej aplikacji).
+        const msg = connectErrorText(e, via, performance.now() - asked < 400);
+        if (msg) {
+          window.ui.toast(msg, "error");
+          logLine({ t: null, kind: "error", text: msg + (e?.message ? ` (${e.name}: ${e.message})` : "") });
+        }
+        return;
+      }
+    }
+    setUploadLabel("Wgrywam… 0%");
+    await link.upload(editor.getValue(), f => setUploadLabel(`Wgrywam… ${Math.round(f * 100)}%`));
+    window.ui.toast("Program wgrany na robota", "success");
+    logLine({ t: null, kind: "sys", text: `⇪ Program wgrany na robota (${VIA_TEXT[link.via]})` });
+  } catch (e) {
+    console.error(e);
+    window.ui.toast(e?.message ?? String(e), "error");
+    logLine({ t: null, kind: "error", text: "Wgrywanie nie powiodło się: " + (e?.message ?? e) });
+  } finally {
+    uploading = false;
+    btn.disabled = false;
+    setUploadLabel();
+  }
+}
+
+// ---------- zadania ze sprawdzaniem ----------
+const TASK_KEY = "mbot.task";
+let tasks = [];            // wbudowane zadania (mbot-tasks.json)
+let task = null;           // bieżące zadanie
+let taskShown = 0;         // który wariant planszy widać
+let checking = false;
+const GOAL_TEXT = {
+  no_collision: () => "bez zderzeń",
+  stop_before: g => `zatrzymać się ${g.min ?? 5}–${g.max ?? 15} cm przed przeszkodą`,
+  reach_zone: g => `${g.stay ? "stanąć na polu" : "dojechać do pola"}: ${COLOR_PL[g.color] ?? g.color}`,
+  avoid_zone: g => `nie wjeżdżać na pole: ${COLOR_PL[g.color] ?? g.color}`,
+  follow_line: g => `jechać po linii (najwyżej ${g.maxOff ?? 3} cm od niej)` + (g.minDistance ? `, co najmniej ${g.minDistance} cm` : ""),
+  end_near_start: g => `wrócić na start (najwyżej ${g.maxDist ?? 5} cm)`,
+  finish: g => `program kończy się w ${g.max ?? 30} s`,
+  display_shows: g => `na ekranie napis „${g.text}”`,
+  led_color: g => `diody świecą: ${COLOR_PL[g.color] ?? g.color}`,
+};
+
+function validTask(t) {
+  return t && typeof t.title === "string" && Array.isArray(t.variants) && t.variants.length > 0 &&
+    t.variants.every(v => v && v.arena && typeof v.arena === "object");
+}
+
+async function setupTasks() {
+  try {
+    tasks = (await fetch("mbot-tasks.json").then(r => r.json())).tasks.filter(validTask);
+  } catch (e) { console.error(e); }
+  const list = $("task-list");
+  for (const t of tasks) {
+    const b = document.createElement("button");
+    b.type = "button";
+    const name = document.createElement("span");
+    name.textContent = t.title;
+    const desc = document.createElement("small");
+    desc.textContent = `${t.variants.length} ${plural(t.variants.length, "wariant", "warianty", "wariantów")} planszy`;
+    b.append(name, desc);
+    b.addEventListener("click", () => openTask(t));
+    list.append(b);
+  }
+  $("task-load").addEventListener("click", () => $("task-file").click());
+  $("task-file").addEventListener("change", async e => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      const found = (Array.isArray(data.tasks) ? data.tasks : [data]).filter(validTask);
+      if (!found.length) throw new Error();
+      openTask(found[0]);
+      window.ui.toast(found.length > 1 ? `Plik ma ${found.length} zadania – otwarto pierwsze` : `Wczytano zadanie „${found[0].title}”`, "success");
+    } catch {
+      window.ui.toast("To nie jest plik zadania (.json z planszą i warunkami)", "error");
+    }
+  });
+  $("task-check").addEventListener("click", checkTask);
+  $("check-task").addEventListener("click", checkTask);
+  $("task-exit").addEventListener("click", leaveTask);
+  try {
+    const saved = JSON.parse(localStorage.getItem(TASK_KEY) || "null");
+    if (validTask(saved)) openTask(saved, false);
+  } catch { /* brak zapisu */ }
+}
+
+function openTask(t, focus = true) {
+  if (run) stopRun("Zatrzymany");
+  task = t;
+  try { localStorage.setItem(TASK_KEY, JSON.stringify(t)); } catch { /* tryb prywatny */ }
+  $("task-pick").hidden = true;
+  $("task-view").hidden = false;
+  $("check-task").hidden = false;
+  $("task-title").textContent = t.title;
+  $("task-desc").textContent = t.description ?? "";
+  $("task-hint").textContent = t.hint ?? "";
+  $("task-hint").parentElement.hidden = !t.hint;
+  $("task-summary").textContent = "";
+  $("task-summary").className = "task-summary";
+  $("task-results").innerHTML = "";
+  const ul = $("task-variants");
+  ul.innerHTML = "";
+  t.variants.forEach((v, i) => {
+    const li = document.createElement("li");
+    const icon = document.createElement("span");
+    icon.className = "icon";
+    icon.textContent = "•";
+    const name = document.createElement("span");
+    name.className = "name";
+    name.textContent = v.name ?? `Wariant ${i + 1}`;
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "secondary";
+    b.textContent = "Pokaż";
+    b.addEventListener("click", () => showVariant(i));
+    li.append(icon, name, b);
+    ul.append(li);
+  });
+  const goals = document.createElement("p");
+  goals.className = "muted";
+  const all = [...(t.goals ?? [])];
+  goals.textContent = "Warunki: " + all.map(g => (GOAL_TEXT[g.type] ?? (() => g.type))(g)).join("; ") +
+    (t.timeLimit ? `; limit czasu ${t.timeLimit} s.` : ".");
+  $("task-results").append(goals);
+  showVariant(0);
+  if (focus) showTab("tab-task");
+}
+
+function showVariant(i) {
+  if (run) return;
+  taskShown = i;
+  arena.showTaskArena(task.variants[i].arena);
+  [...$("task-variants").children].forEach((li, k) => li.classList.toggle("shown", k === i));
+}
+
+function leaveTask() {
+  if (run) stopRun("Zatrzymany");
+  task = null;
+  try { localStorage.removeItem(TASK_KEY); } catch { /* tryb prywatny */ }
+  arena.exitTask();
+  $("task-pick").hidden = false;
+  $("task-view").hidden = true;
+  $("check-task").hidden = true;
+}
+
+const nextFrame = () => new Promise(r => setTimeout(r, 30));
+
+async function checkTask() {
+  if (!sim || !task || checking) return;
+  if (run) stopRun("Zatrzymany");
+  runCheck();
+  showTab("tab-task");
+  const errors = lastResults.filter(r => r.level === "error");
+  const summary = $("task-summary");
+  const out = $("task-results");
+  if (errors.length) {
+    summary.textContent = `Najpierw popraw ${errors.length} ${plural(errors.length, "błąd", "błędy", "błędów")} w kodzie (lista pod edytorem).`;
+    summary.className = "task-summary bad";
+    return;
+  }
+  checking = true;
+  for (const b of [$("task-check"), $("check-task"), $("run")]) b.disabled = true;
+  out.innerHTML = "";
+  const icons = [...$("task-variants").querySelectorAll(".icon")];
+  icons.forEach(ic => { ic.textContent = "•"; });
+  const results = [];
+  const code = editor.getValue();
+  const taskJson = JSON.stringify(task);
+  const apiJson = JSON.stringify(api);
+  try {
+    for (let i = 0; i < task.variants.length; i++) {
+      summary.textContent = `Sprawdzam wariant ${i + 1} z ${task.variants.length}…`;
+      summary.className = "task-summary";
+      icons[i].textContent = "⏳";
+      await nextFrame();
+      const r = JSON.parse(sim.checkVariant(code, apiJson, taskJson, i));
+      results.push(r);
+      icons[i].textContent = r.passed ? "✅" : "❌";
+      out.append(resultCard(r, i));
+      if (i === 0 || (!r.passed && results.slice(0, -1).every(x => x.passed))) showReplay(i, r);
+    }
+  } catch (e) {
+    console.error(e);
+    summary.textContent = "Sprawdzanie się nie udało – odśwież stronę i spróbuj jeszcze raz.";
+    summary.className = "task-summary bad";
+    return;
+  } finally {
+    checking = false;
+    for (const b of [$("task-check"), $("check-task"), $("run")]) b.disabled = false;
+  }
+  const ok = results.filter(r => r.passed).length;
+  if (ok === results.length) {
+    summary.textContent = `✅ Zadanie zaliczone – wszystkie warianty (${ok}/${results.length}). Teraz sprawdź program na prawdziwym robocie!`;
+    summary.className = "task-summary ok";
+    window.ui.toast("Zadanie zaliczone!", "success");
+  } else {
+    summary.textContent = `❌ Jeszcze nie – zaliczone ${ok} z ${results.length} ${plural(results.length, "wariantu", "wariantów", "wariantów")}. Szczegóły poniżej.`;
+    summary.className = "task-summary bad";
+  }
+  const firstBad = results.find(r => r.error?.line);
+  if (firstBad) showCrash(firstBad.error);
+}
+
+function resultCard(r, i) {
+  const box = document.createElement("div");
+  box.className = "task-result " + (r.passed ? "ok" : "bad");
+  const h = document.createElement("h4");
+  const title = document.createElement("span");
+  title.textContent = `${r.passed ? "✅" : "❌"} ${r.name} (${fmtTime(r.t)})`;
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "secondary";
+  b.textContent = "Pokaż przejazd";
+  b.addEventListener("click", () => {
+    showReplay(i, r);
+    document.querySelector(".mbot-arena").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  });
+  h.append(title, b);
+  const ul = document.createElement("ul");
+  for (const x of r.results) {
+    const li = document.createElement("li");
+    li.className = x.ok ? "ok" : "bad";
+    li.textContent = x.text;
+    ul.append(li);
+  }
+  box.append(h, ul);
+  for (const w of r.log ?? []) {
+    const p = document.createElement("p");
+    p.className = "muted";
+    p.textContent = `Uwaga (${fmtTime(w.t)}): ${w.text}`;
+    box.append(p);
+  }
+  return box;
+}
+
+function showReplay(i, r) {
+  showVariant(i);
+  if (r.replay) arena.replay(r.replay);
 }
 
 init();

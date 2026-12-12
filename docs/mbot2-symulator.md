@@ -7,7 +7,7 @@ Etap 2 wdrożony (2026-12-10) – uruchamianie programu w czasie wirtualnym (`mb
 Etap 3 wdrożony (2026-12-11) – plansza z widokiem z góry i edytorem przeszkód (`mbot-arena.js`), zderzenia,
 ultradźwięki liczone z planszy.
 Etap 4 wdrożony (2026-12-11) – Quad RGB z planszy: linie z taśmy, kolorowe pola, montaż pod spodem / z przodu.
-Etap 5 (zadania ze sprawdzaniem) – do zrobienia.
+Etap 5 wdrożony (2026-12-11) – zadania ze sprawdzaniem na kilku wariantach planszy (zakładka „Zadanie”).
 
 ## Problem
 
@@ -277,6 +277,67 @@ Protokół z gotowymi programami do wgrania, wyniki wpisywane w formularz:
 - Panel: podgląd na żywo, co widzi każda sonda; sondy narysowane na robocie w kolorze, który widzą.
   Ręczne ustawianie kolorów sond zniknęło (zostały jasność i głośność otoczenia).
 - Sprawdzone: przykład „Jazda po linii” okrąża owal (4,8 m, oś kół najwyżej 0,5 cm od linii).
+
+## Etap 5 – zadania (stan wdrożenia)
+
+- Zakładka „Zadanie” obok „Robot” i „Ściąga”: 5 wbudowanych zadań (`wwwroot/mbot-tasks.json`) albo zadanie
+  wczytane z pliku `.json`. Otwarte zadanie zostaje po odświeżeniu strony; „Zakończ zadanie” przywraca własną planszę.
+- „✓ Sprawdź zadanie” (pasek nad edytorem i zakładka) uruchamia program na każdym wariancie planszy w czasie
+  wirtualnym, bez rysowania – 30 s jazdy to ok. 1–2 s liczenia. Wynik: ✅/❌ dla wariantu, lista warunków
+  z powodem i momentem, „Pokaż przejazd” (ślad, zderzenia, miejsce końca na planszy wariantu).
+- „▶ Uruchom” w trakcie zadania jedzie po pokazanym wariancie (podgląd na żywo, przyciski naciska uczeń).
+- Format pliku (jedno zadanie albo `{"tasks": [...]}`):
+
+```json
+{ "title": "Stop przed ścianą", "description": "…", "hint": "polecenia do podpowiedzi",
+  "timeLimit": 30,
+  "presses": [{ "t": 0.5, "button": "a", "dur": 0.2 }],
+  "goals": [{ "type": "stop_before", "min": 5, "max": 15 }, { "type": "no_collision" }],
+  "variants": [{ "name": "Ściana daleko", "arena": { …plansza jak z „Zapisz”… }, "goals": [] }] }
+```
+
+- Warunki (`goals`, wszystkie muszą być spełnione; wariant może dodać własne):
+  `no_collision`; `stop_before {min, max}` (odległość przodu robota od przeszkody na wprost, robot stoi);
+  `reach_zone {color, stay}` (czujnik pod spodem – 6 cm przed osią – wjechał na pole; `stay`: stoi na nim na końcu);
+  `avoid_zone {color}`; `follow_line {maxOff, minDistance}` (punkt czujnika nigdy dalej niż `maxOff` cm od osi taśmy);
+  `end_near_start {maxDist, minDistance}`; `finish {max}` (program się skończył);
+  `display_shows {text}` (tekst na ekranie CyberPi, bez wielkości liter); `led_color {color}` (wszystkie zapalone diody).
+- Przebieg kończy się, gdy program się skończył i robot stoi, albo po `timeLimit`. `presses` naciska przyciski
+  CyberPi w zadanym czasie (np. start po A).
+- Zadania z rozgałęzieniem: każdy wariant ma inną planszę (np. kolor przeszkody i położenie pól się zamieniają),
+  więc program „zawsze w lewo” zalicza tylko część wariantów.
+
+## Wgrywanie na robota: USB i Bluetooth (prototyp, 2026-12-11)
+
+Przycisk „⇪ Wgraj na robota” z wyborem „przez Bluetooth” (domyślnie) / „przez kabel USB” obok „Kopiuj do mBlocka”
+(`wwwroot/mbot-upload.js`). USB działa przez Web Serial, Bluetooth przez Web Bluetooth – oba
+**tylko w Chrome/Edge** i **tylko na bezpiecznej stronie** (https:// albo localhost). Przy zwykłym http
+w szkolnej sieci przycisk tłumaczy, że trzeba użyć „Kopiuj do mBlocka”. Do szkolnego wdrożenia potrzebny jest
+certyfikat HTTPS dla serwera albo zasada Chrome/Edge `OverrideSecurityRestrictionsOnInsecureOrigin` z adresem
+serwera (ustawiana centralnie przez administratora) **[do decyzji]**.
+
+Protokół **nie jest publikowany przez Makeblock**. Odczytany z kodu edytora Pythona w mBlock 5.6.0
+(`resources/app.asar`, `packages/renderer/dist/mcode`), tak samo wgrywa mBlock:
+
+- USB: port szeregowy 115200 bodów **[weryfikacja na robocie]** (mBlock filtruje porty po producencie 0x1A86 – układ
+  WCH CH340); dongle Bluetooth Makeblocka system też widzi jako port szeregowy, więc działa tą samą drogą;
+- Bluetooth wbudowany w komputer (kod Web Bluetooth z mBlock 5.6, `common.*.js`): urządzenie o nazwie zaczynającej się
+  od „Makeblock”, usługa `FFE1`, zapis do charakterystyki `FFE3` (bez odpowiedzi), odbiór przez powiadomienia `FFE2`
+  – „przezroczysty UART”, te same bajty co po kablu; zapisujemy po 20 B (bezpieczne przy domyślnym MTU)
+  **[weryfikacja na robocie: czy CyberPi reklamuje się jako „Makeblock…”, czy działa bez parowania w Windows]**;
+- ramka: `F3, (F3 + dł_lo + dł_hi) & FF, dł_lo, dł_hi, dane…, suma(dane) & FF, F4` (długość little-endian);
+- najpierw tryb wgrywania: dane `0D 00 00` (ramka `F3 F6 03 00 0D 00 00 0D F4`; `0D 00 01` = tryb „online”);
+- plik `/flash/main.py` (UTF-8): nagłówek `01 00 5E 01 n_lo n_hi | 00, rozmiar (4 B LE), XOR słów 4-bajtowych (4 B), ścieżka`,
+  potem kawałki po 80 B: `01 00 5E 02 n_lo n_hi | przesunięcie (4 B LE), bajty`;
+- każdą ramkę pliku robot potwierdza ramką zwrotną, bajt 9: `0` = OK, `1` = błąd zapisu, `240` = zła suma;
+  mBlock czeka 3 s, nagłówek ponawia raz;
+- poza ramkami robot wysyła zwykły tekst (np. wynik `print`) – pokazujemy go w „Komunikatach programu” jako [robot].
+
+Zgodność ramek sprawdzona testem z dosłownie przepisanym kodem mBlocka; przebieg na stronie – na udawanym porcie USB
+i udawanym urządzeniu Bluetooth (dzielenie na kawałki po 20 B i składanie odpowiedzi z kawałków).
+**Nie sprawdzone na prawdziwym CyberPi**: czy po wgraniu program sam startuje, czy prędkość portu jest właściwa,
+czy oprogramowanie robota nie wymaga wcześniej innej wymiany (np. odczytu wersji). Ryzyko: aktualizacja mBlocka
+lub oprogramowania CyberPi może zmienić protokół – wtedy zostaje „Kopiuj do mBlocka”.
 
 ## Etapy
 

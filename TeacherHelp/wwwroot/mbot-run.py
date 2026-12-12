@@ -298,24 +298,75 @@ def _check_param(fname, spec, p, args):
             SIM.warn_once(f"value:{fname}:{name}", f"{fname}(): {name} = {v!r} – nieznana wartość (do sprawdzenia).")
 
 
+_MISSING = object()
+_FAST_CHECKS = {}       # nazwa funkcji → szybkie sprawdzenie typowych argumentów (czyszczone w sim_start)
+
+
+def _fast_checks(fname):
+    checks = _FAST_CHECKS.get(fname)
+    if checks is None:
+        spec = SPECS.get(fname, {})
+        checks = []
+        for p in spec.get("params", []):
+            values = COLORS if p.get("valuesFrom") == "colors" else p.get("values")
+            checks.append((p["name"], p.get("type") == "num", p.get("min"), p.get("max"),
+                           frozenset(values) if values else None, bool(p.get("opt")), p))
+        _FAST_CHECKS[fname] = checks = (spec, checks)
+    return checks
+
+
 def api(fname):
-    """Dekorator funkcji symulatora: wiązanie argumentów jak w Pythonie + sprawdzenie zakresów z mbot-api.json."""
+    """Dekorator funkcji symulatora: wiązanie argumentów jak w Pythonie + sprawdzenie zakresów z mbot-api.json.
+
+    Wywołania są bardzo częste (pętle z czujnikami), więc typowy przypadek idzie szybką ścieżką;
+    przy czymkolwiek nietypowym – pełne wiązanie przez inspect i polskie komunikaty."""
     def deco(fn):
         sig = inspect.signature(fn)
-        varargs = any(p.kind == p.VAR_POSITIONAL for p in sig.parameters.values())
+        params = list(sig.parameters.values())
+        varargs = any(p.kind == p.VAR_POSITIONAL for p in params)
+        names = [p.name for p in params]
+        defaults = {p.name: p.default for p in params if p.default is not p.empty}
 
-        def wrapper(*a, **k):
-            SIM.api_calls += 1
-            if varargs:
-                return fn(*a, **k)
+        def bind(a, k):
+            if len(a) <= len(names) and all(key in names for key in k):
+                args = dict(zip(names, a))
+                if not any(key in args for key in k):
+                    args.update(k)
+                    for n in names:
+                        if n not in args:
+                            if n not in defaults:
+                                break
+                            args[n] = defaults[n]
+                    else:
+                        return args
             try:
                 bound = sig.bind(*a, **k)
             except TypeError as e:
                 raise SimError(f"{fname}(): {_bind_error_pl(e)}.") from None
             bound.apply_defaults()
-            args = dict(bound.arguments)
-            spec = SPECS.get(fname, {})
-            for p in spec.get("params", []):
+            return dict(bound.arguments)
+
+        def wrapper(*a, **k):
+            SIM.api_calls += 1
+            if varargs:
+                return fn(*a, **k)
+            args = bind(a, k)
+            spec, checks = _fast_checks(fname)
+            for name, num, lo, hi, allowed, opt, p in checks:
+                v = args.get(name, _MISSING)
+                if v is _MISSING or (v is None and opt):
+                    continue
+                if num:
+                    if (type(v) is int or type(v) is float) and (lo is None or v >= lo) and (hi is None or v <= hi):
+                        continue
+                elif allowed is None:
+                    continue
+                else:
+                    try:
+                        if v in allowed:
+                            continue
+                    except TypeError:
+                        pass
                 _check_param(fname, spec, p, args)
             return fn(**args)
 
@@ -403,8 +454,10 @@ class Sim:
         self.front, self.back = c["bodyFrontCm"], c["bodyBackCm"]
         self.half_w = c["bodyWidthCm"] / 2
         self.bumping = None         # w co robot właśnie się wbija (None = nie stoi na przeszkodzie)
+        self._stuck = None          # obroty kół, przy których robot stoi wbity (pomijamy wtedy liczenie ruchu)
         self.bumps = []             # zderzenia: {t, x, y, what}
         self.us_beam = None         # ostatni pomiar ultradźwięków (do narysowania wiązki)
+        self._us_cache = None
         self.odometer = 0.0
         self.yaw = 0.0              # stopnie, + = w prawo (jak turn())
         self.timer0 = 0.0
@@ -420,8 +473,13 @@ class Sim:
         # wejścia (panel)
         self.buttons = set()
         self.pressed_queue = []
+        # Naciśnięcia zaplanowane przez zadanie: [{"t": 0.5, "button": "a", "dur": 0.2}] → (czas, przycisk, wciśnięty)
+        self.script = sorted([(float(p["t"]), p["button"], True) for p in c.get("presses") or []] +
+                             [(float(p["t"]) + float(p.get("dur", 0.2)), p["button"], False) for p in c.get("presses") or []],
+                             key=lambda e: (e[0], not e[2]))
         inp = c.get("inputs") or {}
         self.quad_mount = self.arena.get("quadMount", "bottom")   # "bottom" = pod spodem, "front" = z przodu
+        self.floor_segs = _floor_segments(self.arena)
         self.brightness = float(inp.get("brightness", 50))
         self.loudness = float(inp.get("loudness", 0))
         self.rng = random.Random(c["seed"])
@@ -438,6 +496,7 @@ class Sim:
     # --- ruch
     def set_wheels(self, left, right):
         self.wheels = [float(left), float(right)]
+        self._stuck = None
 
     def advance_to(self, t):
         if t <= self.now:
@@ -466,6 +525,8 @@ class Sim:
         return x, y, th + w * dt, abs(v) * dt, -math.degrees(w * dt)
 
     def _step(self, dt):
+        if self._stuck is not None:
+            return                  # wbity w przeszkodę z tymi samymi obrotami kół – nic się nie zmieni
         x, y, th, dist, dyaw = self._pose_after(dt)
         hit = self.collision(x, y, th)
         if hit is None:
@@ -487,6 +548,8 @@ class Sim:
             self.x, self.y, self.theta = x, y, th
             self.odometer += dist
             self.yaw += dyaw
+        elif dt >= 0.0005:
+            self._stuck = tuple(self.wheels)
         if self.bumping != hit:
             self.bumping = hit
             fx, fy = math.cos(self.theta), math.sin(self.theta)
@@ -536,10 +599,28 @@ class Sim:
             dist, color = _ray_hit(px, py, math.cos(self.theta), math.sin(self.theta), self.arena)
             # Bez przeszkody w zasięgu czujnik nie dostaje odbicia – przyjmujemy „czarny” [weryfikacja].
             return color if dist <= self.cfg["quadFrontRangeCm"] else "black"
-        return floor_color(self.arena, px, py)
+        for x0, x1, y0, y1, ax, ay, dx, dy, l2, h2, color in self.floor_segs:
+            if x0 <= px <= x1 and y0 <= py <= y1:
+                t = 0.0 if l2 == 0 else max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / l2))
+                ex, ey = px - ax - t * dx, py - ay - t * dy
+                if ex * ex + ey * ey <= h2:
+                    return color
+        for z in reversed(self.arena.get("zones", [])):
+            if abs(px - z["x"]) <= z["w"] / 2 and abs(py - z["y"]) <= z["h"] / 2:
+                return z.get("color", "white")
+        return "white"
 
     def ultrasonic(self):
         """Odległość (cm) z wiązki ultradźwięków: kilka promieni w stożku, najbliższe trafienie."""
+        key = (self.x, self.y, self.theta)
+        if self._us_cache and self._us_cache[0] == key:      # robot stoi – ten sam wynik (pętle czekające)
+            self.us_beam = dict(self.us_beam, t=self.now)
+            return self._us_cache[1]
+        d = self._ultrasonic()
+        self._us_cache = (key, d)
+        return d
+
+    def _ultrasonic(self):
         c = self.cfg
         fx, fy = math.cos(self.theta), math.sin(self.theta)
         ox, oy = self.x + fx * self.front, self.y + fy * self.front
@@ -591,6 +672,12 @@ class Sim:
         while budget > 0 and self.error is None:
             self._dispatch_presses()
             task = min(self.tasks, key=lambda t: (t.wake, t.seq), default=None)
+            nxt = self.script[0][0] if self.script else math.inf
+            if nxt <= target and (task is None or nxt <= task.wake):
+                self.advance_to(nxt)
+                _, btn, down = self.script.pop(0)
+                self.press(btn, down)
+                continue
             if task is None or task.wake > target:
                 break
             if task.wake > self.now:
@@ -621,6 +708,14 @@ class Sim:
         if self.error is None and budget > 0:
             self.advance_to(target)
         self._update_status()
+
+    def press(self, name, down):
+        if down:
+            if name not in self.buttons:
+                self.buttons.add(name)
+                self.pressed_queue.append(name)
+        else:
+            self.buttons.discard(name)
 
     def _update_status(self):
         if self.error is not None:
@@ -719,6 +814,18 @@ def _rect_overlaps(pts, ob, fx, fy):
         if max(a) <= min(b) or max(b) <= min(a):
             return False
     return True
+
+
+def _floor_segments(arena):
+    """Odcinki taśmy z prostokątami do szybkiego odrzucania; kolejność: ostatnia linia (na wierzchu) pierwsza."""
+    segs = []
+    for ln in reversed(arena.get("lines", [])):
+        pts, half = ln.get("points", []), ln.get("width", 2) / 2
+        for (x1, y1), (x2, y2) in zip(pts, pts[1:]):
+            dx, dy = x2 - x1, y2 - y1
+            segs.append((min(x1, x2) - half, max(x1, x2) + half, min(y1, y2) - half, max(y1, y2) + half,
+                         x1, y1, dx, dy, dx * dx + dy * dy, half * half, ln.get("color", "black")))
+    return segs
 
 
 def floor_color(arena, x, y):
@@ -1262,6 +1369,7 @@ def sim_start(code, api_json, cfg_json="{}"):
     global SIM
     spec = json.loads(api_json)
     SPECS.clear()
+    _FAST_CHECKS.clear()
     for f in spec.get("functions", []):
         SPECS[f["name"]] = f
     COLORS[:] = spec.get("colors", COLORS)
@@ -1298,13 +1406,7 @@ def sim_input(data_json):
     if SIM is None:
         return "{}"
     if "button" in d:
-        name = d["button"]
-        if d.get("down"):
-            if name not in SIM.buttons:
-                SIM.buttons.add(name)
-                SIM.pressed_queue.append(name)
-        else:
-            SIM.buttons.discard(name)
+        SIM.press(d["button"], bool(d.get("down")))
     if "brightness" in d:
         SIM.brightness = float(d["brightness"])
     if "loudness" in d:
@@ -1318,3 +1420,196 @@ def sim_stop():
         SIM.wheels = [0.0, 0.0]
         SIM.status = "stopped"
     return "{}"
+
+
+# ---------------------------------------------------------------- zadania ze sprawdzaniem (etap 5)
+# Zadanie (JSON): {"title", "description", "timeLimit": s, "presses": [...], "goals": [...],
+#                  "variants": [{"name", "arena", "goals": [...]}]}. Zaliczenie = wszystkie warianty.
+# Warunki (goals): no_collision, stop_before {min, max}, reach_zone {color, stay}, avoid_zone {color},
+# follow_line {maxOff, minDistance}, end_near_start {maxDist, minDistance}, finish {max},
+# display_shows {text}, led_color {color}.
+
+COLOR_NAME_PL = {"black": "czarny", "white": "biały", "red": "czerwony", "yellow": "żółty", "green": "zielony",
+                 "cyan": "błękitny", "blue": "niebieski", "purple": "fioletowy"}
+
+
+def _fmt(v, digits=1):
+    return f"{v:.{digits}f}".replace(".", ",")
+
+
+def _line_distance(arena, x, y):
+    best = math.inf
+    for ln in arena.get("lines", []):
+        pts = ln.get("points", [])
+        for (x1, y1), (x2, y2) in zip(pts, pts[1:]):
+            dx, dy = x2 - x1, y2 - y1
+            L2 = dx * dx + dy * dy
+            t = 0.0 if L2 == 0 else max(0.0, min(1.0, ((x - x1) * dx + (y - y1) * dy) / L2))
+            best = min(best, math.hypot(x - x1 - t * dx, y - y1 - t * dy))
+    return best
+
+
+def _nearest_color(rgb):
+    return min(COLOR_RGB, key=lambda c: sum((a - b) ** 2 for a, b in zip(COLOR_RGB[c], rgb)))
+
+
+class _Monitor:
+    """Zbiera w trakcie przejazdu to, czego potrzebują warunki zadania."""
+
+    def __init__(self, sim, goals):
+        self.sim, self.goals = sim, goals
+        self.entered = {}            # kolor pola → czas pierwszego wjazdu
+        self.line_max = 0.0
+        self.line_lost = None        # (czas, odległość) pierwszego zjazdu z linii
+        self.trail = [[round(sim.x, 1), round(sim.y, 1)]]
+        self.last_trail_t = 0.0
+        self.max_off = min([g.get("maxOff", 3) for g in goals if g["type"] == "follow_line"] or [math.inf])
+
+    def body_center(self):
+        """Punkt, którym robot „stoi na polu”: miejsce czujnika Quad RGB pod spodem (przed osią kół)."""
+        s = self.sim
+        k = s.cfg["quadForwardCm"]
+        return s.x + math.cos(s.theta) * k, s.y + math.sin(s.theta) * k
+
+    def zone_colors_at(self, x, y):
+        return {z.get("color") for z in self.sim.arena.get("zones", [])
+                if abs(x - z["x"]) <= z["w"] / 2 and abs(y - z["y"]) <= z["h"] / 2}
+
+    def sample(self):
+        s = self.sim
+        cx, cy = self.body_center()
+        for c in self.zone_colors_at(cx, cy):
+            self.entered.setdefault(c, s.now)
+        if self.max_off < math.inf:
+            qx = s.x + math.cos(s.theta) * s.cfg["quadForwardCm"]
+            qy = s.y + math.sin(s.theta) * s.cfg["quadForwardCm"]
+            d = _line_distance(s.arena, qx, qy)
+            self.line_max = max(self.line_max, d)
+            if d > self.max_off and self.line_lost is None:
+                self.line_lost = (s.now, d)
+        if s.now - self.last_trail_t >= 0.1:
+            self.last_trail_t = s.now
+            self.trail.append([round(s.x, 1), round(s.y, 1)])
+
+
+def _evaluate(goal, sim, mon, start, finished_at):
+    """(zaliczony, tekst) dla jednego warunku."""
+    kind = goal["type"]
+    stopped = sim.wheels[0] == 0 and sim.wheels[1] == 0
+    if kind == "no_collision":
+        if not sim.bumps:
+            return True, "Bez zderzeń."
+        b = sim.bumps[0]
+        return False, f"Robot uderzył {b['what']} po {_fmt(b['t'])} s."
+    if kind == "stop_before":
+        lo, hi = goal.get("min", 5), goal.get("max", 15)
+        fx, fy = math.cos(sim.theta), math.sin(sim.theta)
+        d = _ray_distance(sim.x + fx * sim.front, sim.y + fy * sim.front, fx, fy, sim.arena)
+        if sim.bumping is not None:
+            return False, f"Robot stoi wbity w przeszkodę – miał się zatrzymać {lo}–{hi} cm przed nią."
+        if not stopped:
+            return False, f"Robot się nie zatrzymał – na końcu koła dalej się kręcą (miał stanąć {lo}–{hi} cm przed przeszkodą)."
+        if lo <= d <= hi:
+            return True, f"Zatrzymał się {_fmt(d)} cm przed przeszkodą (miało być {lo}–{hi} cm)."
+        return False, f"Zatrzymał się {_fmt(d)} cm przed przeszkodą – miało być {lo}–{hi} cm."
+    if kind == "reach_zone":
+        color = goal["color"]
+        name = COLOR_NAME_PL.get(color, color)
+        if color not in mon.entered:
+            return False, f"Nie dojechał do pola (kolor: {name})."
+        if goal.get("stay"):
+            if color not in mon.zone_colors_at(*mon.body_center()):
+                return False, f"Wjechał na pole ({name}), ale na końcu na nim nie stoi."
+            if not stopped:
+                return False, f"Jest na polu ({name}), ale się nie zatrzymał."
+        return True, f"Dojechał do pola (kolor: {name}) po {_fmt(mon.entered[color])} s."
+    if kind == "avoid_zone":
+        color = goal["color"]
+        name = COLOR_NAME_PL.get(color, color)
+        if color in mon.entered:
+            return False, f"Wjechał na zakazane pole ({name}) po {_fmt(mon.entered[color])} s."
+        return True, f"Nie wjechał na zakazane pole ({name})."
+    if kind == "follow_line":
+        need = goal.get("minDistance", 0)
+        if mon.line_lost:
+            t, d = mon.line_lost
+            return False, f"Zjechał z linii po {_fmt(t)} s (czujnik {_fmt(d)} cm od niej, wolno {_fmt(goal.get('maxOff', 3))} cm)."
+        if sim.odometer < need:
+            return False, f"Przejechał po linii tylko {_fmt(sim.odometer, 0)} cm – miało być co najmniej {need} cm."
+        return True, f"Trzymał się linii (najdalej {_fmt(mon.line_max)} cm od niej), przejechał {_fmt(sim.odometer, 0)} cm."
+    if kind == "end_near_start":
+        d = math.hypot(sim.x - start[0], sim.y - start[1])
+        need, max_d = goal.get("minDistance", 0), goal.get("maxDist", 5)
+        if sim.odometer < need:
+            return False, f"Przejechał tylko {_fmt(sim.odometer, 0)} cm – miało być co najmniej {need} cm."
+        if not stopped:
+            return False, "Na końcu robot dalej jedzie."
+        if d <= max_d:
+            return True, f"Wrócił na start ({_fmt(d)} cm od miejsca startu)."
+        return False, f"Skończył {_fmt(d)} cm od startu – miało być najwyżej {max_d} cm."
+    if kind == "finish":
+        mx = goal.get("max", 30)
+        if finished_at is not None and finished_at <= mx:
+            return True, f"Program skończył się po {_fmt(finished_at)} s."
+        return False, f"Program nie skończył się w {mx} s."
+    if kind == "display_shows":
+        text = str(goal.get("text", ""))
+        shown = "\n".join(sim.console) + "\n" + "\n".join(l["text"] for l in sim.labels.values())
+        if text.lower() in shown.lower():
+            return True, f"Na ekranie jest „{text}”."
+        return False, f"Na końcu na ekranie CyberPi nie ma napisu „{text}”."
+    if kind == "led_color":
+        color = goal["color"]
+        lit = [tuple(l) for l in sim.leds if any(l)]
+        name = COLOR_NAME_PL.get(color, color)
+        if lit and all(_nearest_color(l) == color for l in lit):
+            return True, f"Diody świecą na kolor: {name}."
+        if not lit:
+            return False, f"Na końcu diody nie świecą – miały świecić na kolor: {name}."
+        return False, f"Diody świecą na inny kolor – miały na kolor: {name}."
+    return False, f"Nieznany warunek zadania: {kind}."
+
+
+def sim_check_variant(code, api_json, task_json, index):
+    """Sprawdza program na jednym wariancie zadania (bez rysowania, w czasie wirtualnym). Zwraca JSON z wynikiem."""
+    task = json.loads(task_json)
+    variant = task["variants"][int(index)]
+    goals = list(task.get("goals", [])) + list(variant.get("goals", []))
+    cfg = {"arena": variant["arena"], "seed": 1000 + int(index), "presses": task.get("presses", [])}
+    started = json.loads(sim_start(code, api_json, json.dumps(cfg)))
+    out = {"name": variant.get("name", f"Wariant {int(index) + 1}"), "passed": False, "results": [], "t": 0}
+    if not started["ok"]:
+        out["error"] = started["error"]
+        out["results"].append({"ok": False, "text": f"Linia {started['error']['line']}: {started['error']['text']}"})
+        return json.dumps(out, ensure_ascii=False)
+    sim = SIM
+    start = (sim.x, sim.y)
+    mon = _Monitor(sim, goals)
+    limit = float(task.get("timeLimit", 30))
+    t, finished_at = 0.0, None
+    while t < limit - 1e-9:
+        t = min(limit, t + 0.02)
+        sim.run_until(t)
+        mon.sample()
+        if sim.status == "error":
+            break
+        stopped = sim.wheels[0] == 0 and sim.wheels[1] == 0
+        if sim.status == "finished" and finished_at is None:
+            finished_at = sim.end_time if sim.end_time is not None else sim.now
+        if stopped and (sim.status == "finished" or (sim.status == "waiting" and not sim.script)):
+            break
+    mon.trail.append([round(sim.x, 1), round(sim.y, 1)])
+    out["t"] = round(sim.now, 2)
+    if sim.error:
+        line = sim.error.get("line")
+        out["error"] = sim.error
+        out["results"].append({"ok": False, "text": (f"Błąd w linii {line}: " if line else "Błąd: ") + sim.error["text"]})
+    for g in goals:
+        ok, text = _evaluate(g, sim, mon, start, finished_at)
+        out["results"].append({"ok": ok, "text": text})
+    out["passed"] = not sim.error and all(r["ok"] for r in out["results"])
+    out["replay"] = {"trail": mon.trail, "bumps": sim.bumps,
+                     "pose": {"x": round(sim.x, 2), "y": round(sim.y, 2), "heading": round(math.degrees(sim.theta) % 360, 2)},
+                     "leds": sim.leds}
+    out["log"] = [e for e in sim.log if e["kind"] in ("warn", "error") and not e["text"].startswith("Zderzenie")][:10]
+    return json.dumps(out, ensure_ascii=False)

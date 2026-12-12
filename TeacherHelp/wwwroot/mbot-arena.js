@@ -2,7 +2,7 @@
 // Elementy: przeszkody (prostokąt, walec), linie z taśmy, kolorowe pola na podłodze, start robota
 // i montaż czujnika Quad RGB (pod spodem / z przodu).
 // Jednostki: centymetry, początek w lewym dolnym rogu, y w górę; kierunek 0° = w prawo, 90° = w górę
-// (tak samo liczy mbot-run.py). Plansza zapisuje się w przeglądarce i można ją pobrać / wczytać jako .json.
+// (tak samo liczy mbot-run.py). Plansza zapisuje się w przeglądarce i można ją zapisać / wczytać jako .json.
 
 const STORAGE_KEY = "mbot.arena";
 const COLORS = [
@@ -79,6 +79,8 @@ export function createArena({ canvas, props, tools, colorSelect, onChange }) {
   let drag = null;
   let draft = null;             // rysowana linia: { points, cursor }
   let locked = false;
+  let taskMode = false;         // pokazujemy planszę zadania (tylko podgląd), własna czeka w ownArena
+  let ownArena = null;
   let run = null;               // { pose, trail[], bumps[], bumping, us, leds, probes }
   let showTrail = true;
   let scale = 4;
@@ -95,6 +97,7 @@ export function createArena({ canvas, props, tools, colorSelect, onChange }) {
   }
 
   function save() {
+    if (taskMode) return;
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(arena)); } catch { /* tryb prywatny */ }
     onChange?.();
   }
@@ -376,7 +379,7 @@ export function createArena({ canvas, props, tools, colorSelect, onChange }) {
   }
 
   canvas.addEventListener("pointerdown", e => {
-    if (locked) return;
+    if (locked || taskMode) return;
     canvas.focus({ preventScroll: true });
     const [x, y] = toCm(e);
     if (tool === "line") {
@@ -402,7 +405,7 @@ export function createArena({ canvas, props, tools, colorSelect, onChange }) {
       return;
     }
     if (!drag) {
-      canvas.style.cursor = locked ? "default" : tool !== "select" ? "crosshair" : hitTest(x, y) ? "move" : "default";
+      canvas.style.cursor = locked || taskMode ? "default" : tool !== "select" ? "crosshair" : hitTest(x, y) ? "move" : "default";
       return;
     }
     if (drag.mode === "move") {
@@ -494,7 +497,7 @@ export function createArena({ canvas, props, tools, colorSelect, onChange }) {
   canvas.addEventListener("dblclick", () => { if (draft) finishLine(); });
 
   canvas.addEventListener("keydown", e => {
-    if (locked) return;
+    if (locked || taskMode) return;
     if (draft) {
       if (e.key === "Enter") { e.preventDefault(); finishLine(); }
       if (e.key === "Escape") { e.preventDefault(); draft = null; renderProps(); draw(); }
@@ -577,6 +580,12 @@ export function createArena({ canvas, props, tools, colorSelect, onChange }) {
     props.innerHTML = "";
     const title = document.createElement("strong");
     const it = item(sel);
+    if (taskMode) {
+      title.textContent = "Plansza zadania";
+      props.append(title, hint(`– tylko do podglądu (czujnik Quad RGB ${arena.quadMount === "front" ? "z przodu" : "pod spodem"}). ` +
+        "Własna plansza wróci po zakończeniu zadania."));
+      return;
+    }
     if (tool === "line") {
       title.textContent = "Nowa linia:";
       props.append(title, hint(draft
@@ -659,11 +668,37 @@ export function createArena({ canvas, props, tools, colorSelect, onChange }) {
       drag = null;
       draft = null;
       if (v) { sel = null; setTool("select"); }
-      for (const b of tools.querySelectorAll("button, select")) b.disabled = v;
+      for (const b of tools.querySelectorAll("button, select")) b.disabled = v || taskMode;
       renderProps();
       draw();
     },
     setTrail(v) { showTrail = v; draw(); },
+    /** Tryb zadania: pokazuje planszę wariantu (bez edycji); exitTask() przywraca własną planszę. */
+    showTaskArena(a) {
+      const n = normalize(clone(a));
+      if (!n) return;
+      if (!taskMode) { ownArena = arena; taskMode = true; }
+      arena = n;
+      sel = null; draft = null; run = null;
+      setTool("select");
+      for (const b of tools.querySelectorAll("button, select")) b.disabled = true;
+      renderProps();
+      resize();
+    },
+    exitTask() {
+      if (!taskMode) return;
+      arena = ownArena;
+      taskMode = false;
+      run = null;
+      for (const b of tools.querySelectorAll("button, select")) b.disabled = locked;
+      renderProps();
+      resize();
+    },
+    /** Odtworzenie przejazdu ze sprawdzania: ślad, zderzenia i miejsce, w którym robot skończył. */
+    replay(r) {
+      run = { pose: r.pose, trail: r.trail, bumps: r.bumps, bumping: null, us: null, leds: r.leds, probes: null };
+      draw();
+    },
     startRun() {
       run = { pose: { ...arena.start }, trail: [[arena.start.x, arena.start.y]], bumps: [], bumping: null, us: null, leds: null, probes: null };
       draw();
