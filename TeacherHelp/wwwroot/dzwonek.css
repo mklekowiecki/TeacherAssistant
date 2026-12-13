@@ -8,6 +8,8 @@
   border-color: var(--warn);
 }
 
+.bell-offline { margin: 0 0 16px; padding: 8px 14px; border-radius: var(--radius); border: 1px solid var(--warn); background: var(--warn-bg); }
+
 .bell { text-align: center; padding: 4vh 0 3vh; border-radius: var(--radius); transition: background-color .3s; }
 .bell-clock {
   font-size: clamp(4rem, 18vw, 11rem); font-weight: 700; line-height: 1;

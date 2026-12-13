@@ -28,6 +28,7 @@
       <span class="spacer"></span>
       <span id="counter" class="counter"></span>
       <button id="toggle" type="button" class="btn btn-end">Pokaż statusy</button>
+      <button id="btn-monitor-settings" type="button" class="btn btn-icon" title="Zegar i sygnał" aria-label="Ustawienia zegara i sygnału">⚙</button>
       <button id="fullscreen" type="button" class="btn btn-icon" title="Pełny ekran" aria-label="Pełny ekran">⛶</button>
     </header>
 
@@ -88,6 +89,44 @@
       <p id="end-note" class="end-note"></p>
     </section>
   </main>
+
+  <!-- Wygaszacz: po kilku minutach bez prób przy drzwiach – godzina i czas do końca lekcji/przerwy.
+       Dotknięcie albo próba na dowolnym panelu wraca do poprzedniego widoku. -->
+  <section id="clock-screen" class="clock-screen hidden" aria-live="off">
+    <div id="clock-time" class="clock-time">--:--</div>
+    <div id="clock-date" class="clock-date"></div>
+    <div id="clock-status" class="clock-status"></div>
+    <div id="clock-left" class="clock-left"></div>
+    <div id="clock-sub" class="clock-sub"></div>
+    <div id="clock-progress" class="clock-progress hidden"><div id="clock-bar"></div></div>
+    <div id="clock-unlock" class="clock-unlock hidden">🔇 Dotknij, aby włączyć dźwięk</div>
+  </section>
+
+  <dialog id="monitor-settings" class="monitor-settings">
+    <form id="monitor-form" method="dialog">
+      <h2>Zegar i sygnał</h2>
+      <label>Zegar po (minut bez prób przy drzwiach)
+        <input id="ms-idle" type="number" min="1" max="30" step="1" required>
+      </label>
+      <label>Sygnał – minut przed końcem lekcji
+        <input id="ms-warn" type="number" min="1" max="30" step="1" required>
+      </label>
+      <label>Dźwięk
+        <select id="ms-sound"></select>
+      </label>
+      <label>Głośność
+        <input id="ms-volume" type="range" min="0" max="1" step="0.05">
+      </label>
+      <p class="ms-hint">Godziny lekcji ustawia się w Dzwonku (/dzwonek) – są wspólne dla Dzwonka i Zamka.</p>
+      <div id="ms-error" class="error"></div>
+      <div class="ms-actions">
+        <button id="ms-test" type="button" class="btn">▶ Testuj</button>
+        <span class="spacer"></span>
+        <button id="ms-cancel" type="button" class="btn">Anuluj</button>
+        <button id="ms-save" type="submit" class="btn btn-open">Zapisz</button>
+      </div>
+    </form>
+  </dialog>
 
   <script src="lib/signalr.min.js"></script>
   <script type="module" src="zamek-nauczyciel.js"></script>

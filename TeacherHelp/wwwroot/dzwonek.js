@@ -1,61 +1,35 @@
 // Dzwonek: duży zegar, status lekcja/przerwa (z dyżurami) i sygnał N minut przed końcem lekcji.
-// Działa w całości w przeglądarce nauczyciela – ustawienia są w localStorage (każdy komputer ma swoje dyżury).
-// Stan liczymy co sekundę od bieżącej godziny, więc przyhamowane timery w karcie w tle niczego nie rozjeżdżają.
+// Godziny lekcji są wspólne z monitorem Zamka – na serwerze (api/bell/schedule). Dyżury i sygnał zostają
+// w localStorage (każdy komputer ma swoje). Stan liczymy co sekundę od bieżącej godziny, więc przyhamowane
+// timery w karcie w tle niczego nie rozjeżdżają.
+import {
+  pad, fmtHM, parseHM, fmtLeft, fmtDuration, defaultLessons, validateLessons, normalizeLessons,
+  fetchLessons, saveLessons, schedule, stateAt as baseStateAt, SOUNDS, playSound as play, audioReady, unlockAudio, createSignal,
+} from "./bell-core.js";
 
 const $ = id => document.getElementById(id);
 const STORAGE_KEY = "dzwonek.v1";
 const DAYS = ["Pn", "Wt", "Śr", "Cz", "Pt"];
+const REFRESH_MS = 60_000;
 
-// Domyślnie: start 8:00, lekcje po 45 min, przerwy 10,10,10,15,10,10,10,10 → 9 lekcji.
 function defaultSettings() {
-  const breaks = [10, 10, 10, 15, 10, 10, 10, 10];
-  const lessons = [];
-  let t = 8 * 60;
-  for (let i = 0; i <= breaks.length; i++) {
-    lessons.push({ start: fmtHM(t), end: fmtHM(t + 45) });
-    t += 45 + (breaks[i] ?? 0);
-  }
-  return { lessons, duties: {}, warnMinutes: 5, sound: "gong", volume: 0.7 };
-}
-
-// ---------- czas ----------
-const pad = n => String(n).padStart(2, "0");
-function fmtHM(min) { return `${pad(Math.floor(min / 60))}:${pad(min % 60)}`; }
-function parseHM(s) {
-  const m = /^(\d{1,2}):(\d{2})$/.exec(s ?? "");
-  if (!m || +m[1] > 23 || +m[2] > 59) return null;
-  return +m[1] * 60 + +m[2];
-}
-function fmtLeft(sec) {
-  sec = Math.max(0, Math.ceil(sec));
-  const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
-  return h ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
-}
-function fmtDuration(min) {
-  if (min < 60) return `${min} min`;
-  return `${Math.floor(min / 60)} h ${pad(min % 60)} min`;
+  return { lessons: defaultLessons(), duties: {}, warnMinutes: 5, sound: "gong", volume: 0.7 };
 }
 
 // ---------- ustawienia ----------
+// settings.lessons to kopia schematu z serwera; reszta (dyżury, sygnał) jest lokalna.
 function validate(s) {
-  if (!s || !Array.isArray(s.lessons) || s.lessons.length === 0) return "Schemat musi mieć co najmniej jedną lekcję.";
-  let prevEnd = -1;
-  for (const [i, l] of s.lessons.entries()) {
-    const a = parseHM(l.start), b = parseHM(l.end);
-    if (a === null || b === null) return `Lekcja ${i + 1}: podaj obie godziny.`;
-    if (b <= a) return `Lekcja ${i + 1}: koniec musi być po początku.`;
-    if (a < prevEnd) return `Lekcja ${i + 1} zaczyna się przed końcem poprzedniej.`;
-    prevEnd = b;
-  }
+  const err = validateLessons(s?.lessons);
+  if (err) return err;
   const w = Number(s.warnMinutes);
   if (!Number.isInteger(w) || w < 1 || w > 30) return "Liczba minut sygnału musi być od 1 do 30.";
   return null;
 }
 
-function normalize(raw) {
+function normalize(raw, lessons = raw?.lessons) {
   const d = defaultSettings();
   const s = {
-    lessons: Array.isArray(raw?.lessons) ? raw.lessons.map(l => ({ start: String(l.start ?? ""), end: String(l.end ?? "") })) : d.lessons,
+    lessons: normalizeLessons(lessons),
     duties: {},
     warnMinutes: Number(raw?.warnMinutes ?? d.warnMinutes),
     sound: SOUNDS[raw?.sound] ? raw.sound : d.sound,
@@ -72,124 +46,51 @@ function normalize(raw) {
   return s;
 }
 
-function load() {
-  try {
-    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    if (raw) {
-      const s = normalize(raw);
-      if (!validate(s)) return s;
-    }
-  } catch { /* brak dostępu lub uszkodzone dane – domyślne */ }
-  return defaultSettings();
+// Lokalne ustawienia z localStorage; dawne lokalne godziny lekcji pomijamy – schemat jest teraz na serwerze.
+function loadLocal() {
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) ?? {}; }
+  catch { return {}; }
+}
+function load(lessons) {
+  const s = normalize(loadLocal(), lessons);
+  return validate(s) ? normalize({}, lessons) : s;
 }
 
 function save(s) {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(s)); return true; }
+  const { duties, warnMinutes, sound, volume } = s;
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ duties, warnMinutes, sound, volume })); return true; }
   catch { return false; }
 }
 
-// ---------- dźwięki (Web Audio, bez plików) ----------
-let audio = null;
-function ctx() {
-  audio ??= new (window.AudioContext || window.webkitAudioContext)();
-  return audio;
-}
-function tone(ac, out, { freq, start, dur, type = "sine", gain = 1, partials = [1] }) {
-  for (const [k, p] of partials.entries()) {
-    const o = ac.createOscillator(), g = ac.createGain();
-    o.type = type;
-    o.frequency.value = freq * p;
-    const peak = gain / (k + 1);
-    g.gain.setValueAtTime(0.0001, start);
-    g.gain.exponentialRampToValueAtTime(peak, start + 0.01);
-    g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
-    o.connect(g).connect(out);
-    o.start(start);
-    o.stop(start + dur + 0.05);
-  }
-}
-const SOUNDS = {
-  gong: { label: "Gong", play: (ac, out, t) => tone(ac, out, { freq: 196, start: t, dur: 4, partials: [1, 2.01, 2.76, 4.07] }) },
-  dingdong: {
-    label: "Ding-dong", play: (ac, out, t) => {
-      tone(ac, out, { freq: 784, start: t, dur: 1.4, partials: [1, 2] });
-      tone(ac, out, { freq: 622, start: t + 0.6, dur: 1.8, partials: [1, 2] });
-    },
-  },
-  dzwonek: {
-    label: "Dzwonek szkolny", play: (ac, out, t) => {
-      for (let i = 0; i < 14; i++) tone(ac, out, { freq: 1046, start: t + i * 0.09, dur: 0.12, type: "square", gain: 0.25, partials: [1, 1.5] });
-    },
-  },
-  piknieca: {
-    label: "Trzy piknięcia", play: (ac, out, t) => {
-      for (let i = 0; i < 3; i++) tone(ac, out, { freq: 880, start: t + i * 0.35, dur: 0.22, type: "triangle" });
-    },
-  },
-  kuranty: {
-    label: "Kuranty", play: (ac, out, t) => {
-      [659, 523, 587, 392].forEach((f, i) => tone(ac, out, { freq: f, start: t + i * 0.55, dur: 1.2, partials: [1, 2, 3] }));
-    },
-  },
-};
+let settings = load(defaultLessons());
+let scheduleLoaded = false;
 
-let settings = load();
-
-function playSound(name = settings.sound, volume = settings.volume) {
-  const ac = ctx();
-  if (ac.state !== "running") return false;
-  const out = ac.createGain();
-  out.gain.value = volume;
-  out.connect(ac.destination);
-  SOUNDS[name]?.play(ac, out, ac.currentTime + 0.05);
-  return true;
-}
+const playSound = (name = settings.sound, volume = settings.volume) => play(name, volume);
 
 // Przeglądarka wpuszcza dźwięk dopiero po kliknięciu na stronie.
-function updateUnlock() { $("unlock").classList.toggle("hidden", !!audio && audio.state === "running"); }
+function updateUnlock() { $("unlock").classList.toggle("hidden", audioReady()); }
 async function unlock() {
-  try { await ctx().resume(); } catch { /* bez dźwięku – zostaje sygnał wizualny */ }
+  await unlockAudio();
   updateUnlock();
 }
 document.addEventListener("pointerdown", unlock);
 document.addEventListener("keydown", unlock);
 
 // ---------- stan ----------
-function schedule() {
-  return settings.lessons.map((l, i) => ({ nr: i + 1, start: parseHM(l.start) * 60, end: parseHM(l.end) * 60 }));
-}
 function hasDuty(day, breakNr) { return settings.duties[day]?.includes(breakNr) ?? false; }
 
 function stateAt(date) {
-  const day = date.getDay(); // 0 = niedziela
-  const sec = date.getHours() * 3600 + date.getMinutes() * 60 + date.getSeconds() + date.getMilliseconds() / 1000;
-  const L = schedule();
-  if (day === 0 || day === 6) return { kind: "weekend" };
-  if (sec < L[0].start) return { kind: "before", next: L[0], left: L[0].start - sec };
-  for (const [i, l] of L.entries()) {
-    if (sec < l.end) {
-      if (sec >= l.start) return { kind: "lesson", lesson: l, left: l.end - sec, progress: (sec - l.start) / (l.end - l.start), dutyAfter: i < L.length - 1 && hasDuty(day, l.nr) };
-      const prev = L[i - 1];
-      return { kind: "break", after: prev, next: l, left: l.start - sec, length: (l.start - prev.end) / 60, duty: hasDuty(day, prev.nr) };
-    }
-  }
-  return { kind: "after" };
+  const st = baseStateAt(date, settings.lessons);
+  const L = schedule(settings.lessons);
+  if (st.kind === "lesson") st.dutyAfter = st.index < L.length - 1 && hasDuty(st.day, st.lesson.nr);
+  if (st.kind === "break") st.duty = hasDuty(st.day, st.after.nr);
+  return st;
 }
 
 // ---------- sygnał ----------
-// Gra raz na lekcję, tylko gdy strona była otwarta już w chwili rozpoczęcia okna sygnału
-// (otwarcie strony 3 minuty przed końcem nie dzwoni). Spóźnienie z karty w tle jest w porządku.
-const openedAt = Date.now();
-const fired = new Set();
+const signal = createSignal();
 function checkSignal(now, st) {
-  if (st.kind !== "lesson") return;
-  const warnSec = settings.warnMinutes * 60;
-  if (st.left > warnSec) return;
-  const key = `${now.toDateString()}#${st.lesson.nr}`;
-  if (fired.has(key)) return;
-  fired.add(key);
-  const windowStart = now.getTime() - (warnSec - st.left) * 1000;
-  if (openedAt > windowStart) return;
+  if (!signal(now, st, settings.warnMinutes)) return;
   playSound();
   const el = $("bell");
   el.classList.remove("ringing");
@@ -251,7 +152,7 @@ function renderToday(now, st) {
   if (key === lastTodayKey) return;
   lastTodayKey = key;
   const items = [];
-  const L = schedule();
+  const L = schedule(settings.lessons);
   for (const [i, l] of L.entries()) {
     items.push(li(`L${l.nr}`, `${fmtHM(l.start / 60)}–${fmtHM(l.end / 60)}`, `Lekcja ${l.nr}`, "lesson"));
     if (i < L.length - 1) {
@@ -367,18 +268,27 @@ $("btn-test").addEventListener("click", async () => {
 });
 
 $("btn-cancel").addEventListener("click", () => $("settings").close());
-$("settings-form").addEventListener("submit", ev => {
+// Godziny lekcji zapisujemy na serwerze (wspólne z Zamkiem), dyżury i sygnał – w tej przeglądarce.
+$("settings-form").addEventListener("submit", async ev => {
+  ev.preventDefault();
   const s = normalize(draft);
   const err = validate(s);
-  if (err) { ev.preventDefault(); $("settings-error").textContent = err; return; }
+  if (err) { $("settings-error").textContent = err; return; }
+  if (JSON.stringify(s.lessons) !== JSON.stringify(settings.lessons)) {
+    $("btn-save").disabled = true;
+    try { s.lessons = await saveLessons(s.lessons); }
+    catch (e) { $("settings-error").textContent = `Nie udało się zapisać godzin lekcji na serwerze: ${e.message}`; return; }
+    finally { $("btn-save").disabled = false; }
+  }
   settings = s;
   if (!save(s)) ui.toast("Nie udało się zapisać ustawień w przeglądarce – będą obowiązywać do zamknięcia karty.", "error");
+  $("settings").close();
   lastTodayKey = "";
   render();
 });
 
 $("btn-defaults").addEventListener("click", async () => {
-  if (!await ui.confirm("Przywrócić ustawienia domyślne?\nWróci domyślny schemat godzin i sygnał, a zaznaczone dyżury zostaną usunięte.", { yes: "Przywróć", danger: true })) return;
+  if (!await ui.confirm("Przywrócić ustawienia domyślne?\nWróci domyślny schemat godzin (po zapisaniu – także w Zamku) i sygnał, a zaznaczone dyżury zostaną usunięte.", { yes: "Przywróć", danger: true })) return;
   draft = defaultSettings();
   fillSettings();
 });
@@ -415,11 +325,29 @@ $("btn-full").addEventListener("click", () => {
 // Zmiana ustawień w innej karcie tej samej przeglądarki.
 window.addEventListener("storage", ev => {
   if (ev.key !== STORAGE_KEY) return;
-  settings = load();
+  settings = load(settings.lessons);
   lastTodayKey = "";
   render();
 });
 
+// Schemat z serwera: na starcie i co minutę (zmiana w innym Dzwonku albo przez innego nauczyciela).
+async function refreshLessons() {
+  try {
+    const lessons = await fetchLessons();
+    if (!scheduleLoaded || JSON.stringify(lessons) !== JSON.stringify(settings.lessons)) {
+      settings = normalize(settings, lessons);
+      lastTodayKey = "";
+    }
+    if (!scheduleLoaded) $("offline").classList.add("hidden");
+    scheduleLoaded = true;
+  } catch {
+    // Bez serwera zostaje ostatni znany (albo domyślny) schemat.
+    if (!scheduleLoaded) $("offline").classList.remove("hidden");
+  }
+  render();
+}
+
 updateUnlock();
-render();
+await refreshLessons();
 setInterval(render, 1000);
+setInterval(refreshLessons, REFRESH_MS);

@@ -19,6 +19,7 @@
 
   <main class="bell-main">
     <button id="unlock" type="button" class="bell-unlock">🔇 Kliknij, aby włączyć sygnał dźwiękowy</button>
+    <p id="offline" class="bell-offline hidden">Brak połączenia z serwerem – pokazuję domyślne godziny lekcji.</p>
 
     <section id="bell" class="bell" aria-live="polite">
       <div id="clock" class="bell-clock">--:--:--</div>
@@ -40,7 +41,7 @@
       <h2>Ustawienia</h2>
 
       <h3>Godziny lekcji</h3>
-      <p class="muted">Przerwy to czas między kolejnymi lekcjami.</p>
+      <p class="muted">Przerwy to czas między kolejnymi lekcjami. Godziny są wspólne dla wszystkich – także dla monitora Zamka.</p>
       <div class="table-wrap">
         <table>
           <thead><tr><th>Lekcja</th><th>Początek</th><th>Koniec</th><th>Przerwa po</th><th></th></tr></thead>

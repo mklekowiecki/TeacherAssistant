@@ -64,6 +64,8 @@ builder.Services.AddHostedService<ChessGameNotifier>();
 // Zamek szyfrowy: klasy, panele przy drzwiach i obecność w zamek/*.json – przetrwają restart serwera.
 builder.Services.AddSingleton(sp => new DoorLockService(Path.Combine(savesPath, "zamek"), sp.GetRequiredService<TimeProvider>()));
 builder.Services.AddHostedService<DoorNotifier>();
+// Dzwonek i monitor Zamka: wspólny schemat godzin lekcji (dzwonek/schemat.json) i ustawienia monitora (zamek/monitor.json).
+builder.Services.AddSingleton(new BellScheduleStore(savesPath));
 builder.Services.AddSignalR()
     .AddJsonProtocol(o => o.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services
@@ -179,6 +181,9 @@ secured.MapSurveyEndpoints();
 secured.MapBudgetEndpoints();
 secured.MapChessTeacherEndpoints();
 secured.MapDoorEndpoints();
+secured.MapDoorMonitorEndpoints();
+// Schemat dzwonków: wspólny dla Dzwonka i Zamka, bez logowania (Dzwonek działa bez hasła).
+app.MapBellEndpoints();
 // Szachy 3D: lista kompletnych zestawów i modele bez logowania – gra na tablicy działa jak inne gry.
 app.MapChessPublicEndpoints();
 

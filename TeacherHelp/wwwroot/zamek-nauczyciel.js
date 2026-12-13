@@ -2,6 +2,10 @@
 // Domyślnie od razu widać listę osób, które jeszcze nie weszły (na żywo), a nad nią pasek ostatniej próby.
 // Przycisk „Pokaż statusy” przełącza na duży kafelek: czerwony ACCESS DENIED, zielony ACCESS GRANTED, a po wybraniu
 // imienia – WELCOME i imię (albo anonimowe „Powrót”, np. z toalety) i listę ostatnich prób.
+// Po kilku minutach bez prób przy drzwiach (na dowolnym panelu) włącza się wygaszacz: godzina i czas do końca
+// lekcji/przerwy ze wspólnego schematu Dzwonka; dotknięcie albo próba wraca do poprzedniego widoku.
+// Sygnał przed końcem lekcji gra w każdym widoku (ustawienia osobne od Dzwonka, na serwerze).
+import { pad, fmtHM, fmtLeft, fmtDuration, defaultLessons, fetchLessons, stateAt, SOUNDS, playSound, audioReady, unlockAudio, createSignal } from "./bell-core.js";
 
 const PANEL_KEY = "teacherHelp.doorMonitorPanel";
 const DENIED_MS = 5000;
@@ -64,17 +68,20 @@ connection.on("task", (id, task) => {
   if (statusKind === "granted") setStatus("idle", "Czekam na ucznia…", "", "", 0);
 });
 connection.on("attempt", (id, ok, text) => {
+  wake();
   if (id !== panelId) return;
   addFeed(ok ? "ok" : "no", text);
   if (ok) setStatus("granted", "ACCESS GRANTED", "", text + " · czeka na imię…", GRANTED_MS);
   else setStatus("denied", "ACCESS DENIED", "", text, DENIED_MS);
 });
 connection.on("entered", (id, label) => {
+  wake();
   if (id !== panelId) return;
   addFeed("in", label);
   setStatus("welcome", "WELCOME", label, "", WELCOME_MS);
 });
 connection.on("returned", id => {
+  wake();
   if (id !== panelId) return;
   addFeed("in", "Powrót (bez imienia)");
   setStatus("welcome", "WELCOME", "Powrót", "uczeń wrócił do klasy (np. z toalety)", WELCOME_MS);
@@ -124,7 +131,9 @@ $("login-form").addEventListener("submit", async ev => {
 function enter() {
   $("login").classList.add("hidden");
   $("app").classList.remove("hidden");
+  wake();
   if (connection.state === signalR.HubConnectionState.Disconnected) startHub();
+  refreshBell();
 }
 
 // ---------- Widok ----------
@@ -343,6 +352,133 @@ $("fullscreen").addEventListener("click", () => {
 let wakeLock = null;
 async function keepAwake() { try { wakeLock = await navigator.wakeLock?.request("screen"); } catch { /* niedostępne */ } }
 document.addEventListener("pointerdown", () => { if (!wakeLock) keepAwake(); }, { once: true });
+
+// ---------- Wygaszacz: zegar i sygnał ----------
+const REFRESH_MS = 60_000;
+let lessons = defaultLessons();
+let monitor = { idleMinutes: 1, warnMinutes: 5, sound: "gong", volume: 0.7 };
+let lastActivity = Date.now();
+let clockShown = false;
+const signal = createSignal();
+const dateFmt = new Intl.DateTimeFormat("pl-PL", { weekday: "long", day: "numeric", month: "long" });
+
+const loggedIn = () => !$("app").classList.contains("hidden");
+
+// Próba przy drzwiach albo dotknięcie monitora: odliczanie od nowa i powrót do poprzedniego widoku.
+function wake() {
+  lastActivity = Date.now();
+  if (clockShown) {
+    clockShown = false;
+    $("clock-screen").classList.add("hidden");
+    $("clock-screen").classList.remove("ringing");
+  }
+}
+
+// Schemat lekcji (wspólny z Dzwonkiem) i ustawienia monitora – na starcie i co minutę.
+async function refreshBell() {
+  try { lessons = await fetchLessons(); } catch { /* zostaje ostatni znany schemat */ }
+  try { monitor = await (await api("GET", "api/teacher/door/monitor")).json(); } catch { /* jw. */ }
+}
+
+function tick() {
+  const now = new Date();
+  const st = stateAt(now, lessons);
+  if (loggedIn() && signal(now, st, monitor.warnMinutes)) {
+    playSound(monitor.sound, monitor.volume);
+    // Błysk tylko na widocznym zegarze – ukryty zacząłby migać dopiero przy następnym pokazaniu.
+    const box = $("clock-screen");
+    box.classList.remove("ringing");
+    if (clockShown) {
+      void box.offsetWidth;
+      box.classList.add("ringing");
+    }
+  }
+  if (!clockShown && loggedIn() && !$("monitor-settings").open && now - lastActivity >= monitor.idleMinutes * 60_000) {
+    clockShown = true;
+    $("clock-screen").classList.remove("hidden");
+  }
+  if (clockShown) renderClock(now, st);
+}
+
+function renderClock(now, st) {
+  $("clock-time").textContent = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  $("clock-date").textContent = dateFmt.format(now);
+  let status = "", left = "", sub = "", progress = null, kind = "";
+  switch (st.kind) {
+    case "weekend": status = "Weekend"; break;
+    case "before":
+      status = "Przed lekcjami";
+      sub = `Lekcja 1 o ${fmtHM(st.next.start / 60)} · za ${fmtLeft(st.left)}`;
+      break;
+    case "lesson":
+      status = `Lekcja ${st.lesson.nr} · do końca`;
+      left = fmtLeft(st.left);
+      sub = `${fmtHM(st.lesson.start / 60)}–${fmtHM(st.lesson.end / 60)}`;
+      progress = st.progress;
+      kind = st.left <= monitor.warnMinutes * 60 ? "warn" : "";
+      break;
+    case "break":
+      status = `Przerwa · do lekcji ${st.next.nr}`;
+      left = fmtLeft(st.left);
+      sub = `przerwa ${fmtDuration(st.length)} · lekcja ${st.next.nr} o ${fmtHM(st.next.start / 60)}`;
+      progress = 1 - st.left / (st.length * 60);
+      kind = "break";
+      break;
+    case "after": status = "Po lekcjach"; break;
+  }
+  $("clock-status").textContent = status;
+  $("clock-left").textContent = left;
+  $("clock-sub").textContent = sub;
+  $("clock-progress").classList.toggle("hidden", progress === null);
+  if (progress !== null) $("clock-bar").style.width = `${(progress * 100).toFixed(2)}%`;
+  const box = $("clock-screen");
+  box.classList.toggle("warn", kind === "warn");
+  box.classList.toggle("break", kind === "break");
+  $("clock-unlock").classList.toggle("hidden", audioReady());
+}
+
+// Dotknięcie gdziekolwiek: budzi monitor i wpuszcza dźwięk (przeglądarka wymaga gestu użytkownika).
+document.addEventListener("pointerdown", () => { wake(); unlockAudio(); }, true);
+document.addEventListener("keydown", () => { wake(); unlockAudio(); }, true);
+$("clock-screen").addEventListener("animationend", () => $("clock-screen").classList.remove("ringing"));
+
+// ---------- Ustawienia zegara i sygnału ----------
+$("ms-sound").replaceChildren(...Object.entries(SOUNDS).map(([k, v]) => new Option(v.label, k)));
+$("btn-monitor-settings").addEventListener("click", () => {
+  $("ms-idle").value = monitor.idleMinutes;
+  $("ms-warn").value = monitor.warnMinutes;
+  $("ms-sound").value = monitor.sound;
+  $("ms-volume").value = monitor.volume;
+  $("ms-error").textContent = "";
+  $("monitor-settings").showModal();
+});
+const draftMonitor = () => ({
+  idleMinutes: Number($("ms-idle").value),
+  warnMinutes: Number($("ms-warn").value),
+  sound: $("ms-sound").value,
+  volume: Number($("ms-volume").value),
+});
+$("ms-test").addEventListener("click", async () => {
+  await unlockAudio();
+  const d = draftMonitor();
+  if (!playSound(d.sound, d.volume)) $("ms-error").textContent = "Przeglądarka zablokowała dźwięk.";
+});
+$("ms-cancel").addEventListener("click", () => $("monitor-settings").close());
+$("monitor-form").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  $("ms-save").disabled = true;
+  try {
+    monitor = await (await api("PUT", "api/teacher/door/monitor", draftMonitor())).json();
+    $("monitor-settings").close();
+  } catch (e) {
+    $("ms-error").textContent = e.message;
+  } finally {
+    $("ms-save").disabled = false;
+  }
+});
+
+setInterval(tick, 1000);
+setInterval(() => { if (loggedIn()) refreshBell(); }, REFRESH_MS);
 
 renderFeed();
 (async () => {

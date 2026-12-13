@@ -160,3 +160,39 @@ body {
 .now.fresh { animation: flash .5s; }
 .now-reroll { align-self: center; }
 .now-reroll:disabled { opacity: .5; }
+
+/* ---------- Wygaszacz: zegar ---------- */
+.clock-screen {
+  position: fixed; inset: 0; z-index: 10; background: #07090c; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: clamp(4px, 1.6vh, 14px); text-align: center; padding: 24px; cursor: pointer;
+}
+.clock-time { font-size: clamp(4rem, 34vh, 22rem); font-weight: 800; line-height: .95; font-variant-numeric: tabular-nums; letter-spacing: -.03em; }
+.clock-date { color: var(--muted); font-size: clamp(1rem, 3.4vh, 1.8rem); }
+.clock-date::first-letter { text-transform: uppercase; }
+.clock-status { margin-top: clamp(8px, 3vh, 32px); font-size: clamp(1.3rem, 6vh, 3.4rem); font-weight: 800; }
+.clock-left { font-size: clamp(2rem, 14vh, 8rem); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; color: #7ff0b0; }
+.clock-left:empty, .clock-sub:empty { display: none; }
+.clock-sub { color: var(--muted); font-size: clamp(1rem, 3vh, 1.6rem); font-variant-numeric: tabular-nums; }
+.clock-progress { width: min(70vw, 900px); height: clamp(8px, 1.6vh, 16px); margin-top: clamp(6px, 2vh, 18px); background: var(--surface); border-radius: 999px; overflow: hidden; }
+.clock-progress > div { height: 100%; width: 0; background: var(--green); transition: width 1s linear; }
+.clock-screen.break .clock-left { color: #8cc8ff; }
+.clock-screen.break .clock-progress > div { background: #4a9eff; }
+.clock-screen.warn .clock-left, .clock-screen.warn .clock-status { color: var(--amber); }
+.clock-screen.warn .clock-progress > div { background: var(--amber); }
+.clock-screen.ringing { animation: clock-flash 1s ease-in-out 5; }
+@keyframes clock-flash { 50% { background: #3a2a10; } }
+@media (prefers-reduced-motion: reduce) { .clock-screen.ringing { animation: none; } }
+.clock-unlock { position: absolute; bottom: max(16px, env(safe-area-inset-bottom)); color: var(--muted); font-size: clamp(.85rem, 2.2vh, 1.05rem); opacity: .8; }
+
+/* ---------- Ustawienia zegara i sygnału ---------- */
+.monitor-settings { background: var(--surface); color: var(--text); border: 1px solid var(--edge); border-radius: 18px; padding: 24px; width: min(480px, 94vw); }
+.monitor-settings::backdrop { background: rgba(0, 0, 0, .6); }
+.monitor-settings form { display: grid; gap: 14px; }
+.monitor-settings h2 { margin: 0; }
+.monitor-settings label { display: grid; gap: 6px; color: var(--muted); }
+.monitor-settings input[type="number"], .monitor-settings select {
+  font: inherit; font-size: 1.1rem; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--edge); background: var(--bg); color: var(--text);
+}
+.ms-hint { margin: 0; color: var(--muted); font-size: .9rem; }
+.ms-actions { display: flex; gap: 10px; align-items: center; }
+.ms-actions .btn { font-size: 1rem; padding: 0 1.1em; }
