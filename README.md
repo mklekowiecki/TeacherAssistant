@@ -404,8 +404,8 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   i zachowanie po błędzie (to samo zadanie albo nowe) – osobno dla każdej klasy.
 - Panel przedstawia się losowym identyfikatorem z `localStorage`; nowy tablet pojawia się w panelu nauczyciela jako „Panel N”
   z kodem (4 znaki widoczne na tablecie) i stanem „aktywny / rozłączony”. Nauczyciel nadaje mu nazwę (np. „Sala 12”).
-  Usunięty panel nie wraca sam na listę (także gdy tablet połączy się ponownie – serwer pamięta usunięte identyfikatory
-  w `zapisy/zamek/usuniete.json`); tablet pokazuje „Nauczyciel usunął ten panel” i przycisk „Podłącz jako nowy panel”.
+  Panel w sieci jest zawsze na liście: usunięcie połączonego tabletu tylko go resetuje (wraca jako nowy „Panel N”,
+  zamknięty, bez obecności i komunikatu), a rozłączony znika do czasu, aż tablet znów się połączy.
 - Pilot (`#zamek`, hub `/hubs/door-teacher`): wybór klasy i „Otwórz wejście”, zielony komunikat „✓ Anna N. otworzył(a) drzwi”,
   listy nieobecnych i obecnych (kliknięcie imienia poprawia obecność ręcznie), „Zamknij wejście” czyści obecność.
   Klasy (`#zamek/klasa/<id>`): lista uczniów wklejona po jednym w wierszu (przycisk zamienia „Nazwisko Imię” → „Imię Nazwisko”),

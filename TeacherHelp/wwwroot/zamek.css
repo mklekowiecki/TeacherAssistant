@@ -161,13 +161,6 @@ body {
   .keypad button { font-size: clamp(1.4rem, 7vw, 3rem); }
 }
 
-/* Panel usunięty przez nauczyciela – tablet może podłączyć się od nowa. */
-.rejoin {
-  margin-top: 1em; min-height: clamp(44px, calc(8 * var(--vh)), 64px); padding: 0 1.6em; font: 700 clamp(1rem, calc(2.8 * var(--vh)), 1.3rem) system-ui, sans-serif;
-  color: #f1d4d4; background: rgba(255,77,77,.12); border: 1px solid var(--no); border-radius: 12px; cursor: pointer; text-shadow: none;
-}
-.rejoin:active { filter: brightness(1.2); transform: translateY(2px); }
-
 /* Anonimowy powrót (np. z toalety) – na ekranie ACCESS GRANTED. */
 .return {
   min-height: clamp(48px, calc(9 * var(--vh)), 76px); padding: 0 1.4em; font: 700 clamp(1rem, calc(3.2 * var(--vh)), 1.5rem) system-ui, sans-serif;

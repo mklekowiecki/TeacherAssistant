@@ -70,7 +70,7 @@ function panelCard(p, classes) {
   const remove = el("button", { type: "button", className: "btn-ghost icon-only", title: "Usuń panel" });
   remove.innerHTML = '<svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg>';
   remove.addEventListener("click", async () => {
-    if (!await ui.confirm(`Usunąć ${p.name}?\nNie wróci sam na listę – tablet można podłączyć od nowa przyciskiem „Podłącz jako nowy panel”.`, { yes: "Usuń", danger: true })) return;
+    if (!await ui.confirm(`Usunąć ${p.name}?\nTablet, który jest w sieci, wróci na listę jako nowy panel (bez nazwy i obecności).`, { yes: "Usuń", danger: true })) return;
     try { await api("DELETE", `api/teacher/door/panels/${p.id}`); } catch (e) { ui.toast(e.message, "error"); }
   });
   const status = el("span", { className: "live-pill" + (p.online ? "" : " door-offline"), textContent: p.online ? "aktywny" : "rozłączony" });

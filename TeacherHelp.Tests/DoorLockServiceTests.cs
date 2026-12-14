@@ -32,22 +32,31 @@ public class DoorLockServiceTests : IDisposable
     }
 
     [Fact]
-    public void Deleted_panel_does_not_come_back_when_tablet_reconnects()
+    public void Deleted_online_panel_comes_back_reset_and_offline_one_returns_on_reconnect()
     {
         var doors = new DoorLockService(_root);
+        var cls = AddClass(doors, "Anna Nowak");
         doors.Connect("c1", PanelId);
+        doors.RenamePanel(PanelId, "Sala 12");
+        doors.Open(PanelId, cls.Id);
+        doors.SetMessage(PanelId, "Witajcie");
+
+        // Tablet w sieci: po usunięciu od razu wraca na listę jako nowy, zamknięty „Panel N”.
         Assert.True(doors.DeletePanel(PanelId));
-        Assert.Null(doors.PanelOf("c1"));
+        var panel = doors.Dashboard().Panels.Single();
+        Assert.Equal(PanelId, panel.Id);
+        Assert.Equal("Panel 1", panel.Name);
+        Assert.True(panel.Online);
+        Assert.Null(panel.ClassId);
+        Assert.Null(panel.Message);
+        Assert.Equal(PanelId, doors.PanelOf("c1"));
 
-        // Tablet (np. po wybudzeniu albo restarcie serwera) łączy się ponownie tym samym identyfikatorem.
-        Assert.True(doors.Connect("c2", PanelId)!.Removed);
-        Assert.True(new DoorLockService(_root).Connect("c3", PanelId)!.Removed);
+        // Rozłączony: znika z listy, ale wraca, gdy tablet znów się połączy.
+        doors.Disconnect("c1");
+        Assert.True(doors.DeletePanel(PanelId));
         Assert.Empty(doors.Dashboard().Panels);
-
-        // „Podłącz jako nowy panel” – nowy identyfikator.
-        var fresh = doors.Connect("c4", "fedcba9876543210fedcba9876543210")!;
-        Assert.False(fresh.Removed);
-        Assert.Equal("Panel 1", fresh.Name);
+        Assert.Equal("Panel 1", doors.Connect("c2", PanelId)!.Name);
+        Assert.Single(doors.Dashboard().Panels);
     }
 
     [Fact]

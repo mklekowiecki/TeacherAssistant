@@ -32,11 +32,10 @@ public sealed record DoorPanelStudent(string Id, string Label);
 
 /// <summary>
 /// Stan dla panelu: czy otwarte, ustawienia zadań i lista uczniów, którzy jeszcze nie weszli.
-/// Removed – nauczyciel usunął ten panel: tablet nie wraca sam na listę, tylko pokazuje „Panel usunięty”.
 /// Message – komunikat na ekranie zamkniętego panelu (przy otwartym wejściu panel go chowa).
 /// </summary>
 public sealed record DoorPanelView(string Id, string Name, string Code, bool Open, DoorSettings? Settings, IReadOnlyList<DoorPanelStudent> Waiting,
-    bool Removed = false, string? Message = null);
+    string? Message = null);
 
 public sealed record DoorAttendee(string Id, string Name, string Label);
 
@@ -66,8 +65,6 @@ public sealed class DoorLockService
     public const int MaxStudents = 60;
     public const int MaxClasses = 100;
     public const int MaxPanels = 20;
-    /// <summary>Ile ostatnio usuniętych paneli pamiętamy (żeby tablet po ponownym połączeniu nie wracał na listę).</summary>
-    public const int MaxRemembered = 200;
     public const int MinNumber = 10;
     public const int MaxMaxNumber = 10_000;
 
@@ -84,11 +81,8 @@ public sealed class DoorLockService
     private readonly TimeProvider _clock;
     private readonly string _classesFile;
     private readonly string _panelsFile;
-    private readonly string _removedFile;
     private List<DoorClass> _classes;
     private List<DoorPanel> _panels;
-    /// <summary>Id usuniętych paneli (najstarsze pierwsze) – w usuniete.json, żeby przetrwały restart serwera.</summary>
-    private List<string> _removed;
     /// <summary>Połączenia SignalR paneli: connectionId → id panelu.</summary>
     private readonly Dictionary<string, string> _connections = [];
     /// <summary>Bieżące zadanie na ekranie panelu (tylko w pamięci – po restarcie panel wyśle je od nowa).</summary>
@@ -100,8 +94,6 @@ public sealed class DoorLockService
     public event Action? DashboardChanged;
     /// <summary>Uczeń wszedł: id panelu, etykieta „Imię N.”.</summary>
     public event Action<string, string>? Entered;
-    /// <summary>Panel usunięty – jego połączenia dostają „zamek nieczynny”.</summary>
-    public event Action<string>? PanelRemoved;
     /// <summary>Próba kodu na panelu: id panelu, czy dobra, zadanie z odpowiedzią ucznia (do monitora nauczyciela).</summary>
     public event Action<string, bool, string>? Attempted;
     /// <summary>Anonimowy powrót (np. z toalety): kod dobry, uczeń już był na liście – bez imienia.</summary>
@@ -124,10 +116,10 @@ public sealed class DoorLockService
         Directory.CreateDirectory(Root);
         _classesFile = Path.Combine(Root, "klasy.json");
         _panelsFile = Path.Combine(Root, "panele.json");
-        _removedFile = Path.Combine(Root, "usuniete.json");
         _classes = Read<List<DoorClass>>(_classesFile) ?? [];
         _panels = Read<List<DoorPanel>>(_panelsFile) ?? [];
-        _removed = Read<List<string>>(_removedFile) ?? [];
+        // Dawniej usunięte panele nie wracały na listę – teraz każdy połączony tablet wraca, więc stary plik jest zbędny.
+        try { File.Delete(Path.Combine(Root, "usuniete.json")); } catch (IOException) { }
         // Klasa mogła zniknąć z pliku – panel z nią otwarty wraca do „nieczynny”.
         _panels = _panels.Select(p => p.OpenClassId is { } c && _classes.All(k => k.Id != c) ? Closed(p) : p).ToList();
     }
@@ -196,22 +188,18 @@ public sealed class DoorLockService
 
     /// <summary>
     /// Panel łączy się z serwerem: znany – wraca do swojego stanu, nowy – zostaje zapisany jako „Panel N”
-    /// (nauczyciel nadaje mu nazwę na pilocie). Usunięty przez nauczyciela – widok z Removed (bez zapisu;
-    /// tablet może podłączyć się od nowa pod nowym identyfikatorem). Null – zły identyfikator albo za dużo paneli.
+    /// (nauczyciel nadaje mu nazwę na pilocie). Panel usunięty przez nauczyciela też wraca jako nowy „Panel N” –
+    /// tablet w sieci jest zawsze na liście. Null – zły identyfikator albo za dużo paneli.
     /// </summary>
     public DoorPanelView? Connect(string connectionId, string? browserId)
     {
         if (!IsBrowserId(browserId)) return null;
         lock (_lock)
         {
-            if (_removed.Contains(browserId!))
-                return new DoorPanelView(browserId!, "", CodeOf(browserId!), false, null, [], Removed: true);
             if (_panels.All(p => p.Id != browserId))
             {
                 if (_panels.Count >= MaxPanels) return null;
-                var number = 1;
-                while (_panels.Any(p => p.Name == $"Panel {number}")) number++;
-                _panels.Add(new DoorPanel(browserId!, $"Panel {number}", null, [], null));
+                _panels.Add(NewPanel(browserId!));
                 Write(_panelsFile, _panels);
             }
             _connections[connectionId] = browserId!;
@@ -283,23 +271,32 @@ public sealed class DoorLockService
         return clean;
     }
 
+    /// <summary>
+    /// Usuwa panel z listy. Rozłączony znika (wróci, gdy tablet znów się połączy); połączony od razu wraca
+    /// jako nowy „Panel N” – zamknięty, bez nazwy, obecności i komunikatu – bo panel w sieci jest zawsze na liście.
+    /// </summary>
     public bool DeletePanel(string panelId)
     {
+        bool online;
         lock (_lock)
         {
             if (_panels.RemoveAll(p => p.Id == panelId) == 0) return false;
             _tasks.Remove(panelId);
-            // Połączenia tabletu przestają liczyć się jako ten panel, a jego ponowne połączenie nie przywróci go na listę.
-            foreach (var c in _connections.Where(c => c.Value == panelId).Select(c => c.Key).ToList()) _connections.Remove(c);
-            _removed.Remove(panelId);
-            _removed.Add(panelId);
-            if (_removed.Count > MaxRemembered) _removed.RemoveRange(0, _removed.Count - MaxRemembered);
+            online = _connections.ContainsValue(panelId);
+            if (online) _panels.Add(NewPanel(panelId));
             Write(_panelsFile, _panels);
-            Write(_removedFile, _removed);
         }
-        PanelRemoved?.Invoke(panelId);
-        DashboardChanged?.Invoke();
+        if (online) PanelChanged?.Invoke(panelId);
+        else DashboardChanged?.Invoke();
         return true;
+    }
+
+    /// <summary>Nowy panel: zamknięty, z pierwszą wolną nazwą „Panel N”. Wywołujemy pod blokadą.</summary>
+    private DoorPanel NewPanel(string id)
+    {
+        var number = 1;
+        while (_panels.Any(p => p.Name == $"Panel {number}")) number++;
+        return new DoorPanel(id, $"Panel {number}", null, [], null);
     }
 
     /// <summary>Otwiera wejście dla klasy: obecność liczy się od zera. False – nie ma panelu albo klasy.</summary>
