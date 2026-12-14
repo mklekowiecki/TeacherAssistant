@@ -8,7 +8,7 @@
     return { title, text: rest.join("\n").trim() };
   }
 
-  function buildDialog({ title, text, yes, no, danger, input }) {
+  function buildDialog({ title, text, yes, no, danger, input, multiline, maxLength }) {
     const dlg = document.createElement("dialog");
     dlg.className = "confirm ui-dialog";
     const form = document.createElement("form");
@@ -26,13 +26,17 @@
     }
     let field = null;
     if (input !== undefined) {
-      field = document.createElement("input");
-      field.type = "text";
+      field = document.createElement(multiline ? "textarea" : "input");
+      if (multiline) field.rows = 4; else field.type = "text";
+      if (maxLength) field.maxLength = maxLength;
       field.value = input ?? "";
       field.className = "ui-dialog-input";
-      // Enter w polu = „Zapisz” (domyślnie formularz wybrałby pierwszy przycisk, czyli „Anuluj”).
+      // Enter w polu = „Zapisz” (domyślnie formularz wybrałby pierwszy przycisk, czyli „Anuluj”);
+      // w polu wielowierszowym Enter to nowy wiersz, a zapis – Ctrl+Enter.
       field.addEventListener("keydown", ev => {
-        if (ev.key === "Enter" && !ev.isComposing) { ev.preventDefault(); dlg.close("yes"); }
+        if (ev.key !== "Enter" || ev.isComposing || (multiline && !ev.ctrlKey && !ev.metaKey)) return;
+        ev.preventDefault();
+        dlg.close("yes");
       });
       form.append(field);
     }
@@ -68,8 +72,9 @@
   }
 
   // await ui.prompt("Nowa nazwa:", "stara") → tekst albo null po anulowaniu
-  async function prompt(message, value = "", { yes = "Zapisz", no = "Anuluj" } = {}) {
-    const { ok, value: v } = await buildDialog({ ...split(message), yes, no, input: value });
+  // { multiline: true } – pole wielowierszowe (Enter – nowy wiersz, Ctrl+Enter – zapis); maxLength – limit znaków.
+  async function prompt(message, value = "", { yes = "Zapisz", no = "Anuluj", multiline = false, maxLength } = {}) {
+    const { ok, value: v } = await buildDialog({ ...split(message), yes, no, input: value, multiline, maxLength });
     return ok ? v : null;
   }
 

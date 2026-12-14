@@ -4,6 +4,7 @@ import { $, el, api, dashboardHub, setTileInfo, studentBase, emptyState } from "
 import { TOPICS, generate, fmt } from "./zamek-zadania.js";
 
 const FLASH_MS = 4000;
+const MESSAGE_MAX = 200; // jak DoorLockService.MaxMessageLength
 const RANGES = [20, 100, 1000, 10000];
 
 let last = { panels: [], classes: [] };
@@ -84,6 +85,7 @@ function panelCard(p, classes) {
   const card = el("div", { className: "door-panel" + (p.classId ? " is-open" : "") }, head);
   const flash = flashes.get(p.id);
   if (flash) card.append(el("div", { className: "door-flash", role: "status" }, "✓ ", el("b", { textContent: flash.label }), " otworzył(a) drzwi"));
+  card.append(messageRow(p));
 
   if (!p.classId) {
     if (!classes.length) {
@@ -141,6 +143,29 @@ function panelCard(p, classes) {
         : el("p", { className: "muted", textContent: "Jeszcze nikt." }))));
   card.append(el("p", { className: "muted door-note", textContent: "Kliknij imię, aby poprawić obecność ręcznie (np. ktoś wybrał nie swoje imię)." }));
   return card;
+}
+
+// Komunikat na ekranie zamkniętego panelu („Dzisiaj mamy Dzień Matki!”) – wisi, dopóki go nie skasujemy.
+function messageRow(p) {
+  const set = el("button", { type: "button", className: "secondary", textContent: p.message ? "Zmień" : "📢 Komunikat na panelu" });
+  set.addEventListener("click", async () => {
+    const text = await ui.prompt(
+      `Komunikat na panelu ${p.name}\nPokazuje się dużym napisem, gdy wejście jest zamknięte. Wisi, dopóki go nie skasujesz. Ctrl+Enter – zapisz.`,
+      p.message ?? "", { yes: "Pokaż na panelu", multiline: true, maxLength: MESSAGE_MAX });
+    if (text === null) return;
+    try { await api("PUT", `api/teacher/door/panels/${p.id}/message`, { text }); } catch (e) { ui.toast(e.message, "error"); }
+  });
+  if (!p.message) return el("div", { className: "door-message-row" }, set);
+  const clear = el("button", { type: "button", className: "btn-ghost", textContent: "Skasuj" });
+  clear.addEventListener("click", async () => {
+    try { await api("PUT", `api/teacher/door/panels/${p.id}/message`, { text: "" }); } catch (e) { ui.toast(e.message, "error"); }
+  });
+  return el("div", { className: "door-message-row has-message" },
+    el("span", { className: "door-message-icon", textContent: "📢" }),
+    el("div", { className: "door-message-text" },
+      el("div", { textContent: p.message }),
+      ...(p.classId ? [el("small", { className: "muted", textContent: "Schowany, dopóki wejście jest otwarte." })] : [])),
+    el("div", { className: "door-message-tools" }, set, clear));
 }
 
 function onEntered(panelId, label) {

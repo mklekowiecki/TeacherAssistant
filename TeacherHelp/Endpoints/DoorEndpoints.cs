@@ -5,6 +5,7 @@ namespace TeacherHelp.Endpoints;
 public sealed record DoorClassRequest(string? Name, List<string?>? Students, DoorSettings? Settings);
 public sealed record DoorPanelRequest(string? Name);
 public sealed record DoorOpenRequest(string? ClassId);
+public sealed record DoorMessageRequest(string? Text);
 
 /// <summary>
 /// „Zamek szyfrowy” – pilot nauczyciela (za hasłem): klasy z listami uczniów i ustawieniami zadań,
@@ -31,6 +32,12 @@ internal static class DoorEndpoints
         panels.MapPut("/{id}", (string id, DoorPanelRequest body, DoorLockService doors) =>
         {
             try { return doors.RenamePanel(id, body.Name) ? Results.NoContent() : Results.NotFound(); }
+            catch (ArgumentException e) { return Results.BadRequest(e.Message); }
+        });
+        // Komunikat na ekranie zamkniętego panelu; pusty tekst kasuje komunikat.
+        panels.MapPut("/{id}/message", (string id, DoorMessageRequest body, DoorLockService doors) =>
+        {
+            try { return doors.SetMessage(id, body.Text) ? Results.NoContent() : Results.NotFound(); }
             catch (ArgumentException e) { return Results.BadRequest(e.Message); }
         });
         panels.MapDelete("/{id}", (string id, DoorLockService doors) =>

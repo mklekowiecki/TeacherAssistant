@@ -115,6 +115,7 @@ button.danger.solid { background: var(--danger); color: #fff; }
 .ui-dialog .confirm-body { text-align: left; }
 .ui-dialog .confirm-body p { white-space: pre-line; }
 .ui-dialog-input { width: 100%; margin-top: 14px; }
+textarea.ui-dialog-input { font: inherit; resize: vertical; min-height: 6em; box-sizing: border-box; }
 
 /* Krótkie komunikaty w rogu ekranu (ui.toast) */
 .toast-stack {
@@ -1642,6 +1643,12 @@ button.menu-item.danger { color: var(--danger); }
 .door-open-row .spacer { flex: 1; }
 .door-select { font: inherit; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); min-height: 40px; }
 .door-note { margin: 0; font-size: .88rem; }
+.door-message-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.door-message-row.has-message { padding: 10px 12px; border-radius: 10px; background: var(--warn-bg); }
+.door-message-icon { font-size: 1.3rem; }
+.door-message-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.door-message-text > div { white-space: pre-line; font-weight: 600; overflow-wrap: anywhere; }
+.door-message-tools { display: flex; gap: 6px; }
 .door-flash {
   padding: 12px 16px; border-radius: 10px; background: var(--done); color: #fff; font-size: 1.15rem;
   animation: door-flash-in .3s ease-out;

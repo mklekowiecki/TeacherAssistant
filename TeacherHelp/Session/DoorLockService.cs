@@ -21,8 +21,11 @@ public sealed record DoorClass(string Id, string Name, IReadOnlyList<DoorStudent
 /// <summary>
 /// Panel przy drzwiach (tablet na ścianie). Przedstawia się losowym identyfikatorem z localStorage.
 /// OpenClassId == null – wejście zamknięte („zamek nieczynny”). Present – kto już wszedł (id uczniów).
+/// Message – komunikat nauczyciela na ekranie zamkniętego panelu („Dzisiaj mamy Dzień Matki!”); trwa, dopóki
+/// nauczyciel go nie skasuje (zamknięcie i otwarcie wejścia go nie czyszczą).
 /// </summary>
-public sealed record DoorPanel(string Id, string Name, string? OpenClassId, IReadOnlyList<string> Present, DateTime? Opened);
+public sealed record DoorPanel(string Id, string Name, string? OpenClassId, IReadOnlyList<string> Present, DateTime? Opened,
+    string? Message = null);
 
 /// <summary>Uczeń na panelu: tylko krótka etykieta „Imię N.”.</summary>
 public sealed record DoorPanelStudent(string Id, string Label);
@@ -30,15 +33,17 @@ public sealed record DoorPanelStudent(string Id, string Label);
 /// <summary>
 /// Stan dla panelu: czy otwarte, ustawienia zadań i lista uczniów, którzy jeszcze nie weszli.
 /// Removed – nauczyciel usunął ten panel: tablet nie wraca sam na listę, tylko pokazuje „Panel usunięty”.
+/// Message – komunikat na ekranie zamkniętego panelu (przy otwartym wejściu panel go chowa).
 /// </summary>
 public sealed record DoorPanelView(string Id, string Name, string Code, bool Open, DoorSettings? Settings, IReadOnlyList<DoorPanelStudent> Waiting,
-    bool Removed = false);
+    bool Removed = false, string? Message = null);
 
 public sealed record DoorAttendee(string Id, string Name, string Label);
 
 /// <summary>Panel na pulpicie nauczyciela: obecni (w kolejności wejścia), nieobecni i zadanie na ekranie panelu.</summary>
 public sealed record DoorPanelDashboard(string Id, string Name, string Code, bool Online, string? ClassId, string? ClassName,
-    DateTime? Opened, IReadOnlyList<DoorAttendee> Present, IReadOnlyList<DoorAttendee> Absent, DoorTask? Task = null);
+    DateTime? Opened, IReadOnlyList<DoorAttendee> Present, IReadOnlyList<DoorAttendee> Absent, DoorTask? Task = null,
+    string? Message = null);
 
 /// <summary>Zadanie, które panel pokazuje teraz („4 cm 2 mm = ? mm”), z odpowiedzią dla nauczyciela.</summary>
 public sealed record DoorTask(string Text, string Answer);
@@ -107,6 +112,8 @@ public sealed class DoorLockService
     public event Action<string>? NewTaskRequested;
 
     public const int MaxAttemptLength = 80;
+    public const int MaxMessageLength = 200;
+    public const int MaxMessageLines = 4;
 
     public string Root { get; }
 
@@ -237,13 +244,13 @@ public sealed class DoorLockService
             var panel = _panels.FirstOrDefault(p => p.Id == panelId);
             if (panel is null) return null;
             var cls = ClassOf(panel);
-            if (cls is null) return new DoorPanelView(panel.Id, panel.Name, CodeOf(panel.Id), false, null, []);
+            if (cls is null) return new DoorPanelView(panel.Id, panel.Name, CodeOf(panel.Id), false, null, [], Message: panel.Message);
             var labels = Labels(cls.Students);
             var waiting = cls.Students.Where(s => !panel.Present.Contains(s.Id))
                 .Select(s => new DoorPanelStudent(s.Id, labels[s.Id]))
                 .OrderBy(s => s.Label, StringComparer.Create(new("pl-PL"), true))
                 .ToList();
-            return new DoorPanelView(panel.Id, panel.Name, CodeOf(panel.Id), true, cls.Settings, waiting);
+            return new DoorPanelView(panel.Id, panel.Name, CodeOf(panel.Id), true, cls.Settings, waiting, Message: panel.Message);
         }
     }
 
@@ -251,6 +258,29 @@ public sealed class DoorLockService
     {
         var clean = Clean(name) ?? throw new ArgumentException($"Nazwa panelu: od 1 do {MaxNameLength} znaków.");
         return Update(panelId, p => p with { Name = clean });
+    }
+
+    /// <summary>
+    /// Komunikat na ekranie zamkniętego panelu. Pusty tekst (albo null) kasuje komunikat. Wyjątek
+    /// <see cref="ArgumentException"/> – za długi albo za dużo wierszy. False – nie ma takiego panelu.
+    /// </summary>
+    public bool SetMessage(string panelId, string? text)
+    {
+        var clean = CleanMessage(text);
+        return Update(panelId, p => p with { Message = clean });
+    }
+
+    /// <summary>Spacje w wierszach skracamy, puste wiersze pomijamy; tekst bez treści to brak komunikatu.</summary>
+    public static string? CleanMessage(string? text)
+    {
+        var lines = (text ?? "").Split('\n')
+            .Select(l => string.Join(' ', l.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)))
+            .Where(l => l.Length > 0).ToList();
+        if (lines.Count == 0) return null;
+        if (lines.Count > MaxMessageLines) throw new ArgumentException($"Komunikat: najwyżej {MaxMessageLines} wiersze.");
+        var clean = string.Join('\n', lines);
+        if (clean.Length > MaxMessageLength) throw new ArgumentException($"Komunikat: najwyżej {MaxMessageLength} znaków.");
+        return clean;
     }
 
     public bool DeletePanel(string panelId)
@@ -395,7 +425,8 @@ public sealed class DoorLockService
             {
                 var cls = ClassOf(p);
                 if (cls is null)
-                    return new DoorPanelDashboard(p.Id, p.Name, CodeOf(p.Id), online.Contains(p.Id), null, null, null, [], []);
+                    return new DoorPanelDashboard(p.Id, p.Name, CodeOf(p.Id), online.Contains(p.Id), null, null, null, [], [],
+                        Message: p.Message);
                 var labels = Labels(cls.Students);
                 var byId = cls.Students.ToDictionary(s => s.Id);
                 var present = p.Present.Where(byId.ContainsKey)
@@ -404,7 +435,7 @@ public sealed class DoorLockService
                     .Select(s => new DoorAttendee(s.Id, s.Name, labels[s.Id]))
                     .OrderBy(s => s.Name, StringComparer.Create(new("pl-PL"), true)).ToList();
                 return new DoorPanelDashboard(p.Id, p.Name, CodeOf(p.Id), online.Contains(p.Id), cls.Id, cls.Name, p.Opened, present, absent,
-                    _tasks.GetValueOrDefault(p.Id));
+                    _tasks.GetValueOrDefault(p.Id), p.Message);
             }).ToList();
             var classes = _classes.OrderBy(c => c.Name, StringComparer.Create(new("pl-PL"), true))
                 .Select(c => new DoorClassSummary(c.Id, c.Name, c.Students.Count)).ToList();

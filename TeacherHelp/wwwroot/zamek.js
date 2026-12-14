@@ -4,6 +4,8 @@
 import { generate, isCorrect, fmt } from "./zamek-zadania.js";
 
 const BROWSER_KEY = "teacherHelp.doorPanel";
+// Ostatni komunikat nauczyciela – panel pokazuje go też bez połączenia z serwerem.
+const MESSAGE_KEY = "teacherHelp.doorPanel.message";
 const MAX_INPUT = 8;
 const NAMES_TIMEOUT_MS = 30_000;
 const OPEN_MS = 3_500;
@@ -12,6 +14,7 @@ const WRONG_MS = 1_800;
 const $ = id => document.getElementById(id);
 function storageGet(key) { try { return localStorage.getItem(key); } catch { return null; } }
 function storageSet(key, value) { try { localStorage.setItem(key, value); } catch { /* tryb prywatny */ } }
+function storageRemove(key) { try { localStorage.removeItem(key); } catch { /* tryb prywatny */ } }
 
 // Jak w innych grach: getRandomValues działa też po zwykłym HTTP (crypto.randomUUID wymaga HTTPS).
 function newBrowserId() {
@@ -28,6 +31,7 @@ let task = null;
 let input = "";
 let busy = false;      // trwa komunikat (błąd / drzwi otwarte) – klawiatura nie reaguje
 let namesTimer = 0;
+let message = storageGet(MESSAGE_KEY) || null; // komunikat na ekranie „nieczynny”
 
 // ---------- Dźwięki (Web Audio, bez plików) ----------
 let audio = null;
@@ -69,6 +73,38 @@ function renderOff() {
   $("off-reason").textContent = !online ? "Brak połączenia z serwerem…"
     : removed ? "Nauczyciel usunął ten panel z listy." : "Poczekaj, aż nauczyciel otworzy wejście";
   $("off-rejoin").classList.toggle("hidden", !removed);
+  const text = removed ? null : message;
+  $("lcd-off").classList.toggle("has-message", !!text);
+  $("off-message").classList.toggle("hidden", !text);
+  const span = document.createElement("span");
+  span.textContent = text ?? "";
+  $("off-message").replaceChildren(span);
+  if (text) fitMessage();
+}
+
+// Komunikat ma być jak największy, ale cały na ekranie: szukamy połówkowo największej czcionki, która się mieści.
+function fitMessage() {
+  const box = $("off-message");
+  const span = box.firstElementChild;
+  if (!span || box.classList.contains("hidden") || !box.clientHeight) return;
+  box.classList.remove("squeezed");
+  // Za długie słowo wystaje z napisu w bok (scrollWidth), za dużo wierszy – z ramki w dół.
+  const fits = () => span.scrollWidth <= span.clientWidth && span.offsetHeight <= box.clientHeight;
+  let lo = 12, hi = Math.max(lo, Math.min(box.clientHeight, 220));
+  while (hi - lo > 1) {
+    const mid = Math.floor((lo + hi) / 2);
+    box.style.fontSize = `${mid}px`;
+    if (fits()) lo = mid; else hi = mid;
+  }
+  box.style.fontSize = `${lo}px`;
+  if (!fits()) box.classList.add("squeezed");
+}
+addEventListener("resize", fitMessage);
+
+// Komunikat z serwera zapamiętujemy, żeby został na ekranie po utracie połączenia (albo restarcie tabletu).
+function rememberMessage(next) {
+  message = next && !next.removed ? next.message || null : null;
+  if (message) storageSet(MESSAGE_KEY, message); else storageRemove(MESSAGE_KEY);
 }
 
 function newTask() {
@@ -116,12 +152,13 @@ function renderNames() {
 function apply(next) {
   const wasOpen = !!(view?.open && online);
   view = next;
+  if (online) rememberMessage(view);
   renderHeader();
   const open = !!(view?.open && online);
   if (!open) {
     busy = false;
-    renderOff();
     show("off");
+    renderOff(); // po show – dopasowanie czcionki komunikatu potrzebuje widocznego ekranu
     return;
   }
   if (screen === "names") {
@@ -207,7 +244,7 @@ function openDoor(label, text) {
   setTimeout(() => {
     busy = false;
     if (view?.open && online) { newTask(); show("task"); }
-    else { renderOff(); show("off"); }
+    else { show("off"); renderOff(); }
   }, OPEN_MS);
 }
 
@@ -294,6 +331,6 @@ async function start() {
 }
 
 renderHeader();
-renderOff();
 show("off");
+renderOff();
 start();

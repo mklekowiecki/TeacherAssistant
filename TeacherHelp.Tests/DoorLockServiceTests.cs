@@ -172,6 +172,51 @@ public class DoorLockServiceTests : IDisposable
     }
 
     [Fact]
+    public void Message_stays_through_open_close_and_restart_until_cleared()
+    {
+        var doors = new DoorLockService(_root);
+        doors.Connect("c1", PanelId);
+        var cls = AddClass(doors, "Anna Nowak");
+        var changed = 0;
+        doors.PanelChanged += _ => changed++;
+
+        Assert.True(doors.SetMessage(PanelId, "  Dzisiaj   mamy Dzień Matki!  "));
+        Assert.Equal(1, changed);
+        Assert.Equal("Dzisiaj mamy Dzień Matki!", doors.PanelView(PanelId)!.Message);
+        Assert.Equal("Dzisiaj mamy Dzień Matki!", doors.Dashboard().Panels.Single().Message);
+
+        // Otwarcie i zamknięcie wejścia nie kasują komunikatu (przy otwartym panel go tylko chowa).
+        doors.Open(PanelId, cls.Id);
+        Assert.Equal("Dzisiaj mamy Dzień Matki!", doors.PanelView(PanelId)!.Message);
+        Assert.Equal("Dzisiaj mamy Dzień Matki!", doors.Dashboard().Panels.Single().Message);
+        doors.Close(PanelId);
+        doors.DeleteClass(cls.Id);
+
+        var restarted = new DoorLockService(_root);
+        Assert.Equal("Dzisiaj mamy Dzień Matki!", restarted.Connect("c2", PanelId)!.Message);
+
+        Assert.True(restarted.SetMessage(PanelId, "   "));
+        Assert.Null(restarted.PanelView(PanelId)!.Message);
+        Assert.False(restarted.SetMessage("ffffffffffffffffffffffffffffffff", "x"));
+    }
+
+    [Fact]
+    public void Message_keeps_lines_and_rejects_too_long_or_too_many_lines()
+    {
+        Assert.Equal("Klasa 6b\nlekcja w auli", DoorLockService.CleanMessage("Klasa 6b\r\n\r\n  lekcja  w auli \n"));
+        Assert.Null(DoorLockService.CleanMessage(null));
+        Assert.Throws<ArgumentException>(() => DoorLockService.CleanMessage("1\n2\n3\n4\n5"));
+        Assert.Throws<ArgumentException>(() => DoorLockService.CleanMessage(new string('a', DoorLockService.MaxMessageLength + 1)));
+        Assert.NotNull(DoorLockService.CleanMessage(new string('a', DoorLockService.MaxMessageLength)));
+
+        var doors = new DoorLockService(_root);
+        doors.Connect("c1", PanelId);
+        doors.SetMessage(PanelId, "Dzień Matki");
+        Assert.Throws<ArgumentException>(() => doors.SetMessage(PanelId, new string('a', 500)));
+        Assert.Equal("Dzień Matki", doors.PanelView(PanelId)!.Message);
+    }
+
+    [Fact]
     public void Deleting_open_class_closes_the_door()
     {
         var doors = new DoorLockService(_root);

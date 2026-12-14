@@ -410,6 +410,10 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   listy nieobecnych i obecnych (kliknięcie imienia poprawia obecność ręcznie), „Zamknij wejście” czyści obecność.
   Klasy (`#zamek/klasa/<id>`): lista uczniów wklejona po jednym w wierszu (przycisk zamienia „Nazwisko Imię” → „Imię Nazwisko”),
   ustawienia zadań i podgląd przykładowych zadań.
+- Komunikat na panelu (przycisk „📢 Komunikat na panelu” na karcie panelu, `PUT /api/teacher/door/panels/<id>/message`):
+  np. „Dzisiaj mamy Dzień Matki!” – przy zamkniętym wejściu staje się głównym napisem (czcionka sama dopasowuje się do ekranu,
+  „Zamek nieczynny” maleje do małej linijki), przy otwartym jest schowany. Wisi, dopóki nauczyciel go nie skasuje
+  (zapis w `panele.json`, do 200 znaków i 4 wierszy); tablet pamięta go w `localStorage` i pokazuje też bez połączenia.
 - Monitor nauczyciela na drugim tablecie: `/zamek-nauczyciel` (pliki `zamek-nauczyciel.*`, za hasłem nauczyciela). Domyślnie od razu
   pokazuje dużą listę osób, które jeszcze nie weszły (zmienia się na żywo), a nad nią pasek ostatniej próby w kolorze: czerwony
   ACCESS DENIED (z zadaniem i błędną odpowiedzią), zielony ACCESS GRANTED, WELCOME + imię. Przycisk „Pokaż statusy” przełącza
