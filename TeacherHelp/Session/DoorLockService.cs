@@ -33,16 +33,26 @@ public sealed record DoorPanelStudent(string Id, string Label);
 /// <summary>
 /// Stan dla panelu: czy otwarte, ustawienia zadań i lista uczniów, którzy jeszcze nie weszli.
 /// Message – komunikat na ekranie zamkniętego panelu (przy otwartym wejściu panel go chowa).
+/// LockSeconds – ile sekund jeszcze trwa kara za zbyt szybkie zgadywanie (po odświeżeniu tablet wraca do blokady).
 /// </summary>
 public sealed record DoorPanelView(string Id, string Name, string Code, bool Open, DoorSettings? Settings, IReadOnlyList<DoorPanelStudent> Waiting,
-    string? Message = null);
+    string? Message = null, int LockSeconds = 0);
 
 public sealed record DoorAttendee(string Id, string Name, string Label);
 
-/// <summary>Panel na pulpicie nauczyciela: obecni (w kolejności wejścia), nieobecni i zadanie na ekranie panelu.</summary>
+/// <summary>
+/// Panel na pulpicie nauczyciela: obecni (w kolejności wejścia), nieobecni i zadanie na ekranie panelu.
+/// LockSeconds – trwająca kara za zbyt szybkie zgadywanie (nauczyciel może ją pominąć).
+/// </summary>
 public sealed record DoorPanelDashboard(string Id, string Name, string Code, bool Online, string? ClassId, string? ClassName,
     DateTime? Opened, IReadOnlyList<DoorAttendee> Present, IReadOnlyList<DoorAttendee> Absent, DoorTask? Task = null,
-    string? Message = null);
+    string? Message = null, int LockSeconds = 0);
+
+/// <summary>
+/// Odpowiedź serwera na próbę kodu: Fast – zła odpowiedź szybciej niż w <see cref="DoorLockService.FastAttemptMs"/>,
+/// Strikes – szybkie błędy z rzędu, LockSeconds – kara (0 – bez kary; przy pierwszym szybkim błędzie tylko ostrzeżenie).
+/// </summary>
+public sealed record DoorAttemptResult(bool Fast, int Strikes, int LockSeconds);
 
 /// <summary>Zadanie, które panel pokazuje teraz („4 cm 2 mm = ? mm”), z odpowiedzią dla nauczyciela.</summary>
 public sealed record DoorTask(string Text, string Answer);
@@ -87,6 +97,31 @@ public sealed class DoorLockService
     private readonly Dictionary<string, string> _connections = [];
     /// <summary>Bieżące zadanie na ekranie panelu (tylko w pamięci – po restarcie panel wyśle je od nowa).</summary>
     private readonly Dictionary<string, DoorTask> _tasks = [];
+    /// <summary>Szybkie błędy i kara na panelu (tylko w pamięci). Licznik jest panelu, bo panel nie wie, kto przy nim stoi.</summary>
+    private readonly Dictionary<string, Strikes> _strikes = [];
+
+    private sealed class Strikes
+    {
+        public int Count;
+        public DateTime Last;
+        public DateTime LockedUntil;
+    }
+
+    // ---------- Kara za zgadywanie ----------
+    // Blokada ma zniechęcać do klikania na chybił trafił, a nie karać za niewiedzę: liczą się tylko złe odpowiedzi
+    // szybsze niż FastAttemptMs. Pierwsza – ostrzeżenie, kolejne – kara 5, 10, 20, 40 s, najwyżej MaxLockSeconds.
+    // Licznik zeruje się po wejściu (imię albo powrót), po StrikeReset bez prób (licząc od końca kary –
+    // przy drzwiach stoi już ktoś inny) i gdy nauczyciel pominie karę.
+
+    /// <summary>Zła odpowiedź szybsza niż tyle milisekund (od chwili, gdy można było odpowiadać) to zgadywanie.</summary>
+    public const int FastAttemptMs = 3_000;
+    public const int FirstLockSeconds = 5;
+    public const int MaxLockSeconds = 60;
+    public static readonly TimeSpan StrikeReset = TimeSpan.FromSeconds(30);
+
+    /// <summary>Kara za kolejny szybki błąd: 1 – 0 (ostrzeżenie), 2 – 5 s, 3 – 10 s, 4 – 20 s, 5 – 40 s, dalej 60 s.</summary>
+    public static int LockSecondsFor(int strikes) =>
+        strikes < 2 ? 0 : (int)Math.Min(MaxLockSeconds, FirstLockSeconds * Math.Pow(2, strikes - 2));
 
     /// <summary>Zmiana stanu panelu (id panelu) – panel i pulpit nauczyciela dostają nowy widok.</summary>
     public event Action<string>? PanelChanged;
@@ -238,7 +273,8 @@ public sealed class DoorLockService
                 .Select(s => new DoorPanelStudent(s.Id, labels[s.Id]))
                 .OrderBy(s => s.Label, StringComparer.Create(new("pl-PL"), true))
                 .ToList();
-            return new DoorPanelView(panel.Id, panel.Name, CodeOf(panel.Id), true, cls.Settings, waiting, Message: panel.Message);
+            return new DoorPanelView(panel.Id, panel.Name, CodeOf(panel.Id), true, cls.Settings, waiting, Message: panel.Message,
+                LockSeconds: LockLeft(panel.Id));
         }
     }
 
@@ -282,6 +318,7 @@ public sealed class DoorLockService
         {
             if (_panels.RemoveAll(p => p.Id == panelId) == 0) return false;
             _tasks.Remove(panelId);
+            _strikes.Remove(panelId);
             online = _connections.ContainsValue(panelId);
             if (online) _panels.Add(NewPanel(panelId));
             Write(_panelsFile, _panels);
@@ -306,13 +343,18 @@ public sealed class DoorLockService
         {
             if (_classes.All(c => c.Id != classId)) return false;
             _tasks.Remove(panelId);
+            _strikes.Remove(panelId);
         }
         return Update(panelId, p => p with { OpenClassId = classId, Present = [], Opened = Now });
     }
 
     public bool Close(string panelId)
     {
-        lock (_lock) _tasks.Remove(panelId);
+        lock (_lock)
+        {
+            _tasks.Remove(panelId);
+            _strikes.Remove(panelId);
+        }
         return Update(panelId, Closed);
     }
 
@@ -326,6 +368,7 @@ public sealed class DoorLockService
             if (panel is null || ClassOf(panel) is not { } cls) return DoorEnterStatus.Closed;
             var student = cls.Students.FirstOrDefault(s => s.Id == studentId);
             if (student is null) return DoorEnterStatus.UnknownStudent;
+            _strikes.Remove(panelId); // uczeń wchodzi – następny zaczyna od zera
             if (panel.Present.Contains(student.Id)) return DoorEnterStatus.AlreadyIn;
             _panels = _panels.Select(p => p.Id == panelId ? p with { Present = [.. p.Present, student.Id] } : p).ToList();
             Write(_panelsFile, _panels);
@@ -340,14 +383,64 @@ public sealed class DoorLockService
     /// Panel zgłasza próbę kodu (zadania sprawdza przeglądarka panelu) – monitor nauczyciela pokazuje
     /// ACCESS GRANTED / ACCESS DENIED. Nic nie jest zapisywane. False – wejście zamknięte.
     /// </summary>
-    public bool Attempt(string panelId, bool ok, string? text)
+    public bool Attempt(string panelId, bool ok, string? text) => Attempt(panelId, ok, text, int.MaxValue) is not null;
+
+    /// <summary>
+    /// Próba kodu z czasem namysłu (ms od chwili, gdy można było odpowiadać). Szybkie złe odpowiedzi podnoszą
+    /// licznik i karę (<see cref="LockSecondsFor"/>). Próba w trakcie kary jest pomijana (panel nie powinien jej wysłać).
+    /// Null – wejście zamknięte.
+    /// </summary>
+    public DoorAttemptResult? Attempt(string panelId, bool ok, string? text, int thinkMs)
     {
         var clean = Short(text);
+        DoorAttemptResult result;
+        bool locked;
         lock (_lock)
-            if (_panels.FirstOrDefault(p => p.Id == panelId) is not { } panel || ClassOf(panel) is null) return false;
+        {
+            if (_panels.FirstOrDefault(p => p.Id == panelId) is not { } panel || ClassOf(panel) is null) return null;
+            var now = Now;
+            if (!_strikes.TryGetValue(panelId, out var s)) _strikes[panelId] = s = new Strikes();
+            if (s.LockedUntil > now) return new DoorAttemptResult(false, s.Count, SecondsLeft(s.LockedUntil, now));
+            // 30 s spokoju (licząc od ostatniej próby albo końca kary) – przy drzwiach jest już nowa osoba.
+            if (now - (s.Last > s.LockedUntil ? s.Last : s.LockedUntil) >= StrikeReset) s.Count = 0;
+            s.Last = now;
+            var fast = !ok && thinkMs < FastAttemptMs;
+            var seconds = 0;
+            if (fast)
+            {
+                s.Count++;
+                seconds = LockSecondsFor(s.Count);
+                if (seconds > 0) s.LockedUntil = now.AddSeconds(seconds);
+            }
+            locked = seconds > 0;
+            result = new DoorAttemptResult(fast, s.Count, seconds);
+        }
         Attempted?.Invoke(panelId, ok, clean);
+        if (locked) DashboardChanged?.Invoke();
+        return result;
+    }
+
+    /// <summary>
+    /// Nauczyciel pomija karę (z pilota albo monitora): blokada znika, a licznik szybkich błędów wraca do zera.
+    /// False – nie ma takiego panelu.
+    /// </summary>
+    public bool Unlock(string panelId)
+    {
+        lock (_lock)
+        {
+            if (_panels.All(p => p.Id != panelId)) return false;
+            _strikes.Remove(panelId);
+        }
+        PanelChanged?.Invoke(panelId);
         return true;
     }
+
+    private static int SecondsLeft(DateTime until, DateTime now) =>
+        until > now ? (int)Math.Ceiling((until - now).TotalSeconds) : 0;
+
+    /// <summary>Pozostała kara panelu w sekundach. Wywołujemy pod blokadą.</summary>
+    private int LockLeft(string panelId) =>
+        _strikes.TryGetValue(panelId, out var s) ? SecondsLeft(s.LockedUntil, Now) : 0;
 
     /// <summary>
     /// Panel pokazał nowe zadanie – monitor nauczyciela widzi je razem z odpowiedzią. False – wejście zamknięte.
@@ -389,7 +482,10 @@ public sealed class DoorLockService
     public bool Return(string panelId)
     {
         lock (_lock)
+        {
             if (_panels.FirstOrDefault(p => p.Id == panelId) is not { } panel || ClassOf(panel) is null) return false;
+            _strikes.Remove(panelId);
+        }
         Returned?.Invoke(panelId);
         return true;
     }
@@ -432,7 +528,7 @@ public sealed class DoorLockService
                     .Select(s => new DoorAttendee(s.Id, s.Name, labels[s.Id]))
                     .OrderBy(s => s.Name, StringComparer.Create(new("pl-PL"), true)).ToList();
                 return new DoorPanelDashboard(p.Id, p.Name, CodeOf(p.Id), online.Contains(p.Id), cls.Id, cls.Name, p.Opened, present, absent,
-                    _tasks.GetValueOrDefault(p.Id), p.Message);
+                    _tasks.GetValueOrDefault(p.Id), p.Message, LockLeft(p.Id));
             }).ToList();
             var classes = _classes.OrderBy(c => c.Name, StringComparer.Create(new("pl-PL"), true))
                 .Select(c => new DoorClassSummary(c.Id, c.Name, c.Students.Count)).ToList();

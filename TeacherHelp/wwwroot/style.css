@@ -1646,6 +1646,8 @@ button.menu-item.danger { color: var(--danger); }
 .door-message-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .door-message-row.has-message { padding: 10px 12px; border-radius: 10px; background: var(--warn-bg); }
 .door-message-icon { font-size: 1.3rem; }
+.door-lock-row { display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; padding: 10px 12px; border-radius: 10px; background: var(--warn-bg); }
+.door-lock-row .spacer { flex: 1; }
 .door-message-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .door-message-text > div { white-space: pre-line; font-weight: 600; overflow-wrap: anywhere; }
 .door-message-tools { display: flex; gap: 6px; }

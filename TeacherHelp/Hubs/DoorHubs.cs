@@ -21,9 +21,12 @@ public sealed class DoorPanelHub(DoorLockService doors) : Hub
     public DoorEnterStatus Enter(string? studentId) =>
         doors.PanelOf(Context.ConnectionId) is { } panel ? doors.Enter(panel, studentId) : DoorEnterStatus.Closed;
 
-    /// <summary>Próba kodu (dobra albo zła) – do monitora nauczyciela; text: „405 min = 1 h”.</summary>
-    public bool Attempt(bool ok, string? text) =>
-        doors.PanelOf(Context.ConnectionId) is { } panel && doors.Attempt(panel, ok, text);
+    /// <summary>
+    /// Próba kodu (dobra albo zła) – do monitora nauczyciela; text: „405 min = 1 h”, thinkMs – czas namysłu.
+    /// Odpowiedź mówi panelowi, czy pokazać ostrzeżenie albo karę za zbyt szybkie zgadywanie (null – wejście zamknięte).
+    /// </summary>
+    public DoorAttemptResult? Attempt(bool ok, string? text, int thinkMs) =>
+        doors.PanelOf(Context.ConnectionId) is { } panel ? doors.Attempt(panel, ok, text, thinkMs) : null;
 
     /// <summary>Nowe zadanie na ekranie panelu (tekst „4 cm 2 mm = ? mm” i odpowiedź) – dla monitora nauczyciela.</summary>
     public bool ShowTask(string? text, string? answer) =>

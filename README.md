@@ -421,6 +421,12 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   Przy liście: kopiowanie do schowka i „Zamknij wejście” – lista zostaje na ekranie do „OK”. Wejście można też otworzyć z monitora.
   Nad statusem pasek „Zadanie na drzwiach” z odpowiedzią i przyciskiem „Przelosuj” – panel losuje inne zadanie
   (`POST /api/teacher/door/panels/{id}/new-task`); gdy uczeń wybiera już imię, polecenie jest pomijane.
+- Kara za zgadywanie (zniechęca do klikania na chybił trafił, nie karze za niewiedzę): liczą się tylko złe odpowiedzi
+  szybsze niż 3 s (od pokazania zadania albo końca komunikatu o błędzie). Pierwsza – ostrzeżenie „Spokojnie – przeczytaj
+  zadanie”, kolejne – blokada klawiatury 5, 10, 20, 40 s, najwyżej 60 s (bursztynowe odliczanie). Licznik jest panelu,
+  zeruje się po wejściu (imię albo powrót), po 30 s bez prób (licząc od końca kary) i po zamknięciu/otwarciu wejścia.
+  Nauczyciel widzi karę na pilocie i na monitorze i może ją pominąć („Pomiń karę”, `POST /api/teacher/door/panels/{id}/unlock`)
+  – panel od razu wraca do zadania, licznik od zera. Liczy serwer (`DoorLockService.Attempt`, tylko w pamięci).
 - Powrót (np. z toalety): po dobrej odpowiedzi uczeń, który już wszedł, stuka „↩ Wracam do klasy” – bez imienia; monitor
   pokazuje WELCOME „Powrót”, obecność się nie zmienia. Próby i powroty nie są zapisywane (tylko na żywo).
 - Zapis: `zapisy/zamek/klasy.json` i `zapisy/zamek/panele.json` (`Session/DoorLockService.cs`) – klasy, panele i obecność

@@ -10,6 +10,8 @@ const MAX_INPUT = 8;
 const NAMES_TIMEOUT_MS = 30_000;
 const OPEN_MS = 3_500;
 const WRONG_MS = 1_800;
+// Odpowiedź serwera o karze – gdy nie przyjdzie na czas, panel działa dalej bez kary.
+const ATTEMPT_TIMEOUT_MS = 1_500;
 
 const $ = id => document.getElementById(id);
 function storageGet(key) { try { return localStorage.getItem(key); } catch { return null; } }
@@ -32,6 +34,10 @@ let input = "";
 let busy = false;      // trwa komunikat (błąd / drzwi otwarte) – klawiatura nie reaguje
 let namesTimer = 0;
 let message = storageGet(MESSAGE_KEY) || null; // komunikat na ekranie „nieczynny”
+// Kara za zbyt szybkie zgadywanie (liczy ją serwer): czas namysłu mierzymy od chwili, gdy można odpowiadać.
+let readyAt = performance.now();
+let lockUntil = 0;     // performance.now() końca kary; 0 – bez kary
+let lockTimer = 0;
 
 // ---------- Dźwięki (Web Audio, bez plików) ----------
 let audio = null;
@@ -107,6 +113,7 @@ function rememberMessage(next) {
 function newTask() {
   task = generate(view?.settings ?? {});
   input = "";
+  readyAt = performance.now();
   renderTask();
   sendTask();
 }
@@ -153,6 +160,7 @@ function apply(next) {
   renderHeader();
   const open = !!(view?.open && online);
   if (!open) {
+    endLock("closed");
     busy = false;
     show("off");
     renderOff(); // po show – dopasowanie czcionki komunikatu potrzebuje widocznego ekranu
@@ -164,6 +172,9 @@ function apply(next) {
     newTask();
     show("task");
   }
+  // Kara trwa (np. po odświeżeniu tabletu) albo nauczyciel ją pominął.
+  if (screen === "task" && view.lockSeconds > 0) startLock(view.lockSeconds);
+  else if (lockUntil && !view.lockSeconds) endLock("teacher");
 }
 
 // ---------- Klawiatura ----------
@@ -181,11 +192,14 @@ function press(key) {
   renderTask();
 }
 
-function submit() {
+async function submit() {
   if (!input || input.endsWith(",")) return;
   const ok = isCorrect(task, input);
-  // Monitor nauczyciela pokazuje każdą próbę (zielona / czerwona); brak połączenia nie blokuje panelu.
-  connection.invoke("Attempt", ok, `${task.prompt} = ${input}${task.unit ? " " + task.unit : ""}`).catch(() => {});
+  const thinkMs = Math.round(performance.now() - readyAt);
+  // Monitor nauczyciela pokazuje każdą próbę (zielona / czerwona), a serwer liczy karę za zbyt szybkie zgadywanie.
+  // Brak połączenia nie blokuje panelu – wtedy po prostu bez kary.
+  const attempt = connection.invoke("Attempt", ok, `${task.prompt} = ${input}${task.unit ? " " + task.unit : ""}`, thinkMs)
+    .catch(() => null);
   if (ok) {
     chime();
     renderNames();
@@ -199,14 +213,60 @@ function submit() {
   lcd.classList.add("wrong");
   $("lcd-status").textContent = "ACCESS DENIED";
   renderTask(view.settings?.newTaskAfterError ? "Błędny kod – nowe zadanie" : "Błędny kod – spróbuj jeszcze raz");
+  const result = await Promise.race([attempt, new Promise(r => setTimeout(() => r(null), ATTEMPT_TIMEOUT_MS))]);
+  if (screen !== "task") return;
+  if (result?.lockSeconds > 0) {
+    lcd.classList.remove("wrong");
+    return startLock(result.lockSeconds);
+  }
+  // Pierwszy szybki błąd – tylko ostrzeżenie (literówka nic nie kosztuje).
+  if (result?.fast) renderTask("Spokojnie – przeczytaj zadanie, zanim odpowiesz");
   setTimeout(() => {
     lcd.classList.remove("wrong");
     $("lcd-status").textContent = "ENTER CODE";
+    if (lockUntil) return; // w międzyczasie zaczęła się kara
     busy = false;
     if (screen !== "task") return;
-    if (view.settings?.newTaskAfterError) newTask();
-    else { input = ""; renderTask(); }
+    nextAfterError();
   }, WRONG_MS);
+}
+
+// Po błędzie (albo po karze) nowe zadanie albo to samo od początku – jak w ustawieniach klasy.
+function nextAfterError() {
+  if (view?.settings?.newTaskAfterError) newTask();
+  else { input = ""; readyAt = performance.now(); renderTask(); }
+}
+
+// Kara za zbyt szybkie zgadywanie: klawiatura nie reaguje, na ekranie odliczanie. Ponowne wywołanie tylko
+// wyrównuje czas (np. stan z serwera przyszedł w trakcie). Nauczyciel może ją pominąć – wtedy endLock("teacher").
+function startLock(seconds) {
+  const fresh = !lockUntil;
+  lockUntil = performance.now() + seconds * 1000;
+  busy = true;
+  if (!fresh) return;
+  $("lcd").classList.remove("wrong");
+  $("lcd").classList.add("locked");
+  const tick = () => {
+    const left = Math.ceil((lockUntil - performance.now()) / 1000);
+    if (left <= 0) return endLock("time");
+    $("lcd-status").textContent = `ZACZEKAJ ${left} s`;
+    renderTask("Za szybko! Przeczytaj zadanie spokojnie i policz.");
+    lockTimer = setTimeout(tick, Math.min(1000, lockUntil - performance.now()));
+  };
+  tick();
+}
+
+// why: "time" – kara minęła, "teacher" – nauczyciel ją pominął, "closed" – wejście zamknięte (bez nowego zadania).
+function endLock(why) {
+  if (!lockUntil) return;
+  clearTimeout(lockTimer);
+  lockUntil = 0;
+  $("lcd").classList.remove("locked", "wrong");
+  $("lcd-status").textContent = "ENTER CODE";
+  busy = false;
+  if (why === "closed" || screen !== "task") return;
+  nextAfterError();
+  if (why === "teacher") renderTask("Nauczyciel odblokował panel");
 }
 
 async function enter(student) {

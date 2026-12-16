@@ -40,6 +40,12 @@
       <button id="now-reroll" type="button" class="btn now-reroll" title="Panel przy drzwiach wylosuje inne zadanie">🎲 Przelosuj</button>
     </div>
 
+    <!-- Kara za zbyt szybkie zgadywanie na panelu – odliczanie i pominięcie -->
+    <div id="lock" class="lock hidden" role="status" aria-live="polite">
+      <span>⏳ Panel zablokowany za zbyt szybkie zgadywanie – jeszcze <b id="lock-left"></b></span>
+      <button id="lock-skip" type="button" class="btn">Pomiń karę</button>
+    </div>
+
     <!-- Wejście zamknięte: wybór klasy i otwarcie -->
     <section id="screen-closed" class="screen hidden">
       <div class="closed-card">

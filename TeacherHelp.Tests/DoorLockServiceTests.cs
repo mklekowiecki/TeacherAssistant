@@ -265,4 +265,181 @@ public class DoorLockServiceTests : IDisposable
         Assert.Equal("Piotr Lis (2)", labels["6"]);
         Assert.Equal("Jan W.", labels["7"]);
     }
+
+    // ---------- Kara za zbyt szybkie zgadywanie ----------
+
+    private const int Fast = 1_000;  // szybciej niż FastAttemptMs – zgadywanie
+    private const int Slow = 8_000;  // po namyśle – niewiedza, nie zgadywanie
+
+    private (DoorLockService Doors, ManualClock Clock, DoorClass Class) OpenDoor()
+    {
+        var clock = new ManualClock { Now = new DateTimeOffset(2026, 12, 16, 8, 0, 0, TimeSpan.Zero) };
+        var doors = new DoorLockService(_root, clock);
+        doors.Connect("c1", PanelId);
+        var cls = AddClass(doors, "Anna Nowak", "Tomek Lis");
+        doors.Open(PanelId, cls.Id);
+        return (doors, clock, cls);
+    }
+
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(2, 5)]
+    [InlineData(3, 10)]
+    [InlineData(4, 20)]
+    [InlineData(5, 40)]
+    [InlineData(6, 60)]
+    [InlineData(20, 60)]
+    public void Penalty_grows_step_by_step_up_to_the_limit(int strikes, int seconds) =>
+        Assert.Equal(seconds, DoorLockService.LockSecondsFor(strikes));
+
+    [Fact]
+    public void Slow_wrong_answers_are_never_punished()
+    {
+        var (doors, clock, _) = OpenDoor();
+        for (var i = 0; i < 10; i++)
+        {
+            var result = doors.Attempt(PanelId, false, "15% z 80 = 11", Slow)!;
+            Assert.Equal(new DoorAttemptResult(false, 0, 0), result);
+            clock.Now += TimeSpan.FromSeconds(10);
+        }
+        Assert.Equal(0, doors.Dashboard().Panels.Single().LockSeconds);
+    }
+
+    [Fact]
+    public void First_fast_mistake_is_a_warning_then_penalty_escalates()
+    {
+        var (doors, clock, _) = OpenDoor();
+
+        Assert.Equal(new DoorAttemptResult(true, 1, 0), doors.Attempt(PanelId, false, "1", Fast));
+        clock.Now += TimeSpan.FromSeconds(3);
+        Assert.Equal(new DoorAttemptResult(true, 2, 5), doors.Attempt(PanelId, false, "5", Fast));
+        Assert.Equal(5, doors.PanelView(PanelId)!.LockSeconds);
+        Assert.Equal(5, doors.Dashboard().Panels.Single().LockSeconds);
+
+        foreach (var expected in new[] { 10, 20, 40, 60, 60 })
+        {
+            // Kara minęła 2 s temu – ta sama osoba strzela dalej.
+            clock.Now += TimeSpan.FromSeconds(doors.PanelView(PanelId)!.LockSeconds + 2);
+            Assert.Equal(expected, doors.Attempt(PanelId, false, "9", Fast)!.LockSeconds);
+        }
+    }
+
+    [Fact]
+    public void Attempt_during_penalty_is_ignored_and_not_reported()
+    {
+        var (doors, clock, _) = OpenDoor();
+        var reported = 0;
+        doors.Attempted += (_, _, _) => reported++;
+        doors.Attempt(PanelId, false, "1", Fast);
+        doors.Attempt(PanelId, false, "2", Fast); // kara 5 s
+
+        clock.Now += TimeSpan.FromSeconds(2);
+        Assert.Equal(new DoorAttemptResult(false, 2, 3), doors.Attempt(PanelId, false, "3", Fast));
+        Assert.Equal(2, reported);
+
+        clock.Now += TimeSpan.FromSeconds(3);
+        Assert.Equal(0, doors.PanelView(PanelId)!.LockSeconds);
+    }
+
+    [Fact]
+    public void Slow_mistake_and_correct_answer_do_not_reset_the_counter()
+    {
+        var (doors, clock, _) = OpenDoor();
+        doors.Attempt(PanelId, false, "1", Fast);
+        clock.Now += TimeSpan.FromSeconds(5);
+        doors.Attempt(PanelId, false, "11", Slow);
+        clock.Now += TimeSpan.FromSeconds(5);
+        doors.Attempt(PanelId, true, "12", Fast); // dobra odpowiedź, ale bez wejścia
+        clock.Now += TimeSpan.FromSeconds(5);
+        Assert.Equal(new DoorAttemptResult(true, 2, 5), doors.Attempt(PanelId, false, "2", Fast));
+    }
+
+    [Fact]
+    public void Counter_resets_after_30_seconds_without_attempts_counted_from_end_of_penalty()
+    {
+        var (doors, clock, _) = OpenDoor();
+        doors.Attempt(PanelId, false, "1", Fast);
+        clock.Now += TimeSpan.FromSeconds(29);
+        Assert.Equal(2, doors.Attempt(PanelId, false, "2", Fast)!.Strikes); // jeszcze ta sama osoba – kara 5 s
+
+        // 30 s od ostatniej próby, ale tylko 25 s od końca kary – licznik zostaje.
+        clock.Now += TimeSpan.FromSeconds(30);
+        Assert.Equal(new DoorAttemptResult(true, 3, 10), doors.Attempt(PanelId, false, "3", Fast));
+
+        // 30 s spokoju po końcu kary – przy drzwiach jest już ktoś inny.
+        clock.Now += TimeSpan.FromSeconds(10 + 30);
+        Assert.Equal(new DoorAttemptResult(true, 1, 0), doors.Attempt(PanelId, false, "4", Fast));
+    }
+
+    [Fact]
+    public void Entering_or_returning_resets_the_counter()
+    {
+        var (doors, clock, cls) = OpenDoor();
+        doors.Attempt(PanelId, false, "1", Fast);
+        doors.Attempt(PanelId, true, "2 + 2 = 4", Slow);
+        Assert.Equal(DoorEnterStatus.Ok, doors.Enter(PanelId, cls.Students[0].Id));
+        Assert.Equal(1, doors.Attempt(PanelId, false, "1", Fast)!.Strikes);
+
+        doors.Attempt(PanelId, true, "2 + 2 = 4", Slow);
+        Assert.True(doors.Return(PanelId));
+        Assert.Equal(1, doors.Attempt(PanelId, false, "1", Fast)!.Strikes);
+
+        // Już obecny uczeń stuka swoje imię jeszcze raz – drzwi się otwierają, licznik też od zera.
+        doors.Attempt(PanelId, true, "2 + 2 = 4", Slow);
+        Assert.Equal(DoorEnterStatus.AlreadyIn, doors.Enter(PanelId, cls.Students[0].Id));
+        Assert.Equal(1, doors.Attempt(PanelId, false, "1", Fast)!.Strikes);
+    }
+
+    [Fact]
+    public void Teacher_skip_lifts_penalty_and_resets_the_counter()
+    {
+        var (doors, clock, _) = OpenDoor();
+        var changed = new List<string>();
+        doors.PanelChanged += changed.Add;
+        doors.Attempt(PanelId, false, "1", Fast);
+        doors.Attempt(PanelId, false, "2", Fast);
+        doors.Attempt(PanelId, false, "3", Fast); // w trakcie kary – pominięta
+        Assert.Equal(5, doors.PanelView(PanelId)!.LockSeconds);
+
+        Assert.True(doors.Unlock(PanelId));
+        Assert.Equal([PanelId], changed); // panel dostaje nowy stan (bez kary) i od razu wraca do zadania
+        Assert.Equal(0, doors.PanelView(PanelId)!.LockSeconds);
+        Assert.Equal(0, doors.Dashboard().Panels.Single().LockSeconds);
+        Assert.Equal(new DoorAttemptResult(true, 1, 0), doors.Attempt(PanelId, false, "4", Fast));
+
+        Assert.False(doors.Unlock("ffffffffffffffffffffffffffffffff"));
+    }
+
+    [Fact]
+    public void Closing_or_reopening_the_door_clears_penalty()
+    {
+        var (doors, clock, cls) = OpenDoor();
+        doors.Attempt(PanelId, false, "1", Fast);
+        doors.Attempt(PanelId, false, "2", Fast);
+        Assert.True(doors.Close(PanelId));
+        Assert.Null(doors.Attempt(PanelId, false, "3", Fast)); // zamknięte – nic nie liczymy
+
+        doors.Open(PanelId, cls.Id);
+        Assert.Equal(0, doors.PanelView(PanelId)!.LockSeconds);
+        Assert.Equal(1, doors.Attempt(PanelId, false, "1", Fast)!.Strikes);
+    }
+
+    [Fact]
+    public void Starting_a_penalty_refreshes_teacher_dashboard()
+    {
+        var (doors, _, _) = OpenDoor();
+        var dashboards = 0;
+        doors.DashboardChanged += () => dashboards++;
+        doors.Attempt(PanelId, false, "1", Fast);
+        Assert.Equal(0, dashboards); // ostrzeżenie – bez zmiany na pulpicie
+        doors.Attempt(PanelId, false, "2", Fast);
+        Assert.Equal(1, dashboards);
+    }
+
+    private sealed class ManualClock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; }
+        public override DateTimeOffset GetUtcNow() => Now;
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+    }
 }

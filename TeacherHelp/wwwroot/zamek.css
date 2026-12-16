@@ -108,6 +108,11 @@ body {
 .lcd.wrong .lcd-status { color: var(--no); font-size: clamp(1.8rem, calc(10 * var(--vh)), 6rem); animation: pulse .45s ease-in-out 4; }
 .lcd.wrong .input { border-color: var(--no); }
 .lcd.wrong .lcd-msg, .lcd.wrong .lcd-label, .lcd.wrong .eq { color: var(--no); }
+/* Kara za zbyt szybkie zgadywanie: bursztynowe odliczanie zamiast czerwonego błędu. */
+.lcd.locked { color: var(--amber); text-shadow: 0 0 12px rgba(255,181,71,.5); background: #1a140a; }
+.lcd.locked .lcd-status { color: var(--amber); font-size: clamp(1.8rem, calc(10 * var(--vh)), 6rem); }
+.lcd.locked .input { border-color: var(--amber); }
+.lcd.locked .lcd-msg, .lcd.locked .lcd-label, .lcd.locked .eq { color: var(--amber); }
 .lcd-welcome { font-size: clamp(3rem, calc(22 * var(--vh)), 13rem); letter-spacing: .1em; }
 .lcd-open { animation: glow 1.2s ease-out; }
 @keyframes blink { 50% { opacity: 0; } }

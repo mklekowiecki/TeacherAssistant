@@ -161,6 +161,16 @@ body {
 .now-reroll { align-self: center; }
 .now-reroll:disabled { opacity: .5; }
 
+/* Kara za zbyt szybkie zgadywanie na panelu. */
+.lock {
+  flex: none; display: flex; align-items: center; gap: 10px 20px; flex-wrap: wrap; padding: clamp(8px, 1.6vh, 14px) 20px;
+  border-radius: 14px; background: #1a140a; border: 2px solid #5a4014; color: #ffb547;
+  font-size: clamp(1rem, 2.8vh, 1.5rem);
+}
+.lock b { font-family: ui-monospace, Consolas, monospace; color: #fff; }
+.lock .btn { margin-left: auto; }
+.lock .btn:disabled { opacity: .5; }
+
 /* ---------- Wygaszacz: zegar ---------- */
 .clock-screen {
   position: fixed; inset: 0; z-index: 10; background: #07090c; display: flex; flex-direction: column;

@@ -117,6 +117,7 @@ function panelCard(p, classes) {
       p.opened ? ` · otwarte od ${timeText(p.opened)}` : ""),
     el("span", { className: "spacer" }), close));
   if (!p.online) card.append(el("p", { className: "error door-note", textContent: "Tablet rozłączony – uczniowie widzą „Zamek nieczynny”." }));
+  if (p.lockSeconds > 0) card.append(lockRow(p));
 
   const chip = (s, present) => {
     const b = el("button", { type: "button", className: "door-chip" + (present ? " present" : ""), textContent: s.name });
@@ -144,6 +145,30 @@ function panelCard(p, classes) {
   card.append(el("p", { className: "muted door-note", textContent: "Kliknij imię, aby poprawić obecność ręcznie (np. ktoś wybrał nie swoje imię)." }));
   return card;
 }
+
+// Kara za zbyt szybkie zgadywanie: odliczanie i „Pomiń karę” (panel od razu wraca do zadania, licznik od zera).
+function lockRow(p) {
+  const left = el("b", { className: "door-lock-left", textContent: `${p.lockSeconds} s` });
+  left.dataset.until = Date.now() + p.lockSeconds * 1000;
+  const skip = el("button", { type: "button", className: "secondary", textContent: "Pomiń karę" });
+  skip.addEventListener("click", async () => {
+    skip.disabled = true;
+    try { await api("POST", `api/teacher/door/panels/${p.id}/unlock`); }
+    catch (e) { ui.toast(e.message, "error"); skip.disabled = false; }
+  });
+  return el("div", { className: "door-lock-row", role: "status" },
+    el("span", {}, "⏳ Panel zablokowany za zbyt szybkie zgadywanie – jeszcze "), left,
+    el("span", { className: "spacer" }), skip);
+}
+
+// Odliczanie kar na kartach (stan przychodzi z pulpitem tylko przy zmianach).
+setInterval(() => {
+  for (const left of document.querySelectorAll(".door-lock-left[data-until]")) {
+    const s = Math.ceil((Number(left.dataset.until) - Date.now()) / 1000);
+    if (s <= 0) left.closest(".door-lock-row")?.remove();
+    else left.textContent = `${s} s`;
+  }
+}, 1000);
 
 // Komunikat na ekranie zamkniętego panelu („Dzisiaj mamy Dzień Matki!”) – wisi, dopóki go nie skasujemy.
 function messageRow(p) {

@@ -33,6 +33,7 @@ let statusTimer = 0;
 let statusKind = "idle";
 const feed = [];            // { panelId, kind: ok|no|in, text, at }
 const tasks = new Map();    // id panelu → { text, answer } – zadanie na ekranie panelu
+const locks = new Map();    // id panelu → Date.now() końca kary za zbyt szybkie zgadywanie
 
 // ---------- Sieć ----------
 async function api(method, url, body) {
@@ -56,6 +57,8 @@ function applyDashboard(d) {
   for (const p of d.panels) {
     if (p.task) tasks.set(p.id, p.task);
     else if (!p.classId) tasks.delete(p.id);
+    if (p.lockSeconds > 0) locks.set(p.id, Date.now() + p.lockSeconds * 1000);
+    else locks.delete(p.id);
   }
   render();
 }
@@ -167,6 +170,7 @@ function render() {
   $("toggle").textContent = view === "status" ? "Pokaż nieobecnych" : "Pokaż statusy";
 
   renderTask(false);
+  renderLock();
   if (endSnapshot) { renderEnd(endSnapshot); return show("end"); }
   if (!open) {
     renderClosed(panel);
@@ -192,6 +196,27 @@ function renderTask(fresh) {
     box.classList.add("fresh");
   }
 }
+
+// Kara na wybranym panelu: odliczanie co sekundę, po końcu pasek znika.
+let lockTimer = 0;
+function renderLock() {
+  clearTimeout(lockTimer);
+  const until = currentPanel()?.classId ? locks.get(panelId) : null;
+  const left = until ? Math.ceil((until - Date.now()) / 1000) : 0;
+  $("lock").classList.toggle("hidden", left <= 0 || !!endSnapshot);
+  if (left <= 0) { if (until) locks.delete(panelId); return; }
+  $("lock-left").textContent = `${left} s`;
+  lockTimer = setTimeout(renderLock, 1000);
+}
+
+$("lock-skip").addEventListener("click", async () => {
+  const button = $("lock-skip");
+  if (!panelId || button.disabled) return;
+  button.disabled = true;
+  try { await api("POST", `api/teacher/door/panels/${panelId}/unlock`); }
+  catch (e) { $("end-note").textContent = e.message; }
+  button.disabled = false;
+});
 
 function show(name) {
   for (const s of ["closed", "live", "end"]) $(`screen-${s}`).classList.toggle("hidden", s !== name);
