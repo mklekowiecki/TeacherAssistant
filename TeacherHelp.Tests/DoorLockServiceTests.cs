@@ -225,6 +225,92 @@ public class DoorLockServiceTests : IDisposable
         Assert.Equal("Dzień Matki", doors.PanelView(PanelId)!.Message);
     }
 
+    private static readonly byte[] Png = [0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3];
+    private static readonly byte[] Jpeg = [0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3];
+
+    private string ImagesDir => Path.Combine(_root, "obrazki");
+
+    [Fact]
+    public void Notice_with_title_text_and_image_is_set_and_cleared_as_a_whole()
+    {
+        var doors = new DoorLockService(_root);
+        doors.Connect("c1", PanelId);
+
+        Assert.True(doors.SetMessage(PanelId, " Dzień  Matki \n\n z 4a", "Apel o 10:00", new DoorImageUpload(Png), false));
+        var view = doors.PanelView(PanelId)!;
+        Assert.Equal("Dzień Matki\nz 4a", view.Title);
+        Assert.Equal("Apel o 10:00", view.Message);
+        Assert.Matches($"^{PanelId}-[0-9a-f]{{32}}\\.png$", view.Image);
+        Assert.Equal(view.Image, doors.Dashboard().Panels.Single().Image);
+        var stored = doors.Image(view.Image)!.Value;
+        Assert.Equal("image/png", stored.ContentType);
+        Assert.Equal(Png, File.ReadAllBytes(stored.Path));
+
+        // Zmiana tekstu z keepImage – ten sam obrazek; bez keepImage – obrazek znika razem z plikiem.
+        Assert.True(doors.SetMessage(PanelId, null, "Apel o 11:00", null, true));
+        Assert.Equal(view.Image, doors.PanelView(PanelId)!.Image);
+        Assert.Null(doors.PanelView(PanelId)!.Title);
+        Assert.True(doors.SetMessage(PanelId, "Tytuł", null, null, false));
+        Assert.Null(doors.PanelView(PanelId)!.Image);
+        Assert.Null(doors.Image(view.Image));
+        Assert.Empty(Directory.GetFiles(ImagesDir));
+
+        // Sam obrazek też jest komunikatem; nowy obrazek dostaje nową nazwę, a stary plik znika.
+        doors.SetMessage(PanelId, null, null, new DoorImageUpload(Png), false);
+        var first = doors.PanelView(PanelId)!.Image;
+        doors.SetMessage(PanelId, null, null, new DoorImageUpload(Jpeg), true);
+        var second = doors.PanelView(PanelId)!.Image!;
+        Assert.NotEqual(first, second);
+        Assert.EndsWith(".jpg", second);
+        Assert.Equal([second], Directory.GetFiles(ImagesDir).Select(Path.GetFileName));
+
+        // Po restarcie obrazek zostaje; wszystko puste kasuje komunikat.
+        var restarted = new DoorLockService(_root);
+        Assert.Equal(second, restarted.PanelView(PanelId)!.Image);
+        Assert.True(restarted.SetMessage(PanelId, " ", "", null, false));
+        var cleared = restarted.PanelView(PanelId)!;
+        Assert.Null(cleared.Title ?? cleared.Message ?? cleared.Image);
+        Assert.Empty(Directory.GetFiles(ImagesDir));
+    }
+
+    [Fact]
+    public void Notice_rejects_bad_image_or_title_and_keeps_the_old_one()
+    {
+        var doors = new DoorLockService(_root);
+        doors.Connect("c1", PanelId);
+        doors.SetMessage(PanelId, "Stary", null, new DoorImageUpload(Png), false);
+        var image = doors.PanelView(PanelId)!.Image;
+
+        Assert.Throws<ArgumentException>(() => doors.SetMessage(PanelId, null, null, new DoorImageUpload("<html>"u8.ToArray()), false));
+        Assert.Throws<ArgumentException>(() => doors.SetMessage(PanelId, "1\n2\n3\n4", null, null, false));
+        Assert.Throws<ArgumentException>(() => doors.SetMessage(PanelId, new string('a', DoorLockService.MaxTitleLength + 1), null, null, false));
+        var big = new byte[DoorLockService.MaxImageBytes + 1];
+        Png.CopyTo(big, 0);
+        Assert.Throws<ArgumentException>(() => doors.SetMessage(PanelId, null, null, new DoorImageUpload(big), false));
+        Assert.Equal(("Stary", image), (doors.PanelView(PanelId)!.Title, doors.PanelView(PanelId)!.Image));
+
+        // Nieznany panel – nowy plik nie zostaje na dysku.
+        Assert.False(doors.SetMessage("ffffffffffffffffffffffffffffffff", null, null, new DoorImageUpload(Png), false));
+        Assert.Single(Directory.GetFiles(ImagesDir));
+        Assert.Null(doors.Image("cudzy.png"));
+        Assert.Null(doors.Image("..\\panele.json"));
+    }
+
+    [Fact]
+    public void Deleting_panel_removes_its_image_and_orphans_are_cleaned_on_start()
+    {
+        var doors = new DoorLockService(_root);
+        doors.Connect("c1", PanelId);
+        doors.SetMessage(PanelId, null, null, new DoorImageUpload(Png), false);
+        File.WriteAllBytes(Path.Combine(ImagesDir, "sierota.png"), Png);
+
+        _ = new DoorLockService(_root);
+        Assert.Single(Directory.GetFiles(ImagesDir));
+
+        doors.DeletePanel(PanelId);
+        Assert.Empty(Directory.GetFiles(ImagesDir));
+    }
+
     [Fact]
     public void Deleting_open_class_closes_the_door()
     {

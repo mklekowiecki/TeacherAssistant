@@ -21,22 +21,27 @@ public sealed record DoorClass(string Id, string Name, IReadOnlyList<DoorStudent
 /// <summary>
 /// Panel przy drzwiach (tablet na ścianie). Przedstawia się losowym identyfikatorem z localStorage.
 /// OpenClassId == null – wejście zamknięte („zamek nieczynny”). Present – kto już wszedł (id uczniów).
-/// Message – komunikat nauczyciela na ekranie zamkniętego panelu („Dzisiaj mamy Dzień Matki!”); trwa, dopóki
-/// nauczyciel go nie skasuje (zamknięcie i otwarcie wejścia go nie czyszczą).
+/// Komunikat nauczyciela na ekranie zamkniętego panelu: Title (duży), Message (tekst – mały pod tytułem, duży bez tytułu)
+/// i Image (nazwa pliku obrazka w zamek/obrazki – obok napisu po lewej albo sam na cały ekran). Ustawiany i kasowany
+/// w całości; trwa, dopóki nauczyciel go nie skasuje (zamknięcie i otwarcie wejścia go nie czyszczą).
 /// </summary>
 public sealed record DoorPanel(string Id, string Name, string? OpenClassId, IReadOnlyList<string> Present, DateTime? Opened,
-    string? Message = null);
+    string? Message = null, string? Title = null, string? Image = null);
+
+/// <summary>Obrazek komunikatu od nauczyciela (już zmniejszony w przeglądarce): treść pliku.</summary>
+public sealed record DoorImageUpload(byte[] Data);
 
 /// <summary>Uczeń na panelu: tylko krótka etykieta „Imię N.”.</summary>
 public sealed record DoorPanelStudent(string Id, string Label);
 
 /// <summary>
 /// Stan dla panelu: czy otwarte, ustawienia zadań i lista uczniów, którzy jeszcze nie weszli.
-/// Message – komunikat na ekranie zamkniętego panelu (przy otwartym wejściu panel go chowa).
+/// Title, Message, Image – komunikat na ekranie zamkniętego panelu (przy otwartym wejściu panel go chowa);
+/// Image to nazwa pliku do adresu /api/door/images/{Image}.
 /// LockSeconds – ile sekund jeszcze trwa kara za zbyt szybkie zgadywanie (po odświeżeniu tablet wraca do blokady).
 /// </summary>
 public sealed record DoorPanelView(string Id, string Name, string Code, bool Open, DoorSettings? Settings, IReadOnlyList<DoorPanelStudent> Waiting,
-    string? Message = null, int LockSeconds = 0);
+    string? Message = null, int LockSeconds = 0, string? Title = null, string? Image = null);
 
 public sealed record DoorAttendee(string Id, string Name, string Label);
 
@@ -46,7 +51,7 @@ public sealed record DoorAttendee(string Id, string Name, string Label);
 /// </summary>
 public sealed record DoorPanelDashboard(string Id, string Name, string Code, bool Online, string? ClassId, string? ClassName,
     DateTime? Opened, IReadOnlyList<DoorAttendee> Present, IReadOnlyList<DoorAttendee> Absent, DoorTask? Task = null,
-    string? Message = null, int LockSeconds = 0);
+    string? Message = null, int LockSeconds = 0, string? Title = null, string? Image = null);
 
 /// <summary>
 /// Odpowiedź serwera na próbę kodu: Fast – zła odpowiedź szybciej niż w <see cref="DoorLockService.FastAttemptMs"/>,
@@ -91,6 +96,7 @@ public sealed class DoorLockService
     private readonly TimeProvider _clock;
     private readonly string _classesFile;
     private readonly string _panelsFile;
+    private readonly string _imagesDir;
     private List<DoorClass> _classes;
     private List<DoorPanel> _panels;
     /// <summary>Połączenia SignalR paneli: connectionId → id panelu.</summary>
@@ -141,6 +147,10 @@ public sealed class DoorLockService
     public const int MaxAttemptLength = 80;
     public const int MaxMessageLength = 200;
     public const int MaxMessageLines = 4;
+    public const int MaxTitleLength = 80;
+    public const int MaxTitleLines = 3;
+    /// <summary>Przeglądarka nauczyciela zmniejsza zdjęcie przed wysłaniem – to tylko zabezpieczenie.</summary>
+    public const int MaxImageBytes = 3 * 1024 * 1024;
 
     public string Root { get; }
 
@@ -151,12 +161,19 @@ public sealed class DoorLockService
         Directory.CreateDirectory(Root);
         _classesFile = Path.Combine(Root, "klasy.json");
         _panelsFile = Path.Combine(Root, "panele.json");
+        _imagesDir = Path.Combine(Root, "obrazki");
+        Directory.CreateDirectory(_imagesDir);
         _classes = Read<List<DoorClass>>(_classesFile) ?? [];
         _panels = Read<List<DoorPanel>>(_panelsFile) ?? [];
         // Dawniej usunięte panele nie wracały na listę – teraz każdy połączony tablet wraca, więc stary plik jest zbędny.
         try { File.Delete(Path.Combine(Root, "usuniete.json")); } catch (IOException) { }
         // Klasa mogła zniknąć z pliku – panel z nią otwarty wraca do „nieczynny”.
         _panels = _panels.Select(p => p.OpenClassId is { } c && _classes.All(k => k.Id != c) ? Closed(p) : p).ToList();
+        // Obrazek mógł zniknąć z dysku – komunikat zostaje bez niego; pliki bez panelu (np. po awarii zapisu) sprzątamy.
+        _panels = _panels.Select(p => p.Image is { } i && !File.Exists(ImageFile(i)) ? p with { Image = null } : p).ToList();
+        var used = _panels.Select(p => p.Image).OfType<string>().ToHashSet();
+        foreach (var file in Directory.EnumerateFiles(_imagesDir))
+            if (!used.Contains(Path.GetFileName(file))) TryDelete(file);
     }
 
     // ---------- Klasy ----------
@@ -267,14 +284,15 @@ public sealed class DoorLockService
             var panel = _panels.FirstOrDefault(p => p.Id == panelId);
             if (panel is null) return null;
             var cls = ClassOf(panel);
-            if (cls is null) return new DoorPanelView(panel.Id, panel.Name, CodeOf(panel.Id), false, null, [], Message: panel.Message);
+            if (cls is null) return new DoorPanelView(panel.Id, panel.Name, CodeOf(panel.Id), false, null, [], Message: panel.Message,
+                Title: panel.Title, Image: panel.Image);
             var labels = Labels(cls.Students);
             var waiting = cls.Students.Where(s => !panel.Present.Contains(s.Id))
                 .Select(s => new DoorPanelStudent(s.Id, labels[s.Id]))
                 .OrderBy(s => s.Label, StringComparer.Create(new("pl-PL"), true))
                 .ToList();
             return new DoorPanelView(panel.Id, panel.Name, CodeOf(panel.Id), true, cls.Settings, waiting, Message: panel.Message,
-                LockSeconds: LockLeft(panel.Id));
+                LockSeconds: LockLeft(panel.Id), Title: panel.Title, Image: panel.Image);
         }
     }
 
@@ -284,27 +302,84 @@ public sealed class DoorLockService
         return Update(panelId, p => p with { Name = clean });
     }
 
+    /// <summary>Sam tekst komunikatu (bez tytułu i obrazka) – skrót do <see cref="SetMessage(string, string?, string?, DoorImageUpload?, bool)"/>.</summary>
+    public bool SetMessage(string panelId, string? text) => SetMessage(panelId, null, text, null, false);
+
     /// <summary>
-    /// Komunikat na ekranie zamkniętego panelu. Pusty tekst (albo null) kasuje komunikat. Wyjątek
-    /// <see cref="ArgumentException"/> – za długi albo za dużo wierszy. False – nie ma takiego panelu.
+    /// Komunikat na ekranie zamkniętego panelu – ustawiany w całości: tytuł, tekst i obrazek (nowy plik albo
+    /// keepImage – zostaje dotychczasowy; inaczej obrazka nie ma). Wszystko puste kasuje komunikat. Wyjątek
+    /// <see cref="ArgumentException"/> – za długi tekst, za dużo wierszy albo nieobsługiwany obrazek. False – nie ma takiego panelu.
     /// </summary>
-    public bool SetMessage(string panelId, string? text)
+    public bool SetMessage(string panelId, string? title, string? text, DoorImageUpload? image, bool keepImage)
     {
-        var clean = CleanMessage(text);
-        return Update(panelId, p => p with { Message = clean });
+        var cleanTitle = CleanLines(title, "Tytuł", MaxTitleLines, MaxTitleLength);
+        var cleanText = CleanMessage(text);
+        string? newFile = null;
+        if (image is not null)
+        {
+            var ext = ImageExtension(image.Data) ?? throw new ArgumentException("Obrazek: obsługiwane są pliki JPEG, PNG i WebP.");
+            if (image.Data.Length > MaxImageBytes) throw new ArgumentException($"Obrazek jest za duży (limit {MaxImageBytes / 1024 / 1024} MB).");
+            if (!IsBrowserId(panelId)) return false;
+            // Nowa losowa nazwa przy każdej zmianie – tablet nie pokaże starego obrazka z pamięci przeglądarki.
+            newFile = $"{panelId}-{NewId()}.{ext}";
+            File.WriteAllBytes(ImageFile(newFile), image.Data);
+        }
+        string? oldFile = null;
+        var ok = Update(panelId, p =>
+        {
+            var next = newFile ?? (keepImage ? p.Image : null);
+            oldFile = p.Image != next ? p.Image : null;
+            return p with { Title = cleanTitle, Message = cleanText, Image = next };
+        });
+        if (!ok && newFile is not null) TryDelete(ImageFile(newFile));
+        if (oldFile is not null) TryDelete(ImageFile(oldFile));
+        return ok;
     }
 
     /// <summary>Spacje w wierszach skracamy, puste wiersze pomijamy; tekst bez treści to brak komunikatu.</summary>
-    public static string? CleanMessage(string? text)
+    public static string? CleanMessage(string? text) => CleanLines(text, "Komunikat", MaxMessageLines, MaxMessageLength);
+
+    private static string? CleanLines(string? text, string what, int maxLines, int maxLength)
     {
         var lines = (text ?? "").Split('\n')
             .Select(l => string.Join(' ', l.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)))
             .Where(l => l.Length > 0).ToList();
         if (lines.Count == 0) return null;
-        if (lines.Count > MaxMessageLines) throw new ArgumentException($"Komunikat: najwyżej {MaxMessageLines} wiersze.");
+        if (lines.Count > maxLines) throw new ArgumentException($"{what}: najwyżej {maxLines} wiersze.");
         var clean = string.Join('\n', lines);
-        if (clean.Length > MaxMessageLength) throw new ArgumentException($"Komunikat: najwyżej {MaxMessageLength} znaków.");
+        if (clean.Length > maxLength) throw new ArgumentException($"{what}: najwyżej {maxLength} znaków.");
         return clean;
+    }
+
+    /// <summary>Rozszerzenie po pierwszych bajtach pliku (nie ufamy nazwie ani typowi z formularza); null – nie JPEG/PNG/WebP.</summary>
+    public static string? ImageExtension(ReadOnlySpan<byte> data)
+    {
+        if (data.StartsWith((byte[])[0xFF, 0xD8, 0xFF])) return "jpg";
+        if (data.StartsWith((byte[])[0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A])) return "png";
+        if (data.Length >= 12 && data[..4].SequenceEqual("RIFF"u8) && data[8..12].SequenceEqual("WEBP"u8)) return "webp";
+        return null;
+    }
+
+    /// <summary>
+    /// Obrazek komunikatu do wysłania tabletowi: ścieżka i typ, tylko gdy to bieżący obrazek któregoś panelu
+    /// (nazwa jest losowa, a stare pliki znikają razem z komunikatem).
+    /// </summary>
+    public (string Path, string ContentType)? Image(string? name)
+    {
+        lock (_lock)
+        {
+            if (name is null || _panels.All(p => p.Image != name)) return null;
+        }
+        var type = Path.GetExtension(name) switch { ".jpg" => "image/jpeg", ".png" => "image/png", ".webp" => "image/webp", _ => null };
+        var path = ImageFile(name);
+        return type is not null && File.Exists(path) ? (path, type) : null;
+    }
+
+    private string ImageFile(string name) => Path.Combine(_imagesDir, Path.GetFileName(name));
+
+    private static void TryDelete(string file)
+    {
+        try { File.Delete(file); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 
     /// <summary>
@@ -314,8 +389,10 @@ public sealed class DoorLockService
     public bool DeletePanel(string panelId)
     {
         bool online;
+        string? image;
         lock (_lock)
         {
+            image = _panels.FirstOrDefault(p => p.Id == panelId)?.Image;
             if (_panels.RemoveAll(p => p.Id == panelId) == 0) return false;
             _tasks.Remove(panelId);
             _strikes.Remove(panelId);
@@ -323,6 +400,7 @@ public sealed class DoorLockService
             if (online) _panels.Add(NewPanel(panelId));
             Write(_panelsFile, _panels);
         }
+        if (image is not null) TryDelete(ImageFile(image));
         if (online) PanelChanged?.Invoke(panelId);
         else DashboardChanged?.Invoke();
         return true;
@@ -519,7 +597,7 @@ public sealed class DoorLockService
                 var cls = ClassOf(p);
                 if (cls is null)
                     return new DoorPanelDashboard(p.Id, p.Name, CodeOf(p.Id), online.Contains(p.Id), null, null, null, [], [],
-                        Message: p.Message);
+                        Message: p.Message, Title: p.Title, Image: p.Image);
                 var labels = Labels(cls.Students);
                 var byId = cls.Students.ToDictionary(s => s.Id);
                 var present = p.Present.Where(byId.ContainsKey)
@@ -528,7 +606,7 @@ public sealed class DoorLockService
                     .Select(s => new DoorAttendee(s.Id, s.Name, labels[s.Id]))
                     .OrderBy(s => s.Name, StringComparer.Create(new("pl-PL"), true)).ToList();
                 return new DoorPanelDashboard(p.Id, p.Name, CodeOf(p.Id), online.Contains(p.Id), cls.Id, cls.Name, p.Opened, present, absent,
-                    _tasks.GetValueOrDefault(p.Id), p.Message, LockLeft(p.Id));
+                    _tasks.GetValueOrDefault(p.Id), p.Message, LockLeft(p.Id), p.Title, p.Image);
             }).ToList();
             var classes = _classes.OrderBy(c => c.Name, StringComparer.Create(new("pl-PL"), true))
                 .Select(c => new DoorClassSummary(c.Id, c.Name, c.Students.Count)).ToList();

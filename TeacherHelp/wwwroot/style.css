@@ -1651,6 +1651,25 @@ button.menu-item.danger { color: var(--danger); }
 .door-message-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .door-message-text > div { white-space: pre-line; font-weight: 600; overflow-wrap: anywhere; }
 .door-message-tools { display: flex; gap: 6px; }
+.door-message-text > b { white-space: pre-line; overflow-wrap: anywhere; font-size: 1.05rem; }
+.door-message-thumb { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; flex: none; }
+
+/* Okno komunikatu na panelu: tytuł, tekst, obrazek i podgląd ekranu (wygląd wyświetlacza jak w zamek.css). */
+.door-notice-dialog { max-width: min(94vw, 620px); }
+.door-notice-body { text-align: left; display: grid; gap: 10px; }
+.door-notice-body h2, .door-notice-body > p { text-align: center; }
+.door-notice-field { display: grid; gap: 4px; font-weight: 600; font-size: .95rem; }
+.door-notice-field textarea { min-height: 0; width: 100%; font-weight: 400; }
+.door-notice-image { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.door-notice-label { font-weight: 600; font-size: .95rem; margin-top: 4px; }
+.door-notice-preview {
+  aspect-ratio: 16 / 10; display: flex; flex-direction: column; gap: 3%; padding: 4% 5%;
+  background: #0c1610; border: 4px solid #070a08; border-radius: 12px; box-shadow: inset 0 0 30px rgba(0,0,0,.85);
+  color: #ffb547; text-shadow: 0 0 8px rgba(255,181,71,.5);
+}
+.door-notice-screen { flex: 1; min-height: 0; display: flex; }
+.door-notice-closed { flex: none; text-align: center; font-size: .8rem; font-weight: 600; color: #ff4d4d; text-shadow: 0 0 6px rgba(255,77,77,.5); }
+.door-notice-error { color: var(--danger); margin: 0; min-height: 1.2em; text-align: center; }
 .door-flash {
   padding: 12px 16px; border-radius: 10px; background: var(--done); color: #fff; font-size: 1.15rem;
   animation: door-flash-in .3s ease-out;

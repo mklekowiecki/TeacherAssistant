@@ -34,10 +34,31 @@ internal static class DoorEndpoints
             try { return doors.RenamePanel(id, body.Name) ? Results.NoContent() : Results.NotFound(); }
             catch (ArgumentException e) { return Results.BadRequest(e.Message); }
         });
-        // Komunikat na ekranie zamkniętego panelu; pusty tekst kasuje komunikat.
-        panels.MapPut("/{id}/message", (string id, DoorMessageRequest body, DoorLockService doors) =>
+        // Komunikat na ekranie zamkniętego panelu, ustawiany w całości. JSON { text } – sam tekst (pusty kasuje komunikat);
+        // formularz: title, text, keepImage=1 (zostaje dotychczasowy obrazek) i plik image. Formularz czytamy ręcznie
+        // (bez bindowania IFormFile), żeby nie wymagać tokenów antiforgery.
+        panels.MapPut("/{id}/message", async (string id, HttpRequest request, DoorLockService doors, CancellationToken ct) =>
         {
-            try { return doors.SetMessage(id, body.Text) ? Results.NoContent() : Results.NotFound(); }
+            try
+            {
+                if (!request.HasFormContentType)
+                {
+                    var body = await request.ReadFromJsonAsync<DoorMessageRequest>(ct);
+                    return doors.SetMessage(id, body?.Text) ? Results.NoContent() : Results.NotFound();
+                }
+                var form = await request.ReadFormAsync(ct);
+                DoorImageUpload? image = null;
+                if (form.Files.GetFile("image") is { } file)
+                {
+                    if (file.Length > DoorLockService.MaxImageBytes)
+                        return Results.BadRequest($"Obrazek jest za duży (limit {DoorLockService.MaxImageBytes / 1024 / 1024} MB).");
+                    using var buffer = new MemoryStream();
+                    await file.CopyToAsync(buffer, ct);
+                    image = new DoorImageUpload(buffer.ToArray());
+                }
+                var ok = doors.SetMessage(id, form["title"], form["text"], image, form["keepImage"] == "1");
+                return ok ? Results.NoContent() : Results.NotFound();
+            }
             catch (ArgumentException e) { return Results.BadRequest(e.Message); }
         });
         panels.MapDelete("/{id}", (string id, DoorLockService doors) =>
@@ -57,6 +78,22 @@ internal static class DoorEndpoints
             doors.Unmark(id, studentId) ? Results.NoContent() : Results.NotFound());
 
         return secured;
+    }
+
+    /// <summary>
+    /// Obrazek komunikatu dla tabletu przy drzwiach (bez logowania – nazwa jest losowa i ważna, dopóki wisi komunikat).
+    /// Plik pod daną nazwą się nie zmienia, więc tablet może go trzymać w pamięci podręcznej.
+    /// </summary>
+    public static IEndpointRouteBuilder MapDoorPublicEndpoints(this IEndpointRouteBuilder app)
+    {
+        app.MapGet("/api/door/images/{name}", (string name, HttpContext ctx, DoorLockService doors) =>
+        {
+            if (doors.Image(name) is not { } image) return Results.NotFound();
+            ctx.Response.Headers.XContentTypeOptions = "nosniff";
+            ctx.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
+            return Results.File(image.Path, image.ContentType);
+        });
+        return app;
     }
 
     private static IResult Save(Func<DoorClass?> save)

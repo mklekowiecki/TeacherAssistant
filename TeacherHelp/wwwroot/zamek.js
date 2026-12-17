@@ -2,10 +2,13 @@
 // odpowiedzi stuka swoje imię, a nauczyciel widzi na pilocie, kto wszedł. Bez połączenia albo przy zamkniętym
 // wejściu panel pokazuje „Zamek nieczynny”. Panel przedstawia się serwerowi identyfikatorem z localStorage.
 import { generate, isCorrect, fmt } from "./zamek-zadania.js";
+import { renderNotice, fitNotice, hasNotice, imageUrl } from "./zamek-komunikat.js";
 
 const BROWSER_KEY = "teacherHelp.doorPanel";
-// Ostatni komunikat nauczyciela – panel pokazuje go też bez połączenia z serwerem.
-const MESSAGE_KEY = "teacherHelp.doorPanel.message";
+// Ostatni komunikat nauczyciela ({ title, text, image }) – panel pokazuje go też bez połączenia z serwerem.
+// Dawniej sam tekst pod kluczem OLD_MESSAGE_KEY.
+const NOTICE_KEY = "teacherHelp.doorPanel.notice";
+const OLD_MESSAGE_KEY = "teacherHelp.doorPanel.message";
 const MAX_INPUT = 8;
 const NAMES_TIMEOUT_MS = 30_000;
 const OPEN_MS = 3_500;
@@ -33,7 +36,8 @@ let task = null;
 let input = "";
 let busy = false;      // trwa komunikat (błąd / drzwi otwarte) – klawiatura nie reaguje
 let namesTimer = 0;
-let message = storageGet(MESSAGE_KEY) || null; // komunikat na ekranie „nieczynny”
+let notice = loadNotice(); // komunikat na ekranie „nieczynny”: { title, text, image } albo null
+let imageFailed = false;  // obrazek komunikatu się nie wczytał (np. restart bez sieci) – pokazujemy sam napis
 // Kara za zbyt szybkie zgadywanie (liczy ją serwer): czas namysłu mierzymy od chwili, gdy można odpowiadać.
 let readyAt = performance.now();
 let lockUntil = 0;     // performance.now() końca kary; 0 – bez kary
@@ -76,38 +80,35 @@ function renderHeader() {
 
 function renderOff() {
   $("off-reason").textContent = !online ? "Brak połączenia z serwerem…" : "Poczekaj, aż nauczyciel otworzy wejście";
-  const text = message;
-  $("lcd-off").classList.toggle("has-message", !!text);
-  $("off-message").classList.toggle("hidden", !text);
-  const span = document.createElement("span");
-  span.textContent = text ?? "";
-  $("off-message").replaceChildren(span);
-  if (text) fitMessage();
+  const shown = notice && {
+    title: notice.title, text: notice.text,
+    src: notice.image && !imageFailed ? imageUrl(notice.image) : null,
+  };
+  const visible = hasNotice(shown);
+  $("lcd-off").classList.toggle("has-message", visible);
+  $("off-message").classList.toggle("hidden", !visible);
+  // Obrazek się nie wczytał: zostaje sam napis, a bez napisu – zwykłe „Zamek nieczynny”.
+  renderNotice($("off-notice"), visible ? shown : {}, { onImageError: () => { imageFailed = true; renderOff(); } });
 }
+addEventListener("resize", () => fitNotice($("off-notice")));
 
-// Komunikat ma być jak największy, ale cały na ekranie: szukamy połówkowo największej czcionki, która się mieści.
-function fitMessage() {
-  const box = $("off-message");
-  const span = box.firstElementChild;
-  if (!span || box.classList.contains("hidden") || !box.clientHeight) return;
-  box.classList.remove("squeezed");
-  // Za długie słowo wystaje z napisu w bok (scrollWidth), za dużo wierszy – z ramki w dół.
-  const fits = () => span.scrollWidth <= span.clientWidth && span.offsetHeight <= box.clientHeight;
-  let lo = 12, hi = Math.max(lo, Math.min(box.clientHeight, 220));
-  while (hi - lo > 1) {
-    const mid = Math.floor((lo + hi) / 2);
-    box.style.fontSize = `${mid}px`;
-    if (fits()) lo = mid; else hi = mid;
-  }
-  box.style.fontSize = `${lo}px`;
-  if (!fits()) box.classList.add("squeezed");
+function loadNotice() {
+  try {
+    const saved = JSON.parse(storageGet(NOTICE_KEY));
+    if (saved && typeof saved === "object") return saved;
+  } catch { /* uszkodzony zapis */ }
+  const old = storageGet(OLD_MESSAGE_KEY);
+  return old ? { title: null, text: old, image: null } : null;
 }
-addEventListener("resize", fitMessage);
 
 // Komunikat z serwera zapamiętujemy, żeby został na ekranie po utracie połączenia (albo restarcie tabletu).
-function rememberMessage(next) {
-  message = next?.message || null;
-  if (message) storageSet(MESSAGE_KEY, message); else storageRemove(MESSAGE_KEY);
+function rememberNotice(next) {
+  const fresh = next && (next.title || next.message || next.image)
+    ? { title: next.title || null, text: next.message || null, image: next.image || null } : null;
+  imageFailed = false; // z połączeniem obrazek znów ma szansę się wczytać
+  notice = fresh;
+  storageRemove(OLD_MESSAGE_KEY);
+  if (notice) storageSet(NOTICE_KEY, JSON.stringify(notice)); else storageRemove(NOTICE_KEY);
 }
 
 function newTask() {
@@ -156,7 +157,7 @@ function renderNames() {
 function apply(next) {
   const wasOpen = !!(view?.open && online);
   view = next;
-  if (online) rememberMessage(view);
+  if (online) rememberNotice(view);
   renderHeader();
   const open = !!(view?.open && online);
   if (!open) {

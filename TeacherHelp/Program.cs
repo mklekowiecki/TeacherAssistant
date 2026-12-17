@@ -186,6 +186,8 @@ secured.MapDoorMonitorEndpoints();
 app.MapBellEndpoints();
 // Szachy 3D: lista kompletnych zestawów i modele bez logowania – gra na tablicy działa jak inne gry.
 app.MapChessPublicEndpoints();
+// Obrazek komunikatu na zamkniętym panelu Zamka – tablet przy drzwiach działa bez logowania.
+app.MapDoorPublicEndpoints();
 
 // Pliki i obrazki lekcji â€“ adresy bez pokoju, bez wymogu logowania (uczeÅ„ podaje token).
 app.MapLessonFileEndpoints();

@@ -23,11 +23,13 @@ let onUnauthorized = () => {};
 export function setUnauthorizedHandler(handler) { onUnauthorized = handler; }
 export function unauthorized() { return onUnauthorized(); }
 
+// body: obiekt (wysyłany jako JSON) albo FormData (formularz z plikami – typ ustawia przeglądarka).
 export async function api(method, url, body) {
+  const form = body instanceof FormData;
   const res = await fetch(url, {
     method,
-    headers: body === undefined ? {} : { "Content-Type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    headers: body === undefined || form ? {} : { "Content-Type": "application/json" },
+    body: body === undefined || form ? body : JSON.stringify(body),
   });
   if (res.status === 401) {
     await unauthorized();

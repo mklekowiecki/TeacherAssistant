@@ -2,9 +2,12 @@
 // lista nieobecnych) i klasy (lista uczniów + ustawienia generatora zadań). #zamek – pilot, #zamek/klasa/<id|nowa> – edycja klasy.
 import { $, el, api, dashboardHub, setTileInfo, studentBase, emptyState } from "./teacher-common.js";
 import { TOPICS, generate, fmt } from "./zamek-zadania.js";
+import { renderNotice, fitNotice, imageUrl, TITLE_MAX, TEXT_MAX } from "./zamek-komunikat.js";
 
 const FLASH_MS = 4000;
-const MESSAGE_MAX = 200; // jak DoorLockService.MaxMessageLength
+// Zdjęcie z aparatu (kilka MB) zmniejszamy w przeglądarce, zanim trafi na serwer i tablet.
+const IMAGE_SIDE = 1280;
+const IMAGE_MAX_BYTES = 3 * 1024 * 1024; // jak DoorLockService.MaxImageBytes
 const RANGES = [20, 100, 1000, 10000];
 
 let last = { panels: [], classes: [] };
@@ -170,27 +173,132 @@ setInterval(() => {
   }
 }, 1000);
 
-// Komunikat na ekranie zamkniętego panelu („Dzisiaj mamy Dzień Matki!”) – wisi, dopóki go nie skasujemy.
+// Komunikat na ekranie zamkniętego panelu (tytuł, tekst, obrazek) – wisi, dopóki go nie skasujemy.
 function messageRow(p) {
-  const set = el("button", { type: "button", className: "secondary", textContent: p.message ? "Zmień" : "📢 Komunikat na panelu" });
-  set.addEventListener("click", async () => {
-    const text = await ui.prompt(
-      `Komunikat na panelu ${p.name}\nPokazuje się dużym napisem, gdy wejście jest zamknięte. Wisi, dopóki go nie skasujesz. Ctrl+Enter – zapisz.`,
-      p.message ?? "", { yes: "Pokaż na panelu", multiline: true, maxLength: MESSAGE_MAX });
-    if (text === null) return;
-    try { await api("PUT", `api/teacher/door/panels/${p.id}/message`, { text }); } catch (e) { ui.toast(e.message, "error"); }
-  });
-  if (!p.message) return el("div", { className: "door-message-row" }, set);
+  const has = !!(p.title || p.message || p.image);
+  const set = el("button", { type: "button", className: "secondary", textContent: has ? "Zmień" : "📢 Komunikat na panelu" });
+  set.addEventListener("click", () => editNotice(p));
+  if (!has) return el("div", { className: "door-message-row" }, set);
   const clear = el("button", { type: "button", className: "btn-ghost", textContent: "Skasuj" });
   clear.addEventListener("click", async () => {
     try { await api("PUT", `api/teacher/door/panels/${p.id}/message`, { text: "" }); } catch (e) { ui.toast(e.message, "error"); }
   });
+  const thumb = p.image ? [el("img", { className: "door-message-thumb", src: imageUrl(p.image), alt: "" })] : [];
   return el("div", { className: "door-message-row has-message" },
-    el("span", { className: "door-message-icon", textContent: "📢" }),
+    ...(thumb.length ? thumb : [el("span", { className: "door-message-icon", textContent: "📢" })]),
     el("div", { className: "door-message-text" },
-      el("div", { textContent: p.message }),
+      ...(p.title ? [el("b", { textContent: p.title })] : []),
+      ...(p.message ? [el("div", { textContent: p.message })] : []),
+      ...(!p.title && !p.message ? [el("div", { className: "muted", textContent: "Sam obrazek" })] : []),
       ...(p.classId ? [el("small", { className: "muted", textContent: "Schowany, dopóki wejście jest otwarte." })] : [])),
     el("div", { className: "door-message-tools" }, set, clear));
+}
+
+// Okno komunikatu: tytuł, tekst i obrazek z komputera, z podglądem ekranu panelu. Zapis wysyła całość naraz.
+function editNotice(p) {
+  // Obrazek: dotychczasowy z serwera (keep), nowy z dysku (blob, już zmniejszony) albo żaden.
+  let image = p.image ? { keep: true, src: imageUrl(p.image) } : null;
+
+  const field = (label, value, max, rows) => {
+    const area = el("textarea", { rows, maxLength: max, value: value ?? "", className: "ui-dialog-input" });
+    return { area, label: el("label", { className: "door-notice-field" }, el("span", { textContent: label }), area) };
+  };
+  const title = field("Tytuł – duży napis (może mieć kilka wierszy)", p.title, TITLE_MAX, 2);
+  const text = field("Tekst – mniejszy, pod tytułem (bez tytułu – duży)", p.message, TEXT_MAX, 3);
+  const file = el("input", { type: "file", accept: "image/png,image/jpeg,image/webp", className: "hidden" });
+  const pick = el("button", { type: "button", className: "secondary", textContent: "🖼 Wybierz obrazek…" });
+  const drop = el("button", { type: "button", className: "btn-ghost", textContent: "Usuń obrazek" });
+  const imageInfo = el("span", { className: "muted" });
+  const screen = el("div");
+  const preview = el("div", { className: "door-notice-preview", ariaLabel: "Podgląd ekranu panelu" },
+    el("div", { className: "door-notice-screen" }, screen),
+    el("div", { className: "door-notice-closed", textContent: "🔒 Zamek nieczynny" }));
+  const error = el("p", { className: "door-notice-error", role: "alert" });
+  const cancel = el("button", { type: "button", className: "secondary", textContent: "Anuluj" });
+  const save = el("button", { type: "submit", textContent: "Pokaż na panelu" });
+
+  const form = el("form", { className: "confirm-body door-notice-body" },
+    el("h2", { textContent: `Komunikat na panelu ${p.name}` }),
+    el("p", { className: "muted", textContent: "Pokazuje się, gdy wejście jest zamknięte. Wisi, dopóki go nie skasujesz. Ctrl+Enter – zapisz." }),
+    title.label, text.label,
+    el("div", { className: "door-notice-image" }, pick, drop, imageInfo, file),
+    el("div", { className: "door-notice-label", textContent: "Podgląd" }), preview,
+    error,
+    el("div", { className: "confirm-actions" }, cancel, save));
+  const dlg = el("dialog", { className: "confirm door-notice-dialog" }, form);
+  document.body.append(dlg);
+
+  const update = () => {
+    drop.classList.toggle("hidden", !image);
+    imageInfo.textContent = image ? (image.keep ? "obrazek na panelu" : image.name) : "bez obrazka";
+    renderNotice(screen, { title: title.area.value.trim(), text: text.area.value.trim(), src: image?.src });
+  };
+  const resize = () => fitNotice(screen);
+  title.area.addEventListener("input", update);
+  text.area.addEventListener("input", update);
+  pick.addEventListener("click", () => file.click());
+  drop.addEventListener("click", () => { image = null; update(); });
+  file.addEventListener("change", async () => {
+    const chosen = file.files[0];
+    file.value = "";
+    if (!chosen) return;
+    error.textContent = "";
+    try {
+      const blob = await shrinkImage(chosen);
+      if (image?.blob) URL.revokeObjectURL(image.src);
+      image = { blob, name: chosen.name, src: URL.createObjectURL(blob) };
+      update();
+    } catch (e) {
+      error.textContent = e.message;
+    }
+  });
+  form.addEventListener("keydown", ev => {
+    if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); form.requestSubmit(); }
+  });
+  cancel.addEventListener("click", () => dlg.close());
+  form.addEventListener("submit", async ev => {
+    ev.preventDefault();
+    const body = new FormData();
+    body.append("title", title.area.value);
+    body.append("text", text.area.value);
+    if (image?.keep) body.append("keepImage", "1");
+    if (image?.blob) body.append("image", image.blob, image.blob.type === "image/png" ? "obrazek.png" : "obrazek.jpg");
+    save.disabled = true;
+    error.textContent = "";
+    try {
+      await api("PUT", `api/teacher/door/panels/${p.id}/message`, body);
+      dlg.close();
+    } catch (e) {
+      error.textContent = e.message;
+      save.disabled = false;
+    }
+  });
+  addEventListener("resize", resize);
+  dlg.addEventListener("close", () => {
+    removeEventListener("resize", resize);
+    if (image?.blob) URL.revokeObjectURL(image.src);
+    dlg.remove();
+  });
+  dlg.showModal();
+  update(); // po showModal – dopasowanie czcionek potrzebuje widocznego podglądu
+  title.area.focus();
+}
+
+// Obrazek z dysku → najwyżej IMAGE_SIDE px na dłuższym boku. PNG zostaje PNG (przezroczystość), reszta – JPEG;
+// za duży PNG też idzie jako JPEG (na ciemnym ekranie panelu czarne tło w miejscu przezroczystego nie przeszkadza).
+async function shrinkImage(file) {
+  let bitmap;
+  try { bitmap = await createImageBitmap(file); }
+  catch { throw new Error("Tego pliku nie da się otworzyć jako obrazka (obsługiwane: JPEG, PNG, WebP)."); }
+  const scale = Math.min(1, IMAGE_SIDE / Math.max(bitmap.width, bitmap.height));
+  const canvas = el("canvas", { width: Math.round(bitmap.width * scale), height: Math.round(bitmap.height * scale) });
+  canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  const encode = (type, quality) => new Promise(resolve => canvas.toBlob(resolve, type, quality));
+  let blob = file.type === "image/png" ? await encode("image/png") : null;
+  if (!blob || blob.size > IMAGE_MAX_BYTES) blob = await encode("image/jpeg", 0.85);
+  if (!blob || blob.size > IMAGE_MAX_BYTES) throw new Error("Obrazek jest za duży nawet po zmniejszeniu.");
+  return blob;
 }
 
 function onEntered(panelId, label) {

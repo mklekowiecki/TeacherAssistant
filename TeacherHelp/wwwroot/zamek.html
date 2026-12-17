@@ -8,6 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>Zamek szyfrowy</title>
   <link rel="stylesheet" href="zamek.css">
+  <link rel="stylesheet" href="zamek-komunikat.css">
 </head>
 <body>
   <!-- Panel przy drzwiach na całym ekranie poziomego tabletu: wyświetlacz po lewej, klawiatura jak w domofonie po prawej. -->
@@ -22,8 +23,8 @@
     <!-- Wejście zamknięte albo brak połączenia -->
     <section id="screen-off" class="screen">
       <div id="lcd-off" class="lcd lcd-off lcd-full">
-        <!-- Komunikat nauczyciela („Dzisiaj mamy Dzień Matki!”) – wtedy główny napis, a „nieczynny” maleje. -->
-        <div id="off-message" class="lcd-message hidden"></div>
+        <!-- Komunikat nauczyciela (tytuł, tekst, obrazek – zamek-komunikat.js) – wtedy główny napis, a „nieczynny” maleje. -->
+        <div id="off-message" class="lcd-message hidden"><div id="off-notice"></div></div>
         <svg class="lock" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
         <div class="lcd-huge">LOCKED</div>
         <div class="lcd-big lcd-closed">Zamek nieczynny</div>
