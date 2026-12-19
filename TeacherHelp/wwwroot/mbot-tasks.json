@@ -7,6 +7,13 @@
    "description": "Jedź prosto i zatrzymaj się 5–15 cm przed ścianą, nie dotykając jej. Ściana stoi w różnych odległościach – program musi mierzyć, a nie liczyć centymetry na sztywno.",
    "hint": "mbuild.ultrasonic2.get(), mbot2.forward(), pętla while, mbot2.EM_stop()",
    "timeLimit": 30,
+   "presses": [
+    {
+     "t": 0.5,
+     "button": "a",
+     "dur": 0.2
+    }
+   ],
    "goals": [
     {
      "type": "stop_before",
@@ -101,6 +108,13 @@
    "description": "Przejedź po kwadracie o boku 40 cm i zatrzymaj się tam, skąd ruszyłeś (najwyżej 3 cm od startu).",
    "hint": "pętla for, mbot2.straight(), mbot2.turn()",
    "timeLimit": 30,
+   "presses": [
+    {
+     "t": 0.5,
+     "button": "a",
+     "dur": 0.2
+    }
+   ],
    "goals": [
     {
      "type": "end_near_start",
@@ -428,6 +442,13 @@
    "description": "Czujnik Quad RGB jest z przodu. Podjedź do przeszkody, sprawdź jej kolor i skręć: przy czerwonej w lewo, przy niebieskiej w prawo. Potem przejedź 50 cm i stań na żółtym polu (fioletowego nie dotykaj).",
    "hint": "mbuild.ultrasonic2.get(), mbuild.quad_rgb_sensor.get_color_sta('L1'), if / elif, mbot2.turn(), mbot2.straight()",
    "timeLimit": 30,
+   "presses": [
+    {
+     "t": 0.5,
+     "button": "a",
+     "dur": 0.2
+    }
+   ],
    "goals": [
     {
      "type": "no_collision"
@@ -531,6 +552,13 @@
    "description": "Jedź prosto, aż czujnik pod spodem zobaczy zielone pole. Zatrzymaj się na nim, zapal diody na zielono i wyświetl napis META. Żółte pole po drodze nie jest metą.",
    "hint": "mbuild.quad_rgb_sensor.get_color_sta('L1'), mbot2.EM_stop(), cyberpi.led.on(), cyberpi.console.println()",
    "timeLimit": 30,
+   "presses": [
+    {
+     "t": 0.5,
+     "button": "a",
+     "dur": 0.2
+    }
+   ],
    "goals": [
     {
      "type": "reach_zone",

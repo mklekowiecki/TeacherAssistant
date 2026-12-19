@@ -303,7 +303,8 @@ Protokół z gotowymi programami do wgrania, wyniki wpisywane w formularz:
   `end_near_start {maxDist, minDistance}`; `finish {max}` (program się skończył);
   `display_shows {text}` (tekst na ekranie CyberPi, bez wielkości liter); `led_color {color}` (wszystkie zapalone diody).
 - Przebieg kończy się, gdy program się skończył i robot stoi, albo po `timeLimit`. `presses` naciska przyciski
-  CyberPi w zadanym czasie (np. start po A).
+  CyberPi w zadanym czasie. Wszystkie wbudowane zadania naciskają A po 0,5 s, żeby program czekający na A ruszył;
+  we własnych zadaniach trzeba to dopisać.
 - Zadania z rozgałęzieniem: każdy wariant ma inną planszę (np. kolor przeszkody i położenie pól się zamieniają),
   więc program „zawsze w lewo” zalicza tylko część wariantów.
 
