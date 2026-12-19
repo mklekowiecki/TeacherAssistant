@@ -1,0 +1,387 @@
+{
+  "_comment": "Opis podstawowego API mBot2/CyberPi dla symulatora (docs/mbot2-symulator.md). Źródła: przykłady MicroPython z github.com/PerfecXX/mBot2 i instrukcja Pythona Makeblocka (mb10132). verified=false: sygnatura/zakres do sprawdzenia na robocie – błędy argumentów pokazujemy wtedy tylko jako ostrzeżenia.",
+  "modules": {
+    "cyberpi": "Sterownik CyberPi: ekran, diody, przyciski, dźwięk, czujniki",
+    "mbot2": "Podwozie mBot2: jazda i silniki",
+    "mbuild": "Moduły mBuild: czujnik ultradźwiękowy, czujnik Quad RGB",
+    "event": "Zdarzenia: start programu, naciśnięcie przycisku",
+    "time": "Czekanie",
+    "math": "Funkcje matematyczne (moduł standardowy)",
+    "random": "Liczby losowe (moduł standardowy)"
+  },
+  "namespaces": {
+    "cyberpi.console": "Tekst na ekranie CyberPi (jak konsola)",
+    "cyberpi.display": "Ekran CyberPi – etykiety w wybranym miejscu",
+    "cyberpi.led": "5 diod RGB na CyberPi",
+    "cyberpi.audio": "Głośnik CyberPi",
+    "cyberpi.controller": "Przyciski A, B i joystick",
+    "cyberpi.timer": "Stoper",
+    "mbuild.ultrasonic2": "Czujnik ultradźwiękowy (odległość)",
+    "mbuild.quad_rgb_sensor": "Czujnik Quad RGB (linia i kolor) – 4 sondy L2, L1, R1, R2"
+  },
+  "aliases": {
+    "cyberpi.mbot2": "mbot2",
+    "cyberpi.ultrasonic2": "mbuild.ultrasonic2",
+    "cyberpi.quad_rgb_sensor": "mbuild.quad_rgb_sensor"
+  },
+  "allowedImports": ["cyberpi", "mbot2", "mbuild", "event", "time", "math", "random"],
+  "colors": ["black", "white", "red", "yellow", "green", "cyan", "blue", "purple"],
+  "polishColors": {
+    "czarny": "black", "biały": "white", "bialy": "white", "czerwony": "red", "żółty": "yellow", "zolty": "yellow",
+    "zielony": "green", "błękitny": "cyan", "niebieski": "blue", "fioletowy": "purple", "purpurowy": "purple"
+  },
+  "groups": ["Jazda", "Silniki", "Odległość", "Linia", "Kolor", "Ekran", "Diody", "Dźwięk", "Przyciski", "Czujniki CyberPi", "Czekanie i czas", "Zdarzenia"],
+  "functions": [
+    {
+      "name": "mbot2.forward", "group": "Jazda", "verified": true, "motion": "timed",
+      "desc": "Jedź do przodu. Z czasem – jedzie tyle sekund i staje. Bez czasu – jedzie, aż go zatrzymasz.",
+      "params": [
+        { "name": "speed", "type": "num", "min": -200, "max": 200, "desc": "prędkość w obr./min (ujemna = do tyłu)" },
+        { "name": "run_time", "type": "num", "min": 0, "opt": true, "desc": "czas jazdy w sekundach" }
+      ],
+      "snippet": "mbot2.forward(50, 1)"
+    },
+    {
+      "name": "mbot2.backward", "group": "Jazda", "verified": true, "motion": "timed",
+      "desc": "Jedź do tyłu. Z czasem – tyle sekund, bez czasu – aż go zatrzymasz.",
+      "params": [
+        { "name": "speed", "type": "num", "min": -200, "max": 200, "desc": "prędkość w obr./min" },
+        { "name": "run_time", "type": "num", "min": 0, "opt": true, "desc": "czas jazdy w sekundach" }
+      ],
+      "snippet": "mbot2.backward(50, 1)"
+    },
+    {
+      "name": "mbot2.straight", "group": "Jazda", "verified": true,
+      "desc": "Przejedź podaną liczbę centymetrów (ujemna = do tyłu). Program czeka, aż robot dojedzie.",
+      "params": [
+        { "name": "distance", "type": "num", "kwUnknown": true, "desc": "dystans w cm" },
+        { "name": "speed", "type": "num", "min": 0, "max": 200, "opt": true, "def": 50, "desc": "prędkość w obr./min" }
+      ],
+      "snippet": "mbot2.straight(20)"
+    },
+    {
+      "name": "mbot2.turn", "group": "Jazda", "verified": true,
+      "desc": "Obróć się w miejscu o kąt w stopniach: dodatni w prawo, ujemny w lewo. Program czeka na koniec obrotu.",
+      "params": [
+        { "name": "angle", "type": "num", "kwUnknown": true, "desc": "kąt w stopniach" },
+        { "name": "speed", "type": "num", "min": 0, "max": 200, "opt": true, "def": 50, "desc": "prędkość w obr./min" }
+      ],
+      "snippet": "mbot2.turn(90)"
+    },
+    {
+      "name": "mbot2.turn_left", "group": "Jazda", "verified": true, "motion": "timed",
+      "desc": "Kręć się w lewo w miejscu. Z czasem – tyle sekund, bez czasu – aż go zatrzymasz.",
+      "params": [
+        { "name": "speed", "type": "num", "min": -200, "max": 200, "desc": "prędkość w obr./min" },
+        { "name": "run_time", "type": "num", "min": 0, "opt": true, "desc": "czas w sekundach" }
+      ],
+      "snippet": "mbot2.turn_left(50, 1)"
+    },
+    {
+      "name": "mbot2.turn_right", "group": "Jazda", "verified": true, "motion": "timed",
+      "desc": "Kręć się w prawo w miejscu. Z czasem – tyle sekund, bez czasu – aż go zatrzymasz.",
+      "params": [
+        { "name": "speed", "type": "num", "min": -200, "max": 200, "desc": "prędkość w obr./min" },
+        { "name": "run_time", "type": "num", "min": 0, "opt": true, "desc": "czas w sekundach" }
+      ],
+      "snippet": "mbot2.turn_right(50, 1)"
+    },
+    {
+      "name": "mbot2.EM_stop", "group": "Jazda", "verified": true, "stop": true,
+      "desc": "Zatrzymaj silniki kół.",
+      "params": [
+        { "name": "port", "type": "str", "values": ["all", "EM1", "EM2"], "opt": true, "def": "all", "desc": "który silnik: \"all\", \"EM1\" albo \"EM2\"" }
+      ],
+      "snippet": "mbot2.EM_stop(\"all\")"
+    },
+    {
+      "name": "mbot2.drive_power", "group": "Silniki", "verified": false, "motion": "always",
+      "desc": "Ustaw moc kół (−100…100) i jedź, aż zmienisz. Uwaga: prawe koło ma odwrotny znak – jazda prosto to drive_power(50, -50).",
+      "params": [
+        { "name": "left", "type": "num", "min": -100, "max": 100, "kwUnknown": true, "desc": "moc lewego koła (EM1)" },
+        { "name": "right", "type": "num", "min": -100, "max": 100, "kwUnknown": true, "desc": "moc prawego koła (EM2)" }
+      ],
+      "snippet": "mbot2.drive_power(50, -50)"
+    },
+    {
+      "name": "mbot2.drive_speed", "group": "Silniki", "verified": false, "motion": "always",
+      "desc": "Ustaw prędkość każdego koła w obr./min i jedź, aż zmienisz. Kierunek kół – do sprawdzenia na robocie.",
+      "params": [
+        { "name": "em1", "type": "num", "min": -200, "max": 200, "kwUnknown": true, "desc": "prędkość koła EM1" },
+        { "name": "em2", "type": "num", "min": -200, "max": 200, "kwUnknown": true, "desc": "prędkość koła EM2" }
+      ],
+      "snippet": "mbot2.drive_speed(50, -50)"
+    },
+    {
+      "name": "mbuild.ultrasonic2.get", "group": "Odległość", "verified": true,
+      "desc": "Odległość do przeszkody przed robotem w centymetrach.",
+      "params": [ { "name": "index", "type": "num", "min": 1, "max": 8, "opt": true, "def": 1, "desc": "numer czujnika (zwykle 1)" } ],
+      "returns": "liczba – centymetry",
+      "snippet": "mbuild.ultrasonic2.get(1)"
+    },
+    {
+      "name": "mbuild.quad_rgb_sensor.is_line", "group": "Linia", "verified": true,
+      "desc": "Czy sonda widzi linię? Zwraca True albo False.",
+      "params": [
+        { "name": "ch", "type": "str", "values": ["L2", "L1", "R1", "R2"], "ci": true, "desc": "sonda: \"L2\", \"L1\", \"R1\" albo \"R2\"" },
+        { "name": "index", "type": "num", "min": 1, "max": 8, "opt": true, "def": 1, "desc": "numer czujnika (zwykle 1)" }
+      ],
+      "returns": "True / False",
+      "snippet": "mbuild.quad_rgb_sensor.is_line(\"L1\")"
+    },
+    {
+      "name": "mbuild.quad_rgb_sensor.get_line_sta", "group": "Linia", "verified": false,
+      "desc": "Stan linii wszystkich sond naraz jako jedna liczba (każda sonda to jeden bit).",
+      "params": [
+        { "name": "ch", "type": "str", "values": ["all", "L2", "L1", "R1", "R2"], "ci": true, "opt": true, "def": "all", "desc": "\"all\" albo jedna sonda" },
+        { "name": "index", "type": "num", "min": 1, "max": 8, "opt": true, "def": 1, "desc": "numer czujnika (zwykle 1)" }
+      ],
+      "returns": "liczba",
+      "snippet": "mbuild.quad_rgb_sensor.get_line_sta(\"all\")"
+    },
+    {
+      "name": "mbuild.quad_rgb_sensor.get_ground_sta", "group": "Linia", "verified": false,
+      "desc": "Stan tła (podłoża) wszystkich sond jako jedna liczba.",
+      "params": [
+        { "name": "ch", "type": "str", "values": ["all", "L2", "L1", "R1", "R2"], "ci": true, "opt": true, "def": "all", "desc": "\"all\" albo jedna sonda" },
+        { "name": "index", "type": "num", "min": 1, "max": 8, "opt": true, "def": 1, "desc": "numer czujnika (zwykle 1)" }
+      ],
+      "returns": "liczba",
+      "snippet": "mbuild.quad_rgb_sensor.get_ground_sta(\"all\")"
+    },
+    {
+      "name": "mbuild.quad_rgb_sensor.get_offset_track", "group": "Linia", "verified": true,
+      "desc": "Jak bardzo robot zjechał z linii: od −100 (czujnik na lewo od linii) do 100 (na prawo). 0 = dokładnie na linii.",
+      "params": [ { "name": "index", "type": "num", "min": 1, "max": 8, "opt": true, "def": 1, "desc": "numer czujnika (zwykle 1)" } ],
+      "returns": "liczba −100…100",
+      "snippet": "mbuild.quad_rgb_sensor.get_offset_track()"
+    },
+    {
+      "name": "mbuild.quad_rgb_sensor.get_gray", "group": "Linia", "verified": true,
+      "desc": "Jasność odbitego światła pod sondą: mało na czarnej linii, dużo na białym.",
+      "params": [
+        { "name": "ch", "type": "str", "values": ["L2", "L1", "R1", "R2"], "ci": true, "desc": "sonda" },
+        { "name": "index", "type": "num", "min": 1, "max": 8, "opt": true, "def": 1, "desc": "numer czujnika (zwykle 1)" }
+      ],
+      "returns": "liczba 0…100",
+      "snippet": "mbuild.quad_rgb_sensor.get_gray(\"L1\")"
+    },
+    {
+      "name": "mbuild.quad_rgb_sensor.get_color_sta", "group": "Kolor", "verified": true,
+      "desc": "Nazwa koloru widzianego przez sondę, po angielsku, np. \"red\".",
+      "params": [
+        { "name": "ch", "type": "str", "values": ["L2", "L1", "R1", "R2"], "ci": true, "desc": "sonda" },
+        { "name": "index", "type": "num", "min": 1, "max": 8, "opt": true, "def": 1, "desc": "numer czujnika (zwykle 1)" }
+      ],
+      "returns": "tekst: black, white, red, yellow, green, cyan, blue, purple (lista do potwierdzenia)",
+      "colorResult": true,
+      "snippet": "mbuild.quad_rgb_sensor.get_color_sta(\"L1\")"
+    },
+    {
+      "name": "mbuild.quad_rgb_sensor.get_color", "group": "Kolor", "verified": true,
+      "desc": "Kolor widziany przez sondę jako kod szesnastkowy (hex).",
+      "params": [
+        { "name": "ch", "type": "str", "values": ["L2", "L1", "R1", "R2"], "ci": true, "desc": "sonda" },
+        { "name": "index", "type": "num", "min": 1, "max": 8, "opt": true, "def": 1, "desc": "numer czujnika (zwykle 1)" }
+      ],
+      "returns": "kod koloru",
+      "snippet": "mbuild.quad_rgb_sensor.get_color(\"L1\")"
+    },
+    {
+      "name": "mbuild.quad_rgb_sensor.get_red", "group": "Kolor", "verified": true,
+      "desc": "Ile czerwonego widzi sonda (0…255).",
+      "params": [
+        { "name": "ch", "type": "str", "values": ["L2", "L1", "R1", "R2"], "ci": true, "desc": "sonda" },
+        { "name": "index", "type": "num", "min": 1, "max": 8, "opt": true, "def": 1, "desc": "numer czujnika (zwykle 1)" }
+      ],
+      "returns": "liczba 0…255",
+      "snippet": "mbuild.quad_rgb_sensor.get_red(\"L1\")"
+    },
+    {
+      "name": "mbuild.quad_rgb_sensor.get_green", "group": "Kolor", "verified": true,
+      "desc": "Ile zielonego widzi sonda (0…255).",
+      "params": [
+        { "name": "ch", "type": "str", "values": ["L2", "L1", "R1", "R2"], "ci": true, "desc": "sonda" },
+        { "name": "index", "type": "num", "min": 1, "max": 8, "opt": true, "def": 1, "desc": "numer czujnika (zwykle 1)" }
+      ],
+      "returns": "liczba 0…255",
+      "snippet": "mbuild.quad_rgb_sensor.get_green(\"L1\")"
+    },
+    {
+      "name": "mbuild.quad_rgb_sensor.get_blue", "group": "Kolor", "verified": true,
+      "desc": "Ile niebieskiego widzi sonda (0…255).",
+      "params": [
+        { "name": "ch", "type": "str", "values": ["L2", "L1", "R1", "R2"], "ci": true, "desc": "sonda" },
+        { "name": "index", "type": "num", "min": 1, "max": 8, "opt": true, "def": 1, "desc": "numer czujnika (zwykle 1)" }
+      ],
+      "returns": "liczba 0…255",
+      "snippet": "mbuild.quad_rgb_sensor.get_blue(\"L1\")"
+    },
+    {
+      "name": "mbuild.quad_rgb_sensor.get_light", "group": "Kolor", "verified": true,
+      "desc": "Natężenie światła widziane przez sondę.",
+      "params": [
+        { "name": "ch", "type": "str", "values": ["L2", "L1", "R1", "R2"], "ci": true, "desc": "sonda" },
+        { "name": "index", "type": "num", "min": 1, "max": 8, "opt": true, "def": 1, "desc": "numer czujnika (zwykle 1)" }
+      ],
+      "returns": "liczba",
+      "snippet": "mbuild.quad_rgb_sensor.get_light(\"L1\")"
+    },
+    {
+      "name": "mbuild.quad_rgb_sensor.set_led", "group": "Kolor", "verified": true,
+      "desc": "Włącz doświetlenie czujnika w wybranym kolorze.",
+      "params": [
+        { "name": "color", "type": "str", "valuesFrom": "colors", "opt": true, "def": "white", "desc": "kolor po angielsku, np. \"white\"" },
+        { "name": "index", "type": "num", "min": 1, "max": 8, "opt": true, "def": 1, "desc": "numer czujnika (zwykle 1)" }
+      ],
+      "snippet": "mbuild.quad_rgb_sensor.set_led(color=\"white\")"
+    },
+    {
+      "name": "mbuild.quad_rgb_sensor.off_led", "group": "Kolor", "verified": true,
+      "desc": "Wyłącz doświetlenie czujnika.",
+      "params": [ { "name": "index", "type": "num", "min": 1, "max": 8, "opt": true, "def": 1, "desc": "numer czujnika (zwykle 1)" } ],
+      "snippet": "mbuild.quad_rgb_sensor.off_led()"
+    },
+    {
+      "name": "cyberpi.console.print", "group": "Ekran", "verified": true,
+      "desc": "Wypisz tekst na ekranie (bez przejścia do nowej linii).",
+      "params": [ { "name": "message", "type": "any", "kwUnknown": true, "desc": "tekst lub liczba" } ],
+      "snippet": "cyberpi.console.print(\"Cześć\")"
+    },
+    {
+      "name": "cyberpi.console.println", "group": "Ekran", "verified": true,
+      "desc": "Wypisz tekst na ekranie i przejdź do nowej linii.",
+      "params": [ { "name": "message", "type": "any", "kwUnknown": true, "desc": "tekst lub liczba" } ],
+      "snippet": "cyberpi.console.println(\"Cześć\")"
+    },
+    {
+      "name": "cyberpi.console.clear", "group": "Ekran", "verified": true,
+      "desc": "Wyczyść ekran.",
+      "params": [],
+      "snippet": "cyberpi.console.clear()"
+    },
+    {
+      "name": "cyberpi.display.show_label", "group": "Ekran", "verified": true,
+      "desc": "Pokaż napis w wybranym miejscu ekranu. Ekran ma 128 × 128 punktów; index (0–7) to numer etykiety – nowy napis z tym samym numerem zastępuje stary.",
+      "params": [
+        { "name": "message", "type": "any", "kwUnknown": true, "desc": "tekst lub liczba" },
+        { "name": "size", "type": "num", "values": [12, 16, 24, 32], "opt": true, "def": 16, "desc": "wielkość: 12, 16, 24 albo 32" },
+        { "name": "x", "type": "num", "min": 0, "max": 127, "opt": true, "def": 0, "desc": "położenie od lewej (0–127)" },
+        { "name": "y", "type": "num", "min": 0, "max": 127, "opt": true, "def": 0, "desc": "położenie od góry (0–127)" },
+        { "name": "index", "type": "num", "min": 0, "max": 7, "opt": true, "def": 0, "desc": "numer etykiety (0–7)" }
+      ],
+      "snippet": "cyberpi.display.show_label(\"Cześć\", 16, 0, 0, index=0)"
+    },
+    {
+      "name": "cyberpi.led.on", "group": "Diody", "verified": true,
+      "desc": "Zapal diody kolorem RGB (każda składowa 0–255). id: numer diody 1–5 albo \"all\".",
+      "params": [
+        { "name": "r", "type": "num", "min": 0, "max": 255, "kwUnknown": true, "desc": "czerwony 0–255" },
+        { "name": "g", "type": "num", "min": 0, "max": 255, "kwUnknown": true, "desc": "zielony 0–255" },
+        { "name": "b", "type": "num", "min": 0, "max": 255, "kwUnknown": true, "desc": "niebieski 0–255" },
+        { "name": "id", "type": "any", "values": [1, 2, 3, 4, 5, "all"], "opt": true, "def": "all", "desc": "dioda 1–5 albo \"all\"" }
+      ],
+      "snippet": "cyberpi.led.on(0, 255, 0, id=\"all\")"
+    },
+    {
+      "name": "cyberpi.led.off", "group": "Diody", "verified": true,
+      "desc": "Zgaś diody.",
+      "params": [ { "name": "id", "type": "any", "values": [1, 2, 3, 4, 5, "all"], "opt": true, "def": "all", "desc": "dioda 1–5 albo \"all\"" } ],
+      "snippet": "cyberpi.led.off()"
+    },
+    {
+      "name": "cyberpi.audio.play_tone", "group": "Dźwięk", "verified": true,
+      "desc": "Zagraj dźwięk o podanej częstotliwości (Hz) przez podany czas (s).",
+      "params": [
+        { "name": "frequency", "type": "num", "min": 0, "max": 20000, "kwUnknown": true, "desc": "częstotliwość w Hz, np. 440" },
+        { "name": "t", "type": "num", "min": 0, "kwUnknown": true, "desc": "czas w sekundach" }
+      ],
+      "snippet": "cyberpi.audio.play_tone(440, 0.5)"
+    },
+    {
+      "name": "cyberpi.audio.set_vol", "group": "Dźwięk", "verified": true,
+      "desc": "Ustaw głośność 0–100.",
+      "params": [ { "name": "vol", "type": "num", "min": 0, "max": 100, "kwUnknown": true, "desc": "głośność 0–100" } ],
+      "snippet": "cyberpi.audio.set_vol(50)"
+    },
+    {
+      "name": "cyberpi.controller.is_press", "group": "Przyciski", "verified": true,
+      "desc": "Czy przycisk jest teraz wciśnięty? Zwraca True albo False.",
+      "params": [ { "name": "name", "type": "str", "values": ["a", "b", "up", "down", "left", "right", "middle", "any_direction", "any_button", "any"], "kwUnknown": true, "desc": "\"a\", \"b\", \"up\", \"down\", \"left\", \"right\", \"middle\", \"any_direction\", \"any_button\", \"any\"" } ],
+      "returns": "True / False",
+      "snippet": "cyberpi.controller.is_press(\"a\")"
+    },
+    {
+      "name": "cyberpi.get_brightness", "group": "Czujniki CyberPi", "verified": true,
+      "desc": "Jasność otoczenia (czujnik światła na CyberPi).",
+      "params": [],
+      "returns": "liczba",
+      "snippet": "cyberpi.get_brightness()"
+    },
+    {
+      "name": "cyberpi.get_loudness", "group": "Czujniki CyberPi", "verified": false, "varargs": true,
+      "desc": "Głośność dźwięków w otoczeniu (mikrofon CyberPi).",
+      "params": [],
+      "returns": "liczba",
+      "snippet": "cyberpi.get_loudness()"
+    },
+    {
+      "name": "cyberpi.get_yaw", "group": "Czujniki CyberPi", "verified": true,
+      "desc": "Kąt obrotu robota wokół osi pionowej (w stopniach) – przydaje się do sprawdzania skrętów.",
+      "params": [],
+      "returns": "liczba – stopnie",
+      "snippet": "cyberpi.get_yaw()"
+    },
+    {
+      "name": "cyberpi.get_pitch", "group": "Czujniki CyberPi", "verified": true,
+      "desc": "Pochylenie przód–tył (w stopniach).",
+      "params": [],
+      "returns": "liczba – stopnie",
+      "snippet": "cyberpi.get_pitch()"
+    },
+    {
+      "name": "cyberpi.get_roll", "group": "Czujniki CyberPi", "verified": true,
+      "desc": "Przechylenie na boki (w stopniach).",
+      "params": [],
+      "returns": "liczba – stopnie",
+      "snippet": "cyberpi.get_roll()"
+    },
+    {
+      "name": "cyberpi.reset_yaw", "group": "Czujniki CyberPi", "verified": false,
+      "desc": "Wyzeruj kąt obrotu (yaw).",
+      "params": [],
+      "snippet": "cyberpi.reset_yaw()"
+    },
+    {
+      "name": "time.sleep", "group": "Czekanie i czas", "verified": true, "wait": true,
+      "desc": "Czekaj podaną liczbę sekund (można ułamki, np. 0.5).",
+      "params": [ { "name": "seconds", "type": "num", "min": 0, "kwUnknown": true, "desc": "czas w sekundach" } ],
+      "snippet": "time.sleep(1)"
+    },
+    {
+      "name": "cyberpi.timer.get", "group": "Czekanie i czas", "verified": true,
+      "desc": "Ile sekund minęło od startu lub od ostatniego wyzerowania stopera.",
+      "params": [],
+      "returns": "liczba – sekundy",
+      "snippet": "cyberpi.timer.get()"
+    },
+    {
+      "name": "cyberpi.timer.reset", "group": "Czekanie i czas", "verified": true,
+      "desc": "Wyzeruj stoper.",
+      "params": [],
+      "snippet": "cyberpi.timer.reset()"
+    },
+    {
+      "name": "event.start", "group": "Zdarzenia", "verified": false, "decorator": "bare",
+      "desc": "Dekorator: funkcja pod nim uruchomi się na starcie programu (jak blok „gdy CyberPi startuje”).",
+      "params": [],
+      "snippet": "@event.start\ndef on_start():\n    pass"
+    },
+    {
+      "name": "event.is_press", "group": "Zdarzenia", "verified": false, "decorator": "call",
+      "desc": "Dekorator: funkcja pod nim uruchomi się po naciśnięciu przycisku (jak blok „gdy naciśnięto przycisk”).",
+      "params": [ { "name": "name", "type": "str", "values": ["a", "b", "up", "down", "left", "right", "middle"], "kwUnknown": true, "desc": "przycisk, np. \"a\"" } ],
+      "snippet": "@event.is_press(\"a\")\ndef on_a():\n    pass"
+    }
+  ]
+}
