@@ -3,6 +3,7 @@
 // Lekcja ma pokoje: #lekcja to lista pokoi, #lekcja/<kod> – lekcja w pokoju. Szachy: #szachy/<id> – edycja zestawu figur.
 // Po zalogowaniu wszystkie huby są połączone naraz – kafelki pokazują na żywo stan lekcji i ankiety.
 import { $, setUnauthorizedHandler, setStatusError, resetStatus, setStudentBases, setAddressHandler } from "./teacher-common.js";
+import { loadTiles } from "./teacher-tiles.js";
 import * as lesson from "./teacher-lesson.js";
 import * as survey from "./teacher-survey.js";
 import * as budget from "./teacher-budget.js";
@@ -37,7 +38,7 @@ function route() {
   for (const id of SECTIONS) $(id).classList.toggle("hidden", id !== section);
   $("app-bar").classList.toggle("hidden", !app);
   $("logout").classList.toggle("hidden", !loggedIn);
-  document.title = app ? `${app.title} – nauczyciel` : "Lekcja Informatyki – nauczyciel";
+  document.title = app ? `${app.title} – nauczyciel` : "Pomocnik nauczyciela";
   if (!app) return;
   $("app-title").textContent = app.title;
   renderAddress(app);
@@ -67,8 +68,8 @@ async function loadAddresses() {
 async function enter() {
   loggedIn = true;
   route();
-  // Najpierw adresy dla uczniów – tabele bez uczniów pokazują je w stanie pustym.
-  await loadAddresses();
+  // Najpierw adresy dla uczniów – tabele bez uczniów pokazują je w stanie pustym – i kafelki, na których aplikacje piszą swój stan.
+  await Promise.all([loadAddresses(), loadTiles(Object.keys(APPS))]);
   await Promise.all([lesson.start(), survey.start(), budget.start(), chess.start(), door.start()]).catch(e => setStatusError(e.message));
 }
 
@@ -78,55 +79,6 @@ async function leave() {
   resetStatus();
   route();
 }
-
-// Filtr przedmiotu na ekranie wyboru (jeden naraz), zapamiętany w przeglądarce.
-// Aplikacja może należeć do wielu przedmiotów (data-subjects rozdzielone spacją);
-// kafelek bez data-subjects pasuje do każdego przedmiotu, więc zawsze zostaje widoczny.
-const SUBJECT_KEY = "teacherhelp.subject";
-let subject = "wszystkie";
-const tileSubjects = tile => (tile.dataset.subjects || "").split(/\s+/).filter(Boolean);
-
-function applyFilter() {
-  for (const btn of $("subject-filter").querySelectorAll("button"))
-    btn.setAttribute("aria-pressed", String(btn.dataset.subject === subject));
-  for (const cat of document.querySelectorAll(".app-category")) {
-    let visible = 0;
-    for (const tile of cat.querySelectorAll(".app-tile")) {
-      const subjects = tileSubjects(tile);
-      const show = subject === "wszystkie" || subjects.length === 0 || subjects.includes(subject);
-      tile.classList.toggle("hidden", !show);
-      if (show) visible++;
-    }
-    cat.classList.toggle("hidden", visible === 0);
-  }
-}
-
-$("subject-filter").addEventListener("click", ev => {
-  const value = ev.target.closest("button")?.dataset.subject;
-  if (!value) return;
-  subject = value;
-  applyFilter();
-  try { localStorage.setItem(SUBJECT_KEY, value); } catch { /* bez zapamiętywania */ }
-});
-try {
-  const saved = localStorage.getItem(SUBJECT_KEY);
-  if (saved && $("subject-filter").querySelector(`[data-subject="${saved}"]`)) subject = saved;
-} catch { /* domyślnie wszystkie */ }
-
-// Etykiety przedmiotów na kafelkach – nazwy wzięte z przycisków filtra, żeby nie trzymać ich w dwóch miejscach.
-const subjectNames = Object.fromEntries([...$("subject-filter").querySelectorAll("button")].map(b => [b.dataset.subject, b.textContent]));
-for (const tile of document.querySelectorAll(".app-tile[data-subjects]")) {
-  const tags = document.createElement("span");
-  tags.className = "app-tags";
-  for (const s of tileSubjects(tile)) {
-    const tag = document.createElement("span");
-    tag.className = "app-tag";
-    tag.textContent = subjectNames[s] ?? s;
-    tags.append(tag);
-  }
-  tile.querySelector(".app-name").after(tags);
-}
-applyFilter();
 
 setUnauthorizedHandler(leave);
 setAddressHandler(() => { const app = currentApp(); if (app) renderAddress(app); });

@@ -102,7 +102,7 @@ public sealed record LessonState(
         if (state is null || state.Tasks is null || state.Students is null)
             throw new FormatException("Plik lekcja.json jest niepełny.");
         if (state.Format > CurrentFormat)
-            throw new FormatException("Zapis pochodzi z nowszej wersji programu – zaktualizuj Teacher Help.");
+            throw new FormatException("Zapis pochodzi z nowszej wersji programu – zaktualizuj Pomocnika nauczyciela.");
         return state;
     }
 }

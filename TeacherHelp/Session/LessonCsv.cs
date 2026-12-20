@@ -63,7 +63,7 @@ internal static partial class LessonCsv
         // Polski Excel zapisuje „;”, ale po zapisaniu w innych ustawieniach regionalnych może być „,” lub tabulator.
         var separator = new[] { ';', ',', '\t' }.FirstOrDefault(c => csv.StartsWith("Imię" + c) || csv.StartsWith("Uczeń" + c));
         if (separator == default)
-            throw new FormatException("To nie jest plik wyeksportowany z Teacher Help (pierwsza kolumna powinna nazywać się „Imię”).");
+            throw new FormatException("To nie jest plik wyeksportowany z Pomocnika nauczyciela (pierwsza kolumna powinna nazywać się „Imię”).");
 
         var records = CsvCodec.Parse(csv, separator).Where(r => r.Any(f => f.Trim().Length > 0)).ToList();
         var header = records[0];

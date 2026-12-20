@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Instaluje (lub aktualizuje) aplikację „Lekcja Informatyki” (Teacher Help) na Linuksie:
+# Instaluje (lub aktualizuje) aplikację „Pomocnik nauczyciela” (Teacher Help) na Linuksie:
 #   1. publikuje aplikację z kodu (wymaga .NET 10 SDK) albo bierze gotowy folder --publish-path,
 #      zawsze jako self-contained – na serwerze nie trzeba instalować .NET,
 #   2. tworzy użytkownika systemowego i usługę systemd (start z systemem, restart po awarii),
@@ -198,7 +198,7 @@ CapabilityBoundingSet=CAP_NET_BIND_SERVICE"
 fi
 cat > "$SERVICE_FILE" <<EOF
 [Unit]
-Description=Lekcja Informatyki (Teacher Help)
+Description=Pomocnik nauczyciela (Teacher Help)
 After=network-online.target
 Wants=network-online.target
 

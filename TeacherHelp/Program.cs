@@ -66,6 +66,9 @@ builder.Services.AddSingleton(sp => new DoorLockService(Path.Combine(savesPath, 
 builder.Services.AddHostedService<DoorNotifier>();
 // Dzwonek i monitor Zamka: wspólny schemat godzin lekcji (dzwonek/schemat.json) i ustawienia monitora (zamek/monitor.json).
 builder.Services.AddSingleton(new BellScheduleStore(savesPath));
+// Kafelki ekranu wyboru: lista z programu, zastępowana własnym kafelki.json z katalogu zapisów.
+builder.Services.AddSingleton(new TileCatalog(Path.Combine(AppContext.BaseDirectory, TileCatalog.FileName),
+    Path.Combine(savesPath, TileCatalog.FileName)));
 builder.Services.AddSignalR()
     .AddJsonProtocol(o => o.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services
@@ -182,6 +185,7 @@ teacher.MapTeacherLogin(teacherPassword);
 
 var secured = teacher.MapGroup("").RequireAuthorization();
 secured.MapTeacherInfo(publicUrl);
+secured.MapGet("/tiles", (TileCatalog catalog) => Results.Ok(catalog.Load()));
 // Lekcja w pokoju: {room:room} pasuje tylko do istniejÄ…cego pokoju â€“ nieznany kod daje 404.
 secured.MapRoomEndpoints().MapGroup("/{room:room}").MapLessonEndpoints();
 secured.MapSurveyEndpoints();

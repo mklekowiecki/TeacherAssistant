@@ -271,7 +271,8 @@ main > section, .app-category { animation: section-in .22s ease-out; }
 .app-name { font-size: 1.25rem; font-weight: 700; }
 .app-desc { color: var(--muted); font-size: .95rem; flex: 1; }
 .app-info { font-size: .85rem; font-weight: 600; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
-.app-info:empty { display: none; }
+.app-info:empty, #tiles-error:empty { display: none; }
+.app-site { font-size: .85rem; font-weight: 600; color: var(--accent); }
 .app-info.live { color: var(--done); }
 .app-info.live::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--done); animation: pulse 1.6s ease-in-out infinite; }
 .launcher-hint { margin-top: 20px; }

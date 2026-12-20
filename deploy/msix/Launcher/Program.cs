@@ -9,7 +9,7 @@ using System.Text.Json.Nodes;
 // odinstalowaniu – dlatego ustawienia i zapisy lekcji leżą w %USERPROFILE%\TeacherHelp. Ustawienia (ten sam układ co
 // appsettings.json) trafiają do serwera jako zmienne środowiskowe, więc sam serwer nic o MSIX nie wie.
 Console.OutputEncoding = Encoding.UTF8;
-Console.Title = "Lekcja Informatyki";
+Console.Title = "Pomocnik nauczyciela";
 
 var dir = Environment.GetEnvironmentVariable("TEACHERHELP_HOME") is { Length: > 0 } custom
     ? custom

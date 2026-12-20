@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    Instaluje (lub aktualizuje) aplikację „Lekcja Informatyki” (Teacher Help) na lokalnym IIS.
+    Instaluje (lub aktualizuje) aplikację „Pomocnik nauczyciela” (Teacher Help) na lokalnym IIS.
 
 .DESCRIPTION
     Skrypt:
@@ -217,7 +217,7 @@ Set-ItemProperty "IIS:\Sites\$SiteName" -Name bindings -Value @(@{ protocol = "h
 
 Write-Step "Zapora Windows: port $Port dla sieci lokalnej"
 Remove-NetFirewallRule -Name $FirewallRuleName -ErrorAction SilentlyContinue
-New-NetFirewallRule -Name $FirewallRuleName -DisplayName "Lekcja Informatyki (HTTP $Port)" `
+New-NetFirewallRule -Name $FirewallRuleName -DisplayName "Pomocnik nauczyciela (HTTP $Port)" `
     -Direction Inbound -Protocol TCP -LocalPort $Port -RemoteAddress LocalSubnet -Action Allow | Out-Null
 
 Write-Step "Uruchamianie"

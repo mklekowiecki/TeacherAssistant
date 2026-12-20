@@ -1,6 +1,6 @@
-# Teacher Help
+# Pomocnik nauczyciela
 
-Prosta aplikacja do lekcji w pracowni: nauczyciel zakłada sesję z listą zadań
+Miejsce na szkolne aplikacje i odnośniki do przydatnych stron (w kodzie: Teacher Help). Najważniejsza z aplikacji to Lekcja: nauczyciel zakłada sesję z listą zadań
 i udostępnia pliki, uczniowie w przeglądarce pobierają materiały i klikają kafelki
 zadań, które już zrobili, a nauczyciel na żywo widzi, jaki procent uczniów skończył
 każde zadanie.
@@ -43,7 +43,7 @@ nauczyciela z podstroną (np. `/lekcja`).
 | Dzwonek (zegar lekcji, tylko nauczyciel) | `http://localhost/dzwonek`     |
 
 Panel nauczyciela sam pokazuje adresy dla uczniów (z adresami kart sieciowych komputera) przy każdej aplikacji.
-Strony ucznia i nauczyciela są podpisane „Lekcja Informatyki” (nagłówki i tytuły kart w `wwwroot/lekcja.html` i `wwwroot/teacher.html`).
+Panel jest podpisany „Pomocnik nauczyciela”, strona ucznia z zadaniami – „Lekcja” (nagłówki i tytuły kart w `wwwroot/teacher.html` i `wwwroot/lekcja.html`).
 Inny port: `"Urls": "http://0.0.0.0:5000"` w `appsettings.json` albo `dotnet run -- --urls http://0.0.0.0:5000`
 (np. gdy port 80 zajmuje już IIS lub inny serwer – wtedy aplikacja nie wystartuje z błędem „address already in use”).
 Uwaga: `dotnet run` bierze adres z profilu w `launchSettings.json` (`applicationUrl`), jeśli go masz –
@@ -70,6 +70,34 @@ dotnet publish -c Release -o C:\TeacherHelp   # cały katalog do skopiowania na 
 
 Hasło zmienia się wtedy w `appsettings.json` leżącym obok exe.
 
+### Kafelki na ekranie wyboru (`kafelki.json`)
+
+Wszystkie kafelki – aplikacje i strony – są w jednym pliku. Listę dostarczaną z programem (`TeacherHelp/kafelki.json`, obok exe)
+aktualizacja podmienia, dlatego własne zmiany rób w kopii: skopiuj plik do katalogu zapisów (`TeacherHelp:SavesPath`,
+domyślnie `%LOCALAPPDATA%/TeacherHelp/zapisy/kafelki.json`). Kopia zastępuje listę w całości, więc kafelki dodane
+w nowszych wersjach trzeba do niej dopisać. Po zmianie wystarczy odświeżyć panel.
+
+```json
+{
+  "nazwa": "Pi-stacja",
+  "adres": "https://pistacja.tv/",
+  "opis": "Bezpłatne wideolekcje",
+  "grupa": "materialy",
+  "przedmioty": ["matematyka", "fizyka"],
+  "ikona": "film",
+  "kolor": "red",
+  "uwagi": "działa bez konta"
+}
+```
+
+- Wymagane: `nazwa`, `adres`, `grupa` (`id` z listy `grupy`; kolejność grup i kafelków jak w pliku).
+- `adres`: strona `https://…`, aplikacja w panelu (`#lekcja`) albo podstrona serwera (`dzwonek`).
+- `przedmioty`: z nich powstaje filtr; kafelek bez przedmiotów widać zawsze.
+- `ikona`: nazwa symbolu z `wwwroot/teacher.html` bez `i-` (np. `film`, `globe`) albo plik z `wwwroot`; domyślnie globus.
+  `kolor`: `blue`, `green`, `amber`, `red`, `teal`, `violet`.
+- Żeby ukryć aplikację, usuń jej kafelek – jej adres dla uczniów działa dalej.
+- Błąd w pliku nie blokuje panelu: widać listę domyślną i komunikat, co poprawić.
+
 ### Zapora sieciowa
 
 Na komputerze nauczyciela trzeba zezwolić na połączenia przychodzące na port 80 – inaczej strona
@@ -86,7 +114,7 @@ New-NetFirewallRule -DisplayName "Teacher Help" -Direction Inbound -Protocol TCP
 instalacja na Windows 11, w PowerShellu administratora: `Add-AppxPackage -Path <plik.msix> -AllowUnsigned`.
 Z `-CertificateThumbprint` pakiet jest podpisany; komputer musi ufać temu certyfikatowi.
 
-- Start z menu Start („Lekcja Informatyki”): pierwsze uruchomienie pyta o hasło, potem otwiera panel. Zamknięcie okna kończy serwer.
+- Start z menu Start („Pomocnik nauczyciela”): pierwsze uruchomienie pyta o hasło, potem otwiera panel. Zamknięcie okna kończy serwer.
 - Ustawienia (hasło, port w `Urls`, `PublicUrl`) i zapisy leżą w `%USERPROFILE%\TeacherHelp` i zostają po odinstalowaniu.
 - Zapora: pakiet zgłasza regułę dla portu 80 w sieciach prywatnych i domenowych; przy innym porcie regułę trzeba dodać samemu.
 
@@ -290,8 +318,8 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 - Wyniki trzymane tylko w pamięci serwera; trwałość = ręczny eksport do pliku, bez historii ankiet.
 
 **Panel nauczyciela**
-- Jedna strona (strona główna `/`, plik `teacher.html`; `/nauczyciel` też działa): wspólne logowanie hasłem, potem wybór aplikacji kafelkami
-  (Lekcja, Co kumam?, Obwód elektryczny, Budżet domowy, Wyścig do 60). Kafelki pokazują na żywo stan aplikacji (np. „Sesja trwa · uczniów: 12”,
+- Jedna strona (strona główna `/`, plik `teacher.html`; `/nauczyciel` też działa): wspólne logowanie hasłem, potem wybór aplikacji albo strony kafelkami
+  (z `kafelki.json`). Kafelki pokazują na żywo stan aplikacji (np. „Sesja trwa · uczniów: 12”,
   „Otwarta · odpowiedzi: 8”), bo po zalogowaniu panel jest połączony ze wszystkimi hubami naraz.
 - Aplikacja jest wybierana adresem (`#lekcja`, `#ankieta`, `#obwod`, `#budzet`, `#wyscig`) – działa „Wstecz” i odświeżenie strony.
   Pasek aplikacji ma powrót do kafelków i adres, który trzeba podać uczniom.
@@ -555,6 +583,7 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 | DELETE | `/api/teacher/rooms/{kod}/students/{id}` | usuń ucznia |
 | PUT    | `/api/teacher/rooms/{kod}/students/{id}/category` `{category}` | grupa ucznia (A/B/C, `null` = bez grupy) |
 | POST   | `/api/teacher/rooms/{kod}/roster` (multipart: `file`) | lista klasy z grupami (CSV `Dane ucznia;Kategoria`) |
+| GET    | `/api/teacher/tiles` | kafelki ekranu wyboru `{list, error}` |
 | GET    | `/api/teacher/addresses` | adresy tego komputera w sieci (dla uczniów); `TeacherHelp:PublicUrl`, jeśli ustawiony |
 | POST   | `/api/teacher/rooms/{kod}/files` (multipart: `files`, `task?`, `categories*`) | udostępnij pliki (bez `task` = materiały ogólne, bez `categories` = wszyscy) |
 | DELETE | `/api/teacher/rooms/{kod}/files/{id}` | usuń plik |

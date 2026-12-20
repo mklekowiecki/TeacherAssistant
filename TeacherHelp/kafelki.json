@@ -1,0 +1,139 @@
+{
+  "grupy": [
+    { "id": "lekcja", "nazwa": "Prowadzenie lekcji" },
+    { "id": "cwiczenia", "nazwa": "Ćwiczenia i symulacje" },
+    { "id": "gry", "nazwa": "Gry" },
+    { "id": "materialy", "nazwa": "Materiały i serwisy" }
+  ],
+  "kafelki": [
+    {
+      "nazwa": "Lekcja",
+      "adres": "#lekcja",
+      "opis": "Zadania do odhaczania, postęp uczniów i pliki do pobrania",
+      "grupa": "lekcja",
+      "ikona": "lekcja",
+      "kolor": "blue"
+    },
+    {
+      "nazwa": "Co kumam?",
+      "adres": "#ankieta",
+      "opis": "Ankieta na koniec lekcji – uczniowie oceniają tematy w skali 1–5",
+      "grupa": "lekcja",
+      "ikona": "frog.svg",
+      "kolor": "green"
+    },
+    {
+      "nazwa": "Zamek szyfrowy",
+      "adres": "#zamek",
+      "opis": "Tablet przy drzwiach: uczeń wchodzi po rozwiązaniu zadania (działania, jednostki), a Ty widzisz, kogo brakuje",
+      "grupa": "lekcja",
+      "ikona": "lock",
+      "kolor": "teal"
+    },
+    {
+      "nazwa": "Dzwonek",
+      "adres": "dzwonek",
+      "opis": "Duży zegar, lekcja czy przerwa (z dyżurami) i sygnał przed końcem lekcji – tylko dla nauczyciela",
+      "grupa": "lekcja",
+      "ikona": "dzwonek",
+      "kolor": "amber",
+      "uwagi": "Otwiera się w nowej karcie · ustawienia w tej przeglądarce"
+    },
+    {
+      "nazwa": "Obwód elektryczny",
+      "adres": "#obwod",
+      "opis": "Symulator do mierzenia napięcia i natężenia – dane do arkusza kalkulacyjnego",
+      "grupa": "cwiczenia",
+      "przedmioty": ["fizyka"],
+      "ikona": "obwod",
+      "kolor": "violet",
+      "uwagi": "Działa bez sesji – wystarczy podać adres"
+    },
+    {
+      "nazwa": "mBot2 – Python",
+      "adres": "#mbot",
+      "opis": "Edytor Pythona dla mBot2: sprawdzanie kodu, symulator robota na planszy z przeszkodami, podpowiedzi i ściąga funkcji",
+      "grupa": "cwiczenia",
+      "przedmioty": ["informatyka"],
+      "ikona": "mbot",
+      "kolor": "teal",
+      "uwagi": "Działa bez sesji – wystarczy podać adres"
+    },
+    {
+      "nazwa": "Stała Kaprekara",
+      "adres": "#kaprekar",
+      "opis": "Odejmowanie pisemne w słupku aż do 6174: sprawdzanie każdego kroku, puchar i liczba kroków",
+      "grupa": "cwiczenia",
+      "przedmioty": ["matematyka"],
+      "ikona": "kaprekar",
+      "kolor": "amber",
+      "uwagi": "Działa bez sesji – wystarczy podać adres"
+    },
+    {
+      "nazwa": "Liczymy z gwiazdkami",
+      "adres": "#liczymy",
+      "opis": "Matematyka kl. 2: cztery działania, zadania tekstowe, zagadki, liczenie pisemne i lekcje krok po kroku",
+      "grupa": "cwiczenia",
+      "przedmioty": ["matematyka"],
+      "ikona": "liczymy",
+      "kolor": "green",
+      "uwagi": "Działa bez sesji – wystarczy podać adres"
+    },
+    {
+      "nazwa": "Budżet domowy",
+      "adres": "#budzet",
+      "opis": "Gra: losowanie sytuacji rodziny i wydarzeń przez 3 miesiące – obliczenia w arkuszu kalkulacyjnym",
+      "grupa": "gry",
+      "przedmioty": ["matematyka", "informatyka"],
+      "ikona": "budzet",
+      "kolor": "green"
+    },
+    {
+      "nazwa": "Wyścig do 60",
+      "adres": "#wyscig",
+      "opis": "Gra powtórkowa na projektor: kostka, plansza i pytania z informatyki dla graczy lub drużyn",
+      "grupa": "gry",
+      "ikona": "wyscig",
+      "kolor": "red",
+      "uwagi": "Działa bez sesji – wystarczy otworzyć"
+    },
+    {
+      "nazwa": "Bitwa na Ćwiartkach",
+      "adres": "statki",
+      "opis": "Gra w statki na tablicę dotykową: matematyka kl. 7, układ współrzędnych od −5 do 5, dwie drużyny",
+      "grupa": "gry",
+      "przedmioty": ["matematyka"],
+      "ikona": "statki",
+      "kolor": "teal",
+      "uwagi": "Otwiera się w nowej karcie · działa bez sesji i bez internetu"
+    },
+    {
+      "nazwa": "Mieszamy barwy",
+      "adres": "barwy",
+      "opis": "Gra na tablicę dotykową: plastyka kl. 4, barwy podstawowe i pochodne – składanie i rozkładanie, dwóch graczy na zmianę",
+      "grupa": "gry",
+      "przedmioty": ["plastyka"],
+      "ikona": "barwy",
+      "kolor": "violet",
+      "uwagi": "Otwiera się w nowej karcie · działa bez sesji i bez internetu"
+    },
+    {
+      "nazwa": "Szachy 3D",
+      "adres": "#szachy",
+      "opis": "Partia na tablicę dotykową figurami, które uczniowie zaprojektowali w 3D – zestawy z plików STL",
+      "grupa": "gry",
+      "przedmioty": ["informatyka"],
+      "ikona": "szachy",
+      "kolor": "amber"
+    },
+    {
+      "nazwa": "Pi-stacja",
+      "adres": "https://pistacja.tv/",
+      "opis": "Bezpłatne wideolekcje zgodne z podstawą programową – szkoła podstawowa, liceum i technikum",
+      "grupa": "materialy",
+      "przedmioty": ["matematyka", "fizyka", "chemia", "biologia", "geografia", "przyroda", "technika", "informatyka"],
+      "ikona": "film",
+      "kolor": "red"
+    }
+  ]
+}

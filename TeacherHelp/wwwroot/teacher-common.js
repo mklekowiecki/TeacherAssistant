@@ -115,6 +115,7 @@ export function resetStatus() {
 // Krótki opis stanu aplikacji na jej kafelku (np. „Sesja trwa · uczniów: 12”).
 export function setTileInfo(app, text, live) {
   const info = $(`tile-info-${app}`);
+  if (!info) return; // kafelka nie ma w kafelki.json
   info.textContent = text;
   info.classList.toggle("live", !!live);
 }

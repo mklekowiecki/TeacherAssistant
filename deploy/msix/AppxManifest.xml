@@ -7,7 +7,7 @@
          IgnorableNamespaces="uap desktop2 rescap">
   <Identity Name="TeacherHelp.LekcjaInformatyki" Publisher="__PUBLISHER__" Version="__VERSION__" ProcessorArchitecture="x64" />
   <Properties>
-    <DisplayName>Lekcja Informatyki</DisplayName>
+    <DisplayName>Pomocnik nauczyciela</DisplayName>
     <PublisherDisplayName>Teacher Help</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
@@ -19,7 +19,7 @@
   </Resources>
   <Applications>
     <Application Id="TeacherHelp" Executable="TeacherHelpLauncher.exe" EntryPoint="Windows.FullTrustApplication">
-      <uap:VisualElements DisplayName="Lekcja Informatyki" Description="Serwer lekcji: zadania, ankieta i gry dla klasy"
+      <uap:VisualElements DisplayName="Pomocnik nauczyciela" Description="Serwer lekcji: zadania, ankieta i gry dla klasy"
                           BackgroundColor="transparent" Square150x150Logo="Assets\Square150.png" Square44x44Logo="Assets\Square44.png" />
     </Application>
   </Applications>
