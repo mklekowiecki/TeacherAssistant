@@ -2,7 +2,8 @@
 # Aktualizuje zainstalowaną aplikację Teacher Help: tylko podmienia pliki w /opt/teacherhelp
 # na te z folderu paczka/ obok skryptu i restartuje usługę. Nie zmienia żadnych ustawień
 # (hasło w appsettings.Production.json, usługa systemd, nginx i zapisy lekcji zostają bez zmian).
-# Pierwsza instalacja: install-linux.sh.
+# Własna lista kafelków (kafelki.json w katalogu zapisów) jest nadpisywana listą z paczki – poprzednia zostaje
+# obok jako kafelki.json.<data>.bak. Pierwsza instalacja: install-linux.sh.
 #
 #   sudo ./upgrade-linux.sh
 #
@@ -29,6 +30,17 @@ cp -a "$SRC/." "$INSTALL_DIR/"
 rm -f "$INSTALL_DIR/web.config"   # tylko dla IIS
 chmod +x "$INSTALL_DIR/TeacherHelp"
 chown -R root:"$NAME" "$INSTALL_DIR"
+
+# Własna lista kafelków zastępuje w całości listę z programu – bez nadpisania nowe kafelki z paczki by się nie pokazały.
+SAVES="$(sed -n 's/.*"SavesPath": *"\([^"]*\)".*/\1/p' "$INSTALL_DIR/appsettings.Production.json" 2>/dev/null | head -1)"
+TILES="${SAVES:-/var/lib/$NAME/zapisy}/kafelki.json"
+if [[ -f "$TILES" ]]; then
+  BACKUP="$TILES.$(date +%Y%m%d-%H%M%S).bak"
+  echo "==> Nadpisywanie listy kafelków $TILES (poprzednia: $BACKUP)"
+  cp -p "$TILES" "$BACKUP"
+  cp "$SRC/kafelki.json" "$TILES"
+  chmod 644 "$TILES"
+fi
 
 echo "==> Uruchamianie usługi $NAME"
 systemctl start "$NAME"

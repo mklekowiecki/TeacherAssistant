@@ -134,6 +134,15 @@
       "przedmioty": ["matematyka", "fizyka", "chemia", "biologia", "geografia", "przyroda", "technika", "informatyka"],
       "ikona": "film",
       "kolor": "red"
+    },
+    {
+      "nazwa": "Wordwall",
+      "adres": "https://wordwall.net/",
+      "opis": "Interaktywne ćwiczenia z gotowych szablonów: quizy, dopasowania, krzyżówki, koło fortuny – na tablicę i dla uczniów",
+      "grupa": "materialy",
+      "ikona": "puzzle",
+      "kolor": "violet",
+      "uwagi": "Tworzenie ćwiczeń wymaga konta (darmowe: do 5 ćwiczeń)"
     }
   ]
 }

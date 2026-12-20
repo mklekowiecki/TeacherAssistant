@@ -21,6 +21,7 @@ public sealed class TileCatalogTests : IDisposable
         Assert.Null(result.Error);
         Assert.Contains(result.List.Tiles, t => t.Address == "#lekcja");
         Assert.Contains(result.List.Tiles, t => t.Address == "https://pistacja.tv/");
+        Assert.Contains(result.List.Tiles, t => t.Address == "https://wordwall.net/");
     }
 
     [Fact]

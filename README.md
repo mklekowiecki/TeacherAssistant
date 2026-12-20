@@ -75,7 +75,7 @@ Hasło zmienia się wtedy w `appsettings.json` leżącym obok exe.
 Wszystkie kafelki – aplikacje i strony – są w jednym pliku. Listę dostarczaną z programem (`TeacherHelp/kafelki.json`, obok exe)
 aktualizacja podmienia, dlatego własne zmiany rób w kopii: skopiuj plik do katalogu zapisów (`TeacherHelp:SavesPath`,
 domyślnie `%LOCALAPPDATA%/TeacherHelp/zapisy/kafelki.json`). Kopia zastępuje listę w całości, więc kafelki dodane
-w nowszych wersjach trzeba do niej dopisać. Po zmianie wystarczy odświeżyć panel.
+w nowszych wersjach trzeba do niej dopisać. Na Linuksie `upgrade-linux.sh` nadpisuje kopię listą z paczki (poprzednia zostaje jako `kafelki.json.<data>.bak`). Po zmianie wystarczy odświeżyć panel.
 
 ```json
 {
@@ -135,8 +135,8 @@ sudo deploy/install-linux.sh --domain lekcja.szkola.pl    # internet: HTTPS z Le
 - Pliki: aplikacja w `/opt/teacherhelp`, hasło w `/opt/teacherhelp/appsettings.Production.json`,
   usługa `teacherhelp` (`journalctl -u teacherhelp -f`), nginx w `/etc/nginx/sites-available/teacherhelp`.
   Ponowne uruchomienie skryptu aktualizuje aplikację i zachowuje hasło.
-- **Aktualizacja bez zmiany ustawień**: `sudo ./upgrade-linux.sh` (obok folderu `paczka`) tylko podmienia pliki
-  w `/opt/teacherhelp` (zostaje `appsettings.Production.json`) i restartuje usługę – nie rusza nginx, usługi systemd ani zapisów.
+- **Aktualizacja bez zmiany ustawień**: `sudo ./upgrade-linux.sh` (obok folderu `paczka`) podmienia pliki
+  w `/opt/teacherhelp` (zostaje `appsettings.Production.json`), nadpisuje własny `kafelki.json` (kopia `.bak` obok) i restartuje usługę – nie rusza nginx, usługi systemd ani innych zapisów.
 - Aplikacja słucha tylko na `127.0.0.1:5000`; nginx przekazuje WebSockets (SignalR), przyjmuje pliki do 200 MB (ZIP lekcji do 1 GB)
   i podaje nagłówki `X-Forwarded-*` – aplikacja ufa im tylko od proxy na tym samym komputerze.
 - Przy `--domain` panel pokazuje uczniom adres `https://<domena>` (ustawienie `TeacherHelp:PublicUrl`)
