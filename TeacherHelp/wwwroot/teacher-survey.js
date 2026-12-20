@@ -44,7 +44,8 @@ function updateQuestionButtons() {
   for (const b of list.querySelectorAll("button")) b.disabled = list.children.length === 1;
 }
 
-function resetCreateForm(questions) {
+function resetCreateForm(questions, description = "") {
+  $("survey-description").value = description;
   $("question-list").replaceChildren();
   for (const q of questions.length ? questions : [""]) addQuestion(q);
   $("create-error").textContent = "";
@@ -84,6 +85,9 @@ function renderResults(d) {
   $("survey-summary").textContent = `Odpowiedzi: ${d.responseCount}` + (open ? ` / otwarte strony: ${d.openPages}` : "")
     + ` · ${d.named ? "imienna" : "anonimowa"}`;
   $("survey-close").classList.toggle("hidden", !open);
+
+  $("results-description").textContent = d.description ?? "";
+  $("results-description").classList.toggle("hidden", !d.description);
 
   $("question-stats").replaceChildren(...d.questions.map(renderQuestion));
 
@@ -162,7 +166,7 @@ $("create-form").addEventListener("submit", async ev => {
       && !await ui.confirm("Rozpocząć nową ankietę?\nWyniki poprzedniej ankiety nie zostały wyeksportowane i przepadną.", { yes: "Rozpocznij", danger: true })) return;
   const named = document.querySelector('input[name="mode"]:checked').value === "named";
   try {
-    await api("POST", "api/teacher/survey/start", { questions, named });
+    await api("POST", "api/teacher/survey/start", { questions, named, description: $("survey-description").value });
     creating = false;
     if (last) { renderResults(last); show("results"); }
   } catch (e) {
@@ -172,8 +176,8 @@ $("create-form").addEventListener("submit", async ev => {
 
 $("new-survey").addEventListener("click", () => {
   creating = true;
-  // Podpowiadamy pytania z poprzedniej ankiety – zwykle zmienia się tylko część.
-  resetCreateForm(last ? last.questions.map(q => q.text) : []);
+  // Podpowiadamy opis i pytania z poprzedniej ankiety – zwykle zmienia się tylko część.
+  resetCreateForm(last ? last.questions.map(q => q.text) : [], last?.description ?? "");
   $("cancel-create").classList.remove("hidden");
   show("create");
   focusFirstQuestion();

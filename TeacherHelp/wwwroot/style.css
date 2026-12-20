@@ -441,6 +441,8 @@ textarea {
 }
 textarea:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 35%, transparent); border-color: var(--accent); }
 .survey-card { max-width: 720px; margin: 0 auto; padding: 24px; display: flex; flex-direction: column; gap: 14px; }
+.survey-description { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+#results-description { margin-bottom: 16px; }
 .survey-mode { margin: 0; padding: 8px 12px; border-radius: 8px; background: var(--bar-bg); font-size: .95rem; }
 .survey-name { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
 .survey-questions { display: flex; flex-direction: column; gap: 14px; }

@@ -9,7 +9,7 @@ internal static class SurveyEndpoints
     public static IEndpointRouteBuilder MapSurveyEndpoints(this IEndpointRouteBuilder secured)
     {
         secured.MapPost("/survey/start", (SurveyStartRequest req, SurveyService survey) =>
-            survey.Start(req.Questions, req.Named)
+            survey.Start(req.Questions, req.Named, req.Description)
                 ? Results.NoContent()
                 : Results.BadRequest($"Wpisz od 1 do {SurveyService.MaxQuestions} pytań."));
 

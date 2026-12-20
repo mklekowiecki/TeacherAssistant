@@ -279,6 +279,7 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 - Uczeń ocenia każde pytanie w skali 1–5 i może dopisać jeden opcjonalny komentarz na końcu
   („Co jest dla Ciebie niejasne?”). W trybie imiennym wpisuje imię ręcznie (bez weryfikacji – ryzyko akceptowalne).
 - Z jednej przeglądarki głosuje się raz; wysłana odpowiedź jest ostateczna.
+- Opcjonalny opis ankiety (do 1000 znaków): uczeń widzi go nad pytaniami, nauczyciel nad wynikami, trafia też do CSV.
 - Przed startem ankiety uczeń widzi ekran oczekiwania; strona sama się przełącza.
 - Nauczyciel widzi wyniki na żywo, możliwie szczegółowo: dla każdego pytania rozkład odpowiedzi 1–5,
   średnia i liczba odpowiedzi; licznik „odpowiedzi / otwarte strony ankiety”; komentarze;
@@ -557,7 +558,7 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 | GET    | `/api/teacher/addresses` | adresy tego komputera w sieci (dla uczniów); `TeacherHelp:PublicUrl`, jeśli ustawiony |
 | POST   | `/api/teacher/rooms/{kod}/files` (multipart: `files`, `task?`, `categories*`) | udostępnij pliki (bez `task` = materiały ogólne, bez `categories` = wszyscy) |
 | DELETE | `/api/teacher/rooms/{kod}/files/{id}` | usuń plik |
-| POST   | `/api/teacher/survey/start` `{questions[], named}` | nowa ankieta (zastępuje poprzednią) |
+| POST   | `/api/teacher/survey/start` `{questions[], named, description?}` | nowa ankieta (zastępuje poprzednią) |
 | POST   | `/api/teacher/survey/close` | zamknij ankietę |
 | GET    | `/api/teacher/survey/export.csv` | eksport ankiety |
 | POST   | `/api/teacher/budget/start` | nowa gra „Budżet domowy” (zastępuje poprzednią) |

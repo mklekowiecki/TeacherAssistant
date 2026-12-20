@@ -11,7 +11,7 @@ public sealed record SurveyQuestion(int Number, string Text);
 /// Co widzi uczeń na stronie ankiety. State: "waiting" (brak ankiety), "open" (może odpowiedzieć),
 /// "voted" (ta przeglądarka już odpowiedziała, ankieta trwa), "closed" (ankieta zamknięta).
 /// </summary>
-public sealed record SurveyStudentView(string State, string? SurveyId, bool Named, IReadOnlyList<SurveyQuestion> Questions);
+public sealed record SurveyStudentView(string State, string? SurveyId, bool Named, string? Description, IReadOnlyList<SurveyQuestion> Questions);
 
 /// <summary>Counts[i] = liczba ocen i+1. Average == null, gdy nikt jeszcze nie odpowiedział.</summary>
 public sealed record SurveyQuestionStat(int Number, string Text, IReadOnlyList<int> Counts, int Responses, double? Average);
@@ -22,12 +22,14 @@ public sealed record SurveyResponseRow(string? Name, IReadOnlyList<int> Ratings,
 /// <summary>
 /// Widok nauczyciela. OpenPages = liczba przeglądarek z otwartą stroną ankiety (mianownik dla Responses).
 /// Responses (wiersze z imionami) tylko w trybie imiennym; Comments w obu trybach.
+/// Description == null, gdy nauczyciel nie wpisał opisu.
 /// Exported = wyniki pobrano jako CSV od ostatniej zmiany (nowa ankieta bez ostrzeżenia).
 /// </summary>
 public sealed record SurveyDashboard(
     long Version,
     SurveyState State,
     bool Named,
+    string? Description,
     IReadOnlyList<SurveyQuestionStat> Questions,
     int ResponseCount,
     int OpenPages,
@@ -46,6 +48,7 @@ public sealed class SurveyService
 {
     public const int MaxQuestions = 10;
     public const int MaxQuestionLength = 200;
+    public const int MaxDescriptionLength = 1000;
     public const int MaxNameLength = 60;
     public const int MaxCommentLength = 500;
     public const int MinRating = 1;
@@ -61,6 +64,7 @@ public sealed class SurveyService
     private SurveyState _state;
     private string? _surveyId;
     private bool _named;
+    private string? _description;
     private bool _exported;
     private long _version;
 
@@ -71,9 +75,10 @@ public sealed class SurveyService
 
     /// <summary>
     /// Nowa ankieta – zastępuje poprzednią (otwartą lub zamkniętą). Puste pytania są pomijane.
+    /// Opis jest opcjonalny (uczeń widzi go nad pytaniami).
     /// Zwraca false, gdy nie ma żadnego pytania albo jest ich za dużo.
     /// </summary>
-    public bool Start(IEnumerable<string?>? questions, bool named)
+    public bool Start(IEnumerable<string?>? questions, bool named, string? description = null)
     {
         var texts = (questions ?? []).Select(NormalizeQuestion).OfType<string>().ToList();
         if (texts.Count == 0 || texts.Count > MaxQuestions) return false;
@@ -83,6 +88,7 @@ public sealed class SurveyService
             _questions.AddRange(texts.Select((t, i) => new SurveyQuestion(i + 1, t)));
             _responses.Clear();
             _named = named;
+            _description = Truncate(NormalizeText(description), MaxDescriptionLength);
             _state = SurveyState.Open;
             _surveyId = Guid.NewGuid().ToString("N");
             _exported = false;
@@ -138,8 +144,8 @@ public sealed class SurveyService
                 _ => HasVoted(browserId) ? "voted" : "open",
             };
             return state == "open"
-                ? new SurveyStudentView(state, _surveyId, _named, _questions.ToList())
-                : new SurveyStudentView(state, _surveyId, _named, []);
+                ? new SurveyStudentView(state, _surveyId, _named, _description, _questions.ToList())
+                : new SurveyStudentView(state, _surveyId, _named, null, []);
         }
     }
 
@@ -163,8 +169,7 @@ public sealed class SurveyService
                 cleanName = NormalizeText(name);
                 if (cleanName is null || cleanName.Length > MaxNameLength) return SubmitStatus.InvalidName;
             }
-            var cleanComment = NormalizeText(comment);
-            if (cleanComment?.Length > MaxCommentLength) cleanComment = cleanComment[..MaxCommentLength];
+            var cleanComment = Truncate(NormalizeText(comment), MaxCommentLength);
             _responses.Add(new Response(browserId, cleanName, ratings.ToArray(), cleanComment));
             _exported = false;
             _version++;
@@ -191,6 +196,7 @@ public sealed class SurveyService
                 _version,
                 _state,
                 _named,
+                _description,
                 stats,
                 _responses.Count,
                 _connections.Values.Distinct().Count(),
@@ -202,8 +208,8 @@ public sealed class SurveyService
 
     /// <summary>
     /// CSV dla polskiego Excela (separator ';', przecinek dziesiętny): wiersz na odpowiedź
-    /// (w trybie imiennym z imieniem), potem podsumowanie – średnia i liczba ocen 1–5 dla każdego pytania.
-    /// Null, gdy nie ma ankiety. Oznacza wyniki jako wyeksportowane.
+    /// (w trybie imiennym z imieniem), potem podsumowanie – średnia i liczba ocen 1–5 dla każdego pytania,
+    /// na końcu opis ankiety (jeśli jest). Null, gdy nie ma ankiety. Oznacza wyniki jako wyeksportowane.
     /// </summary>
     public string? ExportCsv()
     {
@@ -237,6 +243,7 @@ public sealed class SurveyService
                 sb.AppendLine(";");
             }
             sb.Append("Odpowiedzi;").Append(_responses.Count).AppendLine();
+            if (_description is not null) sb.Append("Opis;").AppendLine(CsvCodec.Field(_description));
             csv = sb.ToString();
 
             if (_exported) return csv;
@@ -250,11 +257,9 @@ public sealed class SurveyService
     private bool HasVoted(string? browserId) =>
         !string.IsNullOrWhiteSpace(browserId) && _responses.Any(r => r.BrowserId == browserId);
 
-    private static string? NormalizeQuestion(string? text)
-    {
-        var t = NormalizeText(text);
-        return t?.Length > MaxQuestionLength ? t[..MaxQuestionLength] : t;
-    }
+    private static string? NormalizeQuestion(string? text) => Truncate(NormalizeText(text), MaxQuestionLength);
+
+    private static string? Truncate(string? text, int max) => text?.Length > max ? text[..max] : text;
 
     private static string? NormalizeText(string? text)
     {

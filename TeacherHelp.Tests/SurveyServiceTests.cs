@@ -226,6 +226,24 @@ public class SurveyServiceTests
     }
 
     [Fact]
+    public void Description_is_optional_and_shown_to_student_and_teacher()
+    {
+        var s = new SurveyService();
+        s.Start(["q1"], false, "  Dział: pętle\nOdpowiadaj szczerze ");
+        Assert.Equal("Dział: pętle\nOdpowiadaj szczerze", s.GetStudentView("b").Description);
+        Assert.Equal("Dział: pętle\nOdpowiadaj szczerze", s.GetDashboard().Description);
+        Assert.Contains("Opis;\"Dział: pętle\nOdpowiadaj szczerze\"", s.ExportCsv());
+
+        s.Start(["q1"], false, new string('x', SurveyService.MaxDescriptionLength + 1));
+        Assert.Equal(SurveyService.MaxDescriptionLength, s.GetStudentView("b").Description!.Length);
+
+        s.Start(["q1"], false, "   "); // nowa ankieta nie dziedziczy opisu
+        Assert.Null(s.GetStudentView("b").Description);
+        Assert.Null(s.GetDashboard().Description);
+        Assert.DoesNotContain("Opis", s.ExportCsv());
+    }
+
+    [Fact]
     public void Changes_raise_event()
     {
         var s = new SurveyService();

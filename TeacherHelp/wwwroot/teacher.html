@@ -574,6 +574,8 @@
       <section id="create" class="hidden">
         <form id="create-form" class="card survey-create">
           <h2>Nowa ankieta</h2>
+          <label for="survey-description">Opis <span class="muted">(opcjonalnie – uczniowie zobaczą go nad pytaniami)</span></label>
+          <textarea id="survey-description" maxlength="1000" rows="3" placeholder="Np. Podsumowanie działu o pętlach – odpowiadaj szczerze, to nie jest na ocenę."></textarea>
           <p class="muted">Pytania, które uczniowie ocenią w skali 1–5 (np. „pętla for”, „tablice”).</p>
           <ol id="question-list" class="question-list"></ol>
           <button type="button" id="add-question" class="secondary">+ Dodaj pytanie</button>
@@ -599,6 +601,7 @@
           <button id="new-survey" type="button" class="secondary">Nowa ankieta</button>
           <button id="survey-close" type="button" class="danger">Zamknij ankietę</button>
         </div>
+        <p id="results-description" class="card survey-description hidden"></p>
         <div id="question-stats" class="question-stats"></div>
         <div id="comments-panel" class="card comments-panel">
           <h3>Co jest niejasne? <span id="comments-count" class="muted"></span></h3>

@@ -24,7 +24,7 @@ const browserId = storageGet(BROWSER_KEY) ?? (() => {
   return id;
 })();
 
-let current = null; // ostatni widok: { state, surveyId, named, questions }
+let current = null; // ostatni widok: { state, surveyId, named, description, questions }
 
 const connection = new signalR.HubConnectionBuilder()
   .withUrl("hubs/survey")
@@ -41,6 +41,8 @@ function setStatus(text, offline) {
 }
 
 function renderForm(view) {
+  $("description").textContent = view.description ?? "";
+  $("description").classList.toggle("hidden", !view.description);
   $("mode-hint").textContent = view.named
     ? "📝 Ankieta imienna – nauczyciel zobaczy Twoje imię przy odpowiedziach."
     : "🔒 Ankieta anonimowa – nauczyciel nie wie, kto co zaznaczył.";
