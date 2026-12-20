@@ -212,16 +212,14 @@ textarea.ui-dialog-input { font: inherit; resize: vertical; min-height: 6em; box
 /* Nauczyciel: wybór aplikacji */
 .launcher-title { margin: 0; font-size: 1.3rem; }
 .launcher-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 8px 0 8px; }
-.category-filter { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px; background: var(--bar-bg); border-radius: 12px; }
-.category-filter button {
+.subject-filter { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px; background: var(--bar-bg); border-radius: 12px; }
+.subject-filter button {
   background: transparent; color: var(--muted); border: 0; border-radius: 9px; padding: 6px 14px;
   font-weight: 600; box-shadow: none; cursor: pointer;
 }
-.category-filter button:hover { color: var(--text); }
-.category-filter button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+.subject-filter button:hover { color: var(--text); }
+.subject-filter button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
 .app-category { margin-top: 20px; }
-.subject-filter { display: flex; width: fit-content; max-width: 100%; }
-.filter-empty { margin-top: 24px; }
 .app-tags { display: flex; flex-wrap: wrap; gap: 6px; }
 .app-tag {
   font-size: .78rem; font-weight: 600; padding: 2px 9px; border-radius: 999px;

@@ -79,48 +79,39 @@ async function leave() {
   route();
 }
 
-// Dwa niezależne filtry na ekranie wyboru – oba zapamiętane w przeglądarce:
-// rodzaj (Wszystkie / Narzędzia / Gry / Inne) i przedmiot (jeden naraz).
-// Kafelek bez data-subjects pasuje do każdego przedmiotu, więc zawsze zostaje widoczny.
-const FILTER_KEY = "teacherhelp.category";
+// Filtr przedmiotu na ekranie wyboru (jeden naraz), zapamiętany w przeglądarce.
+// Aplikacja może należeć do wielu przedmiotów (data-subjects rozdzielone spacją);
+// kafelek bez data-subjects pasuje do każdego przedmiotu, więc zawsze zostaje widoczny.
 const SUBJECT_KEY = "teacherhelp.subject";
-const filters = { category: "wszystkie", subject: "wszystkie" };
+let subject = "wszystkie";
 const tileSubjects = tile => (tile.dataset.subjects || "").split(/\s+/).filter(Boolean);
 
-function applyFilters() {
-  for (const btn of $("category-filter").querySelectorAll("button"))
-    btn.setAttribute("aria-pressed", String(btn.dataset.filter === filters.category));
+function applyFilter() {
   for (const btn of $("subject-filter").querySelectorAll("button"))
-    btn.setAttribute("aria-pressed", String(btn.dataset.subject === filters.subject));
+    btn.setAttribute("aria-pressed", String(btn.dataset.subject === subject));
   for (const cat of document.querySelectorAll(".app-category")) {
     let visible = 0;
     for (const tile of cat.querySelectorAll(".app-tile")) {
       const subjects = tileSubjects(tile);
-      const show = filters.subject === "wszystkie" || subjects.length === 0 || subjects.includes(filters.subject);
+      const show = subject === "wszystkie" || subjects.length === 0 || subjects.includes(subject);
       tile.classList.toggle("hidden", !show);
       if (show) visible++;
     }
-    const categoryOk = filters.category === "wszystkie" || cat.dataset.category === filters.category;
-    cat.classList.toggle("hidden", !categoryOk || visible === 0);
+    cat.classList.toggle("hidden", visible === 0);
   }
-  $("filter-empty").classList.toggle("hidden", !!document.querySelector(".app-category:not(.hidden)"));
 }
 
-function bindFilter(groupId, attr, key, storageKey) {
-  $(groupId).addEventListener("click", ev => {
-    const value = ev.target.closest("button")?.dataset[attr];
-    if (!value) return;
-    filters[key] = value;
-    applyFilters();
-    try { localStorage.setItem(storageKey, value); } catch { /* bez zapamiętywania */ }
-  });
-  try {
-    const saved = localStorage.getItem(storageKey);
-    if (saved && $(groupId).querySelector(`[data-${attr}="${saved}"]`)) filters[key] = saved;
-  } catch { /* domyślnie wszystkie */ }
-}
-bindFilter("category-filter", "filter", "category", FILTER_KEY);
-bindFilter("subject-filter", "subject", "subject", SUBJECT_KEY);
+$("subject-filter").addEventListener("click", ev => {
+  const value = ev.target.closest("button")?.dataset.subject;
+  if (!value) return;
+  subject = value;
+  applyFilter();
+  try { localStorage.setItem(SUBJECT_KEY, value); } catch { /* bez zapamiętywania */ }
+});
+try {
+  const saved = localStorage.getItem(SUBJECT_KEY);
+  if (saved && $("subject-filter").querySelector(`[data-subject="${saved}"]`)) subject = saved;
+} catch { /* domyślnie wszystkie */ }
 
 // Etykiety przedmiotów na kafelkach – nazwy wzięte z przycisków filtra, żeby nie trzymać ich w dwóch miejscach.
 const subjectNames = Object.fromEntries([...$("subject-filter").querySelectorAll("button")].map(b => [b.dataset.subject, b.textContent]));
@@ -135,7 +126,7 @@ for (const tile of document.querySelectorAll(".app-tile[data-subjects]")) {
   }
   tile.querySelector(".app-name").after(tags);
 }
-applyFilters();
+applyFilter();
 
 setUnauthorizedHandler(leave);
 setAddressHandler(() => { const app = currentApp(); if (app) renderAddress(app); });

@@ -61,21 +61,15 @@
     <section id="launcher" class="hidden">
       <div class="launcher-head">
         <h2 class="launcher-title">Wybierz aplikację</h2>
-        <div id="category-filter" class="category-filter" role="group" aria-label="Kategoria">
-          <button type="button" data-filter="wszystkie" aria-pressed="true">Wszystkie</button>
-          <button type="button" data-filter="narzedzia" aria-pressed="false">Narzędzia</button>
-          <button type="button" data-filter="gry" aria-pressed="false">Gry</button>
-          <button type="button" data-filter="inne" aria-pressed="false">Inne</button>
+        <div id="subject-filter" class="subject-filter" role="group" aria-label="Przedmiot">
+          <button type="button" data-subject="wszystkie" aria-pressed="true">Wszystkie przedmioty</button>
+          <button type="button" data-subject="fizyka" aria-pressed="false">Fizyka</button>
+          <button type="button" data-subject="informatyka" aria-pressed="false">Informatyka</button>
+          <button type="button" data-subject="matematyka" aria-pressed="false">Matematyka</button>
+          <button type="button" data-subject="plastyka" aria-pressed="false">Plastyka</button>
         </div>
       </div>
-      <div id="subject-filter" class="category-filter subject-filter" role="group" aria-label="Przedmiot">
-        <button type="button" data-subject="wszystkie" aria-pressed="true">Wszystkie przedmioty</button>
-        <button type="button" data-subject="fizyka" aria-pressed="false">Fizyka</button>
-        <button type="button" data-subject="informatyka" aria-pressed="false">Informatyka</button>
-        <button type="button" data-subject="matematyka" aria-pressed="false">Matematyka</button>
-        <button type="button" data-subject="plastyka" aria-pressed="false">Plastyka</button>
-      </div>
-      <section class="app-category" data-category="narzedzia" aria-labelledby="cat-narzedzia">
+      <section class="app-category" aria-labelledby="cat-narzedzia">
         <h3 id="cat-narzedzia" class="category-title">Narzędzia</h3>
         <nav class="app-tiles" aria-label="Narzędzia">
           <a href="#lekcja" class="app-tile">
@@ -104,7 +98,7 @@
           </a>
         </nav>
       </section>
-      <section class="app-category" data-category="gry" aria-labelledby="cat-gry">
+      <section class="app-category" aria-labelledby="cat-gry">
         <h3 id="cat-gry" class="category-title">Gry</h3>
         <nav class="app-tiles" aria-label="Gry">
           <a href="#budzet" data-subjects="matematyka informatyka" class="app-tile">
@@ -139,7 +133,7 @@
           </a>
         </nav>
       </section>
-      <section class="app-category" data-category="inne" aria-labelledby="cat-inne">
+      <section class="app-category" aria-labelledby="cat-inne">
         <h3 id="cat-inne" class="category-title">Inne</h3>
         <nav class="app-tiles" aria-label="Inne">
           <a href="#obwod" data-subjects="fizyka" class="app-tile">
@@ -168,7 +162,6 @@
           </a>
         </nav>
       </section>
-      <p id="filter-empty" class="muted filter-empty hidden">Brak aplikacji dla tego połączenia filtrów – wybierz inny rodzaj lub przedmiot.</p>
       <p class="muted launcher-hint">Aplikacje działają niezależnie – lekcja, ankieta i gra mogą trwać jednocześnie.</p>
     </section>
 
