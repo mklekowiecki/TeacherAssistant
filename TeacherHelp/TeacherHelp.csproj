@@ -6,7 +6,14 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
 
+  <!-- Liczymy z gwiazdkami to submoduł: bez niego strona /liczymy dawałaby 404 dopiero u uczniów. -->
+  <Target Name="CheckLiczymySubmodule" BeforeTargets="BeforeBuild" Condition="!Exists('wwwroot\liczymy\index.html')">
+    <Warning Text="Brak aplikacji Liczymy z gwiazdkami (wwwroot/liczymy). Uruchom: git submodule update --init" />
+  </Target>
+
   <ItemGroup>
+    <!-- Pliki gita z submodułu nie są częścią strony. -->
+    <Content Remove="wwwroot\liczymy\.git*" />
     <!-- Kopiujemy wwwroot także przy zwykłym buildzie, żeby exe z bin/Release działał bez dotnet run i bez publish. -->
     <Content Update="wwwroot\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

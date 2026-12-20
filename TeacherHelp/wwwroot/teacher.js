@@ -1,5 +1,5 @@
 // Panel nauczyciela: wspólne logowanie, wybór aplikacji (kafelki) i przełączanie między nimi.
-// Aplikacja jest wybierana adresem (#lekcja, #ankieta, #obwod, #mbot, #kaprekar, #budzet, #wyscig, #szachy, #zamek), więc działa „Wstecz” i odświeżenie strony.
+// Aplikacja jest wybierana adresem (#lekcja, #ankieta, #obwod, #mbot, #kaprekar, #liczymy, #budzet, #wyscig, #szachy, #zamek), więc działa „Wstecz” i odświeżenie strony.
 // Lekcja ma pokoje: #lekcja to lista pokoi, #lekcja/<kod> – lekcja w pokoju. Szachy: #szachy/<id> – edycja zestawu figur.
 // Po zalogowaniu wszystkie huby są połączone naraz – kafelki pokazują na żywo stan lekcji i ankiety.
 import { $, setUnauthorizedHandler, setStatusError, resetStatus, setStudentBases, setAddressHandler } from "./teacher-common.js";
@@ -15,6 +15,7 @@ const APPS = {
   obwod: { section: "app-circuit", title: "Obwód elektryczny", path: "/obwod" },
   mbot: { section: "app-mbot", title: "mBot2 – Python", path: "/mbot" },
   kaprekar: { section: "app-kaprekar", title: "Stała Kaprekara", path: "/kaprekar" },
+  liczymy: { section: "app-liczymy", title: "Liczymy z gwiazdkami", path: "/liczymy" },
   budzet: { section: "app-budget", title: "Budżet domowy", path: "/budzet", module: budget },
   wyscig: { section: "app-race", title: "Wyścig do 60", path: "/wyscig" },
   szachy: { section: "app-chess", title: "Szachy 3D", path: "/szachy", module: chess },

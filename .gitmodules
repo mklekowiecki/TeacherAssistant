@@ -1,0 +1,3 @@
+[submodule "liczymy-z-gwiazdkami"]
+	path = TeacherHelp/wwwroot/liczymy
+	url = https://github.com/mklekowiecki/liczymy-z-gwiazdkami.git

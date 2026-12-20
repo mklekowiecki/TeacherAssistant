@@ -7,7 +7,12 @@ każde zadanie.
 
 ## Uruchomienie
 
-Wymagany .NET 10 SDK.
+Wymagany .NET 10 SDK. Aplikacja „Liczymy z gwiazdkami” jest submodułem gita – po sklonowaniu repozytorium
+(i po `git pull`, który ją zmienia) trzeba ją pobrać, inaczej `/liczymy` da 404:
+
+```bash
+git submodule update --init
+```
 
 ```bash
 cd TeacherHelp/TeacherHelp
@@ -26,6 +31,7 @@ nauczyciela z podstroną (np. `/lekcja`).
 | Uczniowie – symulator       | `http://<IP-komputera-nauczyciela>/obwod`    |
 | Uczniowie – mBot2 Python (edytor i symulator) | `http://<IP-komputera-nauczyciela>/mbot` |
 | Uczniowie – Stała Kaprekara | `http://<IP-komputera-nauczyciela>/kaprekar` |
+| Uczniowie – Liczymy z gwiazdkami (kl. 2) | `http://<IP-komputera-nauczyciela>/liczymy` |
 | Uczniowie – budżet domowy   | `http://<IP-komputera-nauczyciela>/budzet`   |
 | Gra „Wyścig do 60” (projektor) | `http://localhost/wyscig`                |
 | Gra „Bitwa na Ćwiartkach” (tablica) | `http://localhost/statki`          |
@@ -289,6 +295,17 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 - Aplikacja jest wybierana adresem (`#lekcja`, `#ankieta`, `#obwod`, `#budzet`, `#wyscig`) – działa „Wstecz” i odświeżenie strony.
   Pasek aplikacji ma powrót do kafelków i adres, który trzeba podać uczniom.
 - Lekcja i ankieta działają niezależnie, mogą trwać jednocześnie.
+
+**Liczymy z gwiazdkami (matematyka, kl. 2)**
+- Aplikacja Przemysława Kuchty ([oryginał](https://github.com/przemyslawkuchta/liczymy-z-gwiazdkami)), dołączona jako submoduł
+  `TeacherHelp/wwwroot/liczymy` z [forka](https://github.com/mklekowiecki/liczymy-z-gwiazdkami). Fork różni się od oryginału brakiem
+  linków zewnętrznych (wpłaty, formularz zgłoszeń, profile autora). Strona dla uczniów: `/liczymy`.
+- Bez sesji i bez serwera; imiona i wyniki zostają w przeglądarce na danym komputerze. Licznik odwiedzin autora działa tylko
+  na jego stronie GitHub Pages, więc tutaj jest wyłączony.
+- Oryginał nie ma pliku licencji – przed rozpowszechnianiem paczek z tą aplikacją trzeba mieć zgodę autora.
+- Aktualizacja do nowszej wersji: w `TeacherHelp/wwwroot/liczymy` na gałęzi `main`
+  `git pull https://github.com/przemyslawkuchta/liczymy-z-gwiazdkami.git main` (przy konflikcie: linki mają zostać usunięte),
+  `git push`, a potem w tym repozytorium commit zmienionego wskaźnika submodułu.
 
 **Stała Kaprekara (odejmowanie pisemne)**
 - Osobna strona dla uczniów `/kaprekar` (plik `kaprekar.html`), bez sesji i bez serwera, bez statystyk dla nauczyciela.

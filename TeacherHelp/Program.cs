@@ -128,12 +128,19 @@ var pages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     ["/dzwonek"] = "/dzwonek.html",
     ["/mbot"] = "/mbot.html",
     ["/kaprekar"] = "/kaprekar.html",
+    ["/liczymy/"] = "/liczymy/index.html",
     ["/nauczyciel"] = "/teacher.html",
 };
 app.UseForwardedHeaders();
 app.Use((ctx, next) =>
 {
     var path = ctx.Request.Path.Value ?? "";
+    // Liczymy z gwiazdkami to osobny katalog (submoduł) ze ścieżkami względnymi – tu ukośnik na końcu jest potrzebny.
+    if (path.Equals("/liczymy", StringComparison.OrdinalIgnoreCase))
+    {
+        ctx.Response.Redirect(ctx.Request.PathBase + "/liczymy/" + ctx.Request.QueryString);
+        return Task.CompletedTask;
+    }
     if (path.Length > 1 && path.EndsWith('/') && pages.ContainsKey(path.TrimEnd('/')))
     {
         ctx.Response.Redirect(path.TrimEnd('/') + ctx.Request.QueryString);
