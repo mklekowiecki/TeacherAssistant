@@ -451,9 +451,9 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 - Panel przedstawia się losowym identyfikatorem z `localStorage`; nowy tablet pojawia się w panelu nauczyciela jako „Panel N”
   z kodem (4 znaki widoczne na tablecie) i stanem „aktywny / rozłączony”. Nauczyciel nadaje mu nazwę (np. „Sala 12”).
   Panel w sieci jest zawsze na liście: usunięcie połączonego tabletu tylko go resetuje (wraca jako nowy „Panel N”,
-  zamknięty, bez obecności i komunikatu), a rozłączony znika do czasu, aż tablet znów się połączy.
+  zamknięty, bez nazwy i komunikatu), a rozłączony znika do czasu, aż tablet znów się połączy.
 - Pilot (`#zamek`, hub `/hubs/door-teacher`): wybór klasy i „Otwórz wejście”, zielony komunikat „✓ Anna N. otworzył(a) drzwi”,
-  listy nieobecnych („Nazwisko Imię”, alfabetycznie wg nazwiska) i obecnych (kliknięcie imienia poprawia obecność ręcznie), „Zamknij wejście” czyści obecność.
+  listy nieobecnych („Nazwisko Imię”, alfabetycznie wg nazwiska) i obecnych (kliknięcie imienia poprawia obecność ręcznie), „Zamknij wejście” blokuje tylko drzwi – obecność zostaje w sesji.
   Klasy (`#zamek/klasa/<id>`): lista uczniów wklejona po jednym w wierszu (przycisk zamienia „Nazwisko Imię” → „Imię Nazwisko”),
   ustawienia zadań i podgląd przykładowych zadań.
 - Komunikat na panelu (przycisk „📢 Komunikat na panelu” na karcie panelu, `PUT /api/teacher/door/panels/<id>/message`):
@@ -482,6 +482,15 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   – panel od razu wraca do zadania, licznik od zera. Liczy serwer (`DoorLockService.Attempt`, tylko w pamięci).
 - Powrót (np. z toalety): po dobrej odpowiedzi uczeń, który już wszedł, stuka „↩ Wracam do klasy” – bez imienia; monitor
   pokazuje WELCOME „Powrót”, obecność się nie zmienia. Próby i powroty nie są zapisywane (tylko na żywo).
+- Sesja to klasa + data + numer lekcji z Dzwonka (osobno dla każdego panelu), ustalane przy otwieraniu wejścia. Przerwa i czas
+  przed pierwszą lekcją liczą się do następnej lekcji; w weekend i po ostatniej lekcji jest jedna sesja „poza lekcjami” na klasę
+  i dzień. Ponowne otwarcie tej samej klasy na tej samej lekcji przywraca listę, także gdy w międzyczasie otwarta była inna
+  klasa. Dopóki wejście jest otwarte, sesja trwa mimo dzwonka; zmiana daty kończy ją i zamyka wejście. Datę i godzinę podaje
+  zegar serwera, więc musi mieć ustawioną polską strefę czasową.
+- Historia (`#zamek/historia`, tylko panel nauczyciela): sesje od najnowszej, w każdej nieobecni i obecni („Nazwisko Imię”,
+  alfabetycznie wg nazwiska), kopiowanie nieobecnych do dziennika, ręczna zmiana obecności i usuwanie sesji. Bez godzin wejścia
+  i prób. Sesja pamięta skład klasy z dnia lekcji. Sesje, w których nikt nie wszedł, nie są pokazywane (znikają następnego dnia),
+  a historia roku szkolnego kasuje się 31 sierpnia. Sesje są w `zapisy/zamek/sesje/<id>.json` (`Session/DoorSessions.cs`).
 - Zapis: `zapisy/zamek/klasy.json` i `zapisy/zamek/panele.json` (`Session/DoorLockService.cs`) – klasy, panele i obecność
   przetrwają restart serwera. Panel dostaje tylko skrócone imiona („Anna N.”, przy powtórkach „Anna Ko.”).
 

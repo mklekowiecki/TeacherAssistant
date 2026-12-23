@@ -77,6 +77,22 @@ internal static class DoorEndpoints
         panels.MapDelete("/{id}/present/{studentId}", (string id, string studentId, DoorLockService doors) =>
             doors.Unmark(id, studentId) ? Results.NoContent() : Results.NotFound());
 
+        // Historia: sesje (klasa + data + lekcja) z listą obecnych i nieobecnych, do uzupełnienia dziennika.
+        var sessions = door.MapGroup("/sessions");
+        sessions.MapGet("", (DoorLockService doors) => Results.Ok(doors.Sessions()));
+        sessions.MapGet("/{id}", (string id, DoorLockService doors) =>
+            doors.Session(id) is { } s ? Results.Ok(s) : Results.NotFound());
+        sessions.MapDelete("/{id}", (string id, DoorLockService doors) => doors.DeleteSession(id) switch
+        {
+            DoorSessionDelete.Ok => Results.NoContent(),
+            DoorSessionDelete.Open => Results.BadRequest("Ta sesja trwa – najpierw zamknij wejście."),
+            _ => Results.NotFound(),
+        });
+        sessions.MapPost("/{id}/present/{studentId}", (string id, string studentId, DoorLockService doors) =>
+            doors.SetPresent(id, studentId, true) ? Results.NoContent() : Results.NotFound());
+        sessions.MapDelete("/{id}/present/{studentId}", (string id, string studentId, DoorLockService doors) =>
+            doors.SetPresent(id, studentId, false) ? Results.NoContent() : Results.NotFound());
+
         return secured;
     }
 

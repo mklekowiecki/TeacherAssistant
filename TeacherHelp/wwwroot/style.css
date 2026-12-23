@@ -1695,6 +1695,7 @@ button.door-chip:hover:not(:disabled) { filter: none; border-color: currentColor
 }
 .door-class-row:hover { border-color: var(--accent); }
 .door-class-row .muted { flex: 1; }
+.door-history-when { min-width: 13em; }
 .door-class-edit { color: var(--accent); font-weight: 600; }
 .door-form { display: grid; gap: 14px; }
 .door-field { display: grid; gap: 6px; font-weight: 600; }

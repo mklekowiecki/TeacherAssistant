@@ -56,6 +56,10 @@ public sealed class DoorNotifier(
     IHubContext<DoorTeacherHub> teachers,
     ILogger<DoorNotifier> logger) : IHostedService
 {
+    /// <summary>Co tyle sprawdzamy zmianę daty (zamknięcie wejścia zapomnianego na noc, porządki w historii).</summary>
+    private static readonly TimeSpan MaintainEvery = TimeSpan.FromSeconds(30);
+    private Timer? _timer;
+
     public static string Group(string panelId) => "door:" + panelId;
 
     public Task StartAsync(CancellationToken cancellationToken)
@@ -67,11 +71,13 @@ public sealed class DoorNotifier(
         doors.Returned += OnReturned;
         doors.TaskShown += OnTask;
         doors.NewTaskRequested += OnNewTask;
+        _timer = new Timer(_ => Maintain(), null, MaintainEvery, MaintainEvery);
         return Task.CompletedTask;
     }
 
     public Task StopAsync(CancellationToken cancellationToken)
     {
+        _timer?.Dispose();
         doors.PanelChanged -= OnPanel;
         doors.DashboardChanged -= OnDashboard;
         doors.Entered -= OnEntered;
@@ -80,6 +86,12 @@ public sealed class DoorNotifier(
         doors.TaskShown -= OnTask;
         doors.NewTaskRequested -= OnNewTask;
         return Task.CompletedTask;
+    }
+
+    private void Maintain()
+    {
+        try { doors.Maintain(); }
+        catch (Exception ex) { logger.LogWarning(ex, "Nie udały się porządki w sesjach zamka szyfrowego"); }
     }
 
     private void OnPanel(string panelId) => _ = Send(async () =>

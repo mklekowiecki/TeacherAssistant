@@ -98,22 +98,23 @@ public class DoorLockServiceTests : IDisposable
     }
 
     [Fact]
-    public void Attendance_survives_restart_and_reopen_starts_from_zero()
+    public void Attendance_survives_restart_and_close()
     {
-        var doors = new DoorLockService(_root);
+        var clock = new LocalClock("2026-12-07 09:10");
+        var doors = new DoorLockService(_root, clock);
         doors.Connect("c1", PanelId);
         var cls = AddClass(doors, "Anna Nowak");
         doors.Open(PanelId, cls.Id);
         doors.Enter(PanelId, cls.Students[0].Id);
 
-        var restarted = new DoorLockService(_root);
+        var restarted = new DoorLockService(_root, clock);
         Assert.Single(restarted.Dashboard().Panels.Single().Present);
         Assert.False(restarted.Dashboard().Panels.Single().Online);
 
-        restarted.Open(PanelId, cls.Id);
-        Assert.Empty(restarted.Dashboard().Panels.Single().Present);
         restarted.Close(PanelId);
         Assert.False(restarted.PanelView(PanelId)!.Open);
+        restarted.Open(PanelId, cls.Id);
+        Assert.Single(restarted.Dashboard().Panels.Single().Present);
     }
 
     [Fact]

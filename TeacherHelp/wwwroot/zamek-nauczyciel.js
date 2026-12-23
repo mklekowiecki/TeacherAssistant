@@ -28,6 +28,7 @@ let panelId = storageGet(PANEL_KEY);
 let hubOnline = false;
 // Po każdym otwarciu monitora najpierw lista nieobecnych – statusy tylko na żądanie (przycisk).
 let view = "absent"; // absent | status
+let suggested = "";         // panel i klasa, którą ostatnio podpowiedzieliśmy do otwarcia
 let endSnapshot = null;     // po zamknięciu wejścia: { className, absent: [...], at, closed } – lista zostaje na ekranie
 let statusTimer = 0;
 let statusKind = "idle";
@@ -161,6 +162,11 @@ function render() {
   $("class-name").textContent = panel?.classId ? `Klasa ${panel.className}` : (panel?.name ?? "Brak paneli");
 
   const open = !!panel?.classId;
+  // Lista po zamknięciu znika, gdy ktoś (np. z pilota) znów otworzy wejście – wraca widok na żywo.
+  if (endSnapshot?.closed) {
+    if (!open) endSnapshot.seenClosed = true;
+    else if (endSnapshot.seenClosed) endSnapshot = null;
+  }
   const present = panel?.present.length ?? 0;
   const total = present + (panel?.absent.length ?? 0);
   $("counter").textContent = open ? `${present} / ${total}` : "";
@@ -231,7 +237,11 @@ function renderClosed(panel) {
   const cls = $("class-select");
   const keep = cls.value;
   cls.replaceChildren(...dashboard.classes.map(c => el("option", { value: c.id, textContent: `${c.name} (${c.students})` })));
-  if (dashboard.classes.some(c => c.id === keep)) cls.value = keep;
+  // Podpowiadamy klasę z ostatniej dzisiejszej sesji (raz po zamknięciu), żeby łatwo do niej wrócić.
+  const last = `${panel?.id}:${panel?.lastClassId}`;
+  const suggest = panel?.lastClassId && suggested !== last ? panel.lastClassId : keep;
+  suggested = last;
+  if (dashboard.classes.some(c => c.id === suggest)) cls.value = suggest;
   const can = !!panel && dashboard.classes.length > 0;
   cls.classList.toggle("hidden", !can);
   $("open").classList.toggle("hidden", !can);
@@ -311,7 +321,7 @@ $("now-reroll").addEventListener("click", async () => {
 });
 
 $("end-close").addEventListener("click", async () => {
-  if (!confirm("Zamknąć wejście?\nPanel przy drzwiach pokaże „Zamek nieczynny”, a obecność w panelu się wyczyści.\nLista nieobecnych zostanie na tym ekranie.")) return;
+  if (!confirm("Zamknąć wejście?\nPanel przy drzwiach pokaże „Zamek nieczynny”, a lista obecności zostanie zapisana.\nPonowne otwarcie tej klasy na tej samej lekcji ją przywróci.")) return;
   const panel = currentPanel();
   if (!panel?.classId) return;
   const snapshot = { className: panel.className, absent: panel.absent, at: new Date(), closed: null };

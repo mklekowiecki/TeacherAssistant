@@ -20,12 +20,12 @@ public sealed record DoorClass(string Id, string Name, IReadOnlyList<DoorStudent
 
 /// <summary>
 /// Panel przy drzwiach (tablet na ścianie). Przedstawia się losowym identyfikatorem z localStorage.
-/// OpenClassId == null – wejście zamknięte („zamek nieczynny”). Present – kto już wszedł (id uczniów).
+/// OpenClassId == null – wejście zamknięte („zamek nieczynny”). SessionId – trwająca sesja (w niej jest obecność).
 /// Komunikat nauczyciela na ekranie zamkniętego panelu: Title (duży), Message (tekst – mały pod tytułem, duży bez tytułu)
 /// i Image (nazwa pliku obrazka w zamek/obrazki – obok napisu po lewej albo sam na cały ekran). Ustawiany i kasowany
 /// w całości; trwa, dopóki nauczyciel go nie skasuje (zamknięcie i otwarcie wejścia go nie czyszczą).
 /// </summary>
-public sealed record DoorPanel(string Id, string Name, string? OpenClassId, IReadOnlyList<string> Present, DateTime? Opened,
+public sealed record DoorPanel(string Id, string Name, string? OpenClassId, string? SessionId, DateTime? Opened,
     string? Message = null, string? Title = null, string? Image = null);
 
 /// <summary>Obrazek komunikatu od nauczyciela (już zmniejszony w przeglądarce): treść pliku.</summary>
@@ -49,10 +49,12 @@ public sealed record DoorAttendee(string Id, string Name, string Label, string S
 /// <summary>
 /// Panel na pulpicie nauczyciela: obecni (w kolejności wejścia), nieobecni i zadanie na ekranie panelu.
 /// LockSeconds – trwająca kara za zbyt szybkie zgadywanie (nauczyciel może ją pominąć).
+/// Lesson – numer lekcji sesji (null – poza planem). LastClassId – przy zamkniętym wejściu klasa z ostatniej dzisiejszej
+/// sesji, podpowiadana do ponownego otwarcia.
 /// </summary>
 public sealed record DoorPanelDashboard(string Id, string Name, string Code, bool Online, string? ClassId, string? ClassName,
     DateTime? Opened, IReadOnlyList<DoorAttendee> Present, IReadOnlyList<DoorAttendee> Absent, DoorTask? Task = null,
-    string? Message = null, int LockSeconds = 0, string? Title = null, string? Image = null);
+    string? Message = null, int LockSeconds = 0, string? Title = null, string? Image = null, int? Lesson = null, string? LastClassId = null);
 
 /// <summary>
 /// Odpowiedź serwera na próbę kodu: Fast – zła odpowiedź szybciej niż w <see cref="DoorLockService.FastAttemptMs"/>,
@@ -72,10 +74,10 @@ public enum DoorEnterStatus { Ok, Closed, UnknownStudent, AlreadyIn }
 /// <summary>
 /// „Zamek szyfrowy”: panel przy drzwiach losuje zadanie, uczeń po dobrej odpowiedzi wybiera swoje imię,
 /// a nauczyciel widzi na pilocie, kto wszedł i kogo brakuje. Klasy i panele w <c>zamek/klasy.json</c> i <c>zamek/panele.json</c>
-/// (bez bazy danych, jak zestawy szachów); obecność też trafia do panele.json, więc przetrwa restart serwera.
+/// (bez bazy danych, jak zestawy szachów); obecność trafia do sesji (DoorSessions.cs), więc przetrwa restart serwera.
 /// Zadania losuje i sprawdza przeglądarka panelu – to zabawa przy wejściu, nie sprawdzian.
 /// </summary>
-public sealed class DoorLockService
+public sealed partial class DoorLockService
 {
     public const int MaxNameLength = 60;
     public const int MaxStudents = 60;
@@ -98,6 +100,9 @@ public sealed class DoorLockService
     private readonly string _classesFile;
     private readonly string _panelsFile;
     private readonly string _imagesDir;
+    private readonly string _sessionsDir;
+    private readonly Func<BellSchedule> _schedule;
+    private readonly Dictionary<string, DoorSession> _sessions;
     private List<DoorClass> _classes;
     private List<DoorPanel> _panels;
     /// <summary>Połączenia SignalR paneli: connectionId → id panelu.</summary>
@@ -155,26 +160,31 @@ public sealed class DoorLockService
 
     public string Root { get; }
 
-    public DoorLockService(string root, TimeProvider? clock = null)
+    public DoorLockService(string root, TimeProvider? clock = null, Func<BellSchedule>? schedule = null)
     {
         Root = Path.GetFullPath(root);
         _clock = clock ?? TimeProvider.System;
+        _schedule = schedule ?? BellScheduleStore.DefaultSchedule;
         Directory.CreateDirectory(Root);
         _classesFile = Path.Combine(Root, "klasy.json");
         _panelsFile = Path.Combine(Root, "panele.json");
         _imagesDir = Path.Combine(Root, "obrazki");
         Directory.CreateDirectory(_imagesDir);
+        _sessionsDir = Path.Combine(Root, "sesje");
+        Directory.CreateDirectory(_sessionsDir);
+        _sessions = ReadSessions(_sessionsDir);
         _classes = Read<List<DoorClass>>(_classesFile) ?? [];
         _panels = Read<List<DoorPanel>>(_panelsFile) ?? [];
         // Dawniej usunięte panele nie wracały na listę – teraz każdy połączony tablet wraca, więc stary plik jest zbędny.
         try { File.Delete(Path.Combine(Root, "usuniete.json")); } catch (IOException) { }
-        // Klasa mogła zniknąć z pliku – panel z nią otwarty wraca do „nieczynny”.
-        _panels = _panels.Select(p => p.OpenClassId is { } c && _classes.All(k => k.Id != c) ? Closed(p) : p).ToList();
+        // Klasa albo sesja mogła zniknąć z dysku – panel z nią otwarty wraca do „nieczynny”.
+        _panels = _panels.Select(p => p.OpenClassId is not null && (ClassOf(p) is null || SessionOf(p) is null) ? Closed(p) : p).ToList();
         // Obrazek mógł zniknąć z dysku – komunikat zostaje bez niego; pliki bez panelu (np. po awarii zapisu) sprzątamy.
         _panels = _panels.Select(p => p.Image is { } i && !File.Exists(ImageFile(i)) ? p with { Image = null } : p).ToList();
         var used = _panels.Select(p => p.Image).OfType<string>().ToHashSet();
         foreach (var file in Directory.EnumerateFiles(_imagesDir))
             if (!used.Contains(Path.GetFileName(file))) TryDelete(file);
+        Maintain();
     }
 
     // ---------- Klasy ----------
@@ -200,6 +210,7 @@ public sealed class DoorLockService
         var names = (students ?? []).Select(Clean).OfType<string>().Distinct(StringComparer.CurrentCultureIgnoreCase).ToList();
         if (names.Count > MaxStudents) throw new ArgumentException($"Klasa może mieć najwyżej {MaxStudents} uczniów.");
         var cleanSettings = Validate(settings ?? DoorSettings.Default);
+        Maintain();
         DoorClass saved;
         lock (_lock)
         {
@@ -210,11 +221,9 @@ public sealed class DoorLockService
             var list = names.Select(n => new DoorStudent(oldIds.GetValueOrDefault(n) ?? NewId(), n)).ToList();
             saved = new DoorClass(old?.Id ?? NewId(), cleanName, list, cleanSettings, Now);
             _classes = old is null ? [.. _classes, saved] : _classes.Select(c => c.Id == saved.Id ? saved : c).ToList();
-            // Usunięci z listy znikają też z obecności.
-            var ids = list.Select(s => s.Id).ToHashSet();
-            _panels = _panels.Select(p => p.OpenClassId == saved.Id ? p with { Present = p.Present.Where(ids.Contains).ToList() } : p).ToList();
             Write(_classesFile, _classes);
-            Write(_panelsFile, _panels);
+            foreach (var session in _panels.Where(p => p.OpenClassId == saved.Id).Select(SessionOf).OfType<DoorSession>().ToList())
+                SaveSession(WithRoster(session, saved));
         }
         DashboardChanged?.Invoke();
         foreach (var panel in PanelsWithClass(saved.Id)) PanelChanged?.Invoke(panel);
@@ -288,7 +297,8 @@ public sealed class DoorLockService
             if (cls is null) return new DoorPanelView(panel.Id, panel.Name, CodeOf(panel.Id), false, null, [], Message: panel.Message,
                 Title: panel.Title, Image: panel.Image);
             var labels = Labels(cls.Students);
-            var waiting = cls.Students.Where(s => !panel.Present.Contains(s.Id))
+            var entered = PresentOf(panel);
+            var waiting = cls.Students.Where(s => !entered.Contains(s.Id))
                 .Select(s => new DoorPanelStudent(s.Id, labels[s.Id]))
                 .OrderBy(s => s.Label, StringComparer.Create(new("pl-PL"), true))
                 .ToList();
@@ -412,21 +422,30 @@ public sealed class DoorLockService
     {
         var number = 1;
         while (_panels.Any(p => p.Name == $"Panel {number}")) number++;
-        return new DoorPanel(id, $"Panel {number}", null, [], null);
+        return new DoorPanel(id, $"Panel {number}", null, null, null);
     }
 
-    /// <summary>Otwiera wejście dla klasy: obecność liczy się od zera. False – nie ma panelu albo klasy.</summary>
+    /// <summary>
+    /// Otwiera wejście dla klasy: wraca do jej sesji z tej lekcji albo zaczyna nową. Wejście już otwarte dla tej klasy
+    /// zostaje przy swojej sesji (także po dzwonku na kolejną lekcję). False – nie ma panelu albo klasy.
+    /// </summary>
     public bool Open(string panelId, string classId)
     {
+        Maintain();
+        string sessionId;
         lock (_lock)
         {
-            if (_classes.All(c => c.Id != classId)) return false;
+            if (_classes.FirstOrDefault(c => c.Id == classId) is not { } cls) return false;
+            if (_panels.FirstOrDefault(p => p.Id == panelId) is not { } panel) return false;
+            if (panel.OpenClassId == classId) return true;
             _tasks.Remove(panelId);
             _strikes.Remove(panelId);
+            sessionId = ResumeOrCreate(panel, cls).Id;
         }
-        return Update(panelId, p => p with { OpenClassId = classId, Present = [], Opened = Now });
+        return Update(panelId, p => p with { OpenClassId = classId, SessionId = sessionId, Opened = Now });
     }
 
+    /// <summary>Zamyka tylko drzwi – sesja z obecnością zostaje i wróci po ponownym otwarciu na tej samej lekcji.</summary>
     public bool Close(string panelId)
     {
         lock (_lock)
@@ -440,17 +459,17 @@ public sealed class DoorLockService
     /// <summary>Uczeń rozwiązał zadanie i wybrał swoje imię na panelu.</summary>
     public DoorEnterStatus Enter(string panelId, string? studentId)
     {
+        Maintain();
         string label;
         lock (_lock)
         {
             var panel = _panels.FirstOrDefault(p => p.Id == panelId);
-            if (panel is null || ClassOf(panel) is not { } cls) return DoorEnterStatus.Closed;
+            if (panel is null || ClassOf(panel) is not { } cls || SessionOf(panel) is not { } session) return DoorEnterStatus.Closed;
             var student = cls.Students.FirstOrDefault(s => s.Id == studentId);
             if (student is null) return DoorEnterStatus.UnknownStudent;
             _strikes.Remove(panelId); // uczeń wchodzi – następny zaczyna od zera
-            if (panel.Present.Contains(student.Id)) return DoorEnterStatus.AlreadyIn;
-            _panels = _panels.Select(p => p.Id == panelId ? p with { Present = [.. p.Present, student.Id] } : p).ToList();
-            Write(_panelsFile, _panels);
+            if (session.Present.Contains(student.Id)) return DoorEnterStatus.AlreadyIn;
+            SaveSession(session with { Present = [.. session.Present, student.Id] });
             label = Labels(cls.Students)[student.Id];
         }
         Entered?.Invoke(panelId, label);
@@ -570,22 +589,14 @@ public sealed class DoorLockService
     }
 
     /// <summary>Nauczyciel cofa wejście ucznia (np. kliknął nie swoje imię) – wraca na listę panelu.</summary>
-    public bool Unmark(string panelId, string studentId)
-    {
-        lock (_lock)
-            if (_panels.FirstOrDefault(p => p.Id == panelId) is not { } panel || !panel.Present.Contains(studentId)) return false;
-        return Update(panelId, p => p with { Present = p.Present.Where(id => id != studentId).ToList() });
-    }
+    public bool Unmark(string panelId, string studentId) => OpenSession(panelId) is { } id && SetPresent(id, studentId, false);
 
     /// <summary>Nauczyciel zaznacza obecność ręcznie (np. uczeń wszedł z nauczycielem).</summary>
-    public bool Mark(string panelId, string studentId)
+    public bool Mark(string panelId, string studentId) => OpenSession(panelId) is { } id && SetPresent(id, studentId, true);
+
+    private string? OpenSession(string panelId)
     {
-        lock (_lock)
-        {
-            if (_panels.FirstOrDefault(p => p.Id == panelId) is not { } panel || ClassOf(panel) is not { } cls) return false;
-            if (cls.Students.All(s => s.Id != studentId) || panel.Present.Contains(studentId)) return false;
-        }
-        return Update(panelId, p => p with { Present = [.. p.Present, studentId] });
+        lock (_lock) return _panels.FirstOrDefault(p => p.Id == panelId)?.SessionId;
     }
 
     public DoorDashboard Dashboard()
@@ -598,17 +609,17 @@ public sealed class DoorLockService
                 var cls = ClassOf(p);
                 if (cls is null)
                     return new DoorPanelDashboard(p.Id, p.Name, CodeOf(p.Id), online.Contains(p.Id), null, null, null, [], [],
-                        Message: p.Message, Title: p.Title, Image: p.Image);
+                        Message: p.Message, Title: p.Title, Image: p.Image,
+                        LastClassId: _sessions.Values.Where(s => s.PanelId == p.Id && s.Date == Today).MaxBy(s => s.Opened)?.ClassId);
                 var labels = Labels(cls.Students);
                 var byId = cls.Students.ToDictionary(s => s.Id);
-                var present = p.Present.Where(byId.ContainsKey)
+                var entered = PresentOf(p);
+                var present = entered.Where(byId.ContainsKey)
                     .Select(id => new DoorAttendee(id, byId[id].Name, labels[id], SurnameFirst(byId[id].Name))).ToList();
-                var polish = StringComparer.Create(new("pl-PL"), true);
-                var absent = cls.Students.Where(s => !p.Present.Contains(s.Id))
-                    .OrderBy(s => SplitName(s.Name).Last, polish).ThenBy(s => SplitName(s.Name).First, polish)
+                var absent = BySurname(cls.Students.Where(s => !entered.Contains(s.Id)))
                     .Select(s => new DoorAttendee(s.Id, s.Name, labels[s.Id], SurnameFirst(s.Name))).ToList();
                 return new DoorPanelDashboard(p.Id, p.Name, CodeOf(p.Id), online.Contains(p.Id), cls.Id, cls.Name, p.Opened, present, absent,
-                    _tasks.GetValueOrDefault(p.Id), p.Message, LockLeft(p.Id), p.Title, p.Image);
+                    _tasks.GetValueOrDefault(p.Id), p.Message, LockLeft(p.Id), p.Title, p.Image, SessionOf(p)?.Lesson);
             }).ToList();
             var classes = _classes.OrderBy(c => c.Name, StringComparer.Create(new("pl-PL"), true))
                 .Select(c => new DoorClassSummary(c.Id, c.Name, c.Students.Count)).ToList();
@@ -701,7 +712,7 @@ public sealed class DoorLockService
     private DoorClass? ClassOf(DoorPanel panel) =>
         panel.OpenClassId is { } id ? _classes.FirstOrDefault(c => c.Id == id) : null;
 
-    private static DoorPanel Closed(DoorPanel p) => p with { OpenClassId = null, Present = [], Opened = null };
+    private static DoorPanel Closed(DoorPanel p) => p with { OpenClassId = null, SessionId = null, Opened = null };
 
     private DateTime Now => _clock.GetUtcNow().UtcDateTime;
 

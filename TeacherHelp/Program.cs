@@ -62,7 +62,8 @@ builder.Services.AddSingleton(sp => new ChessGameService(Path.Combine(savesPath,
     sp.GetRequiredService<ChessSetStore>(), sp.GetRequiredService<TimeProvider>()));
 builder.Services.AddHostedService<ChessGameNotifier>();
 // Zamek szyfrowy: klasy, panele przy drzwiach i obecność w zamek/*.json – przetrwają restart serwera.
-builder.Services.AddSingleton(sp => new DoorLockService(Path.Combine(savesPath, "zamek"), sp.GetRequiredService<TimeProvider>()));
+builder.Services.AddSingleton(sp => new DoorLockService(Path.Combine(savesPath, "zamek"), sp.GetRequiredService<TimeProvider>(),
+    sp.GetRequiredService<BellScheduleStore>().Schedule));
 builder.Services.AddHostedService<DoorNotifier>();
 // Dzwonek i monitor Zamka: wspólny schemat godzin lekcji (dzwonek/schemat.json) i ustawienia monitora (zamek/monitor.json).
 builder.Services.AddSingleton(new BellScheduleStore(savesPath));

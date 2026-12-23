@@ -1,8 +1,10 @@
 // Panel nauczyciela – „Zamek szyfrowy”: pilot paneli przy drzwiach (otwarcie wejścia dla klasy, zielony komunikat,
-// lista nieobecnych) i klasy (lista uczniów + ustawienia generatora zadań). #zamek – pilot, #zamek/klasa/<id|nowa> – edycja klasy.
+// lista nieobecnych) i klasy (lista uczniów + ustawienia generatora zadań). #zamek – pilot, #zamek/klasa/<id|nowa> – edycja klasy,
+// #zamek/historia[/<id>] – zapisane sesje (kto wszedł, a kto nie).
 import { $, el, api, dashboardHub, setTileInfo, studentBase, emptyState } from "./teacher-common.js";
 import { TOPICS, generate, fmt } from "./zamek-zadania.js";
 import { renderNotice, fitNotice, imageUrl, TITLE_MAX, TEXT_MAX } from "./zamek-komunikat.js";
+import { showHistory, hideHistory, refreshHistory, lessonText } from "./teacher-door-history.js";
 
 const FLASH_MS = 4000;
 // Zdjęcie z aparatu (kilka MB) zmniejszamy w przeglądarce, zanim trafi na serwer i tablet.
@@ -24,12 +26,15 @@ export const addressPath = () => "/zamek";
 
 export function onShow(sub) {
   const match = sub?.match(/^klasa\/(.+)$/);
-  if (match) openEditor(match[1] === "nowa" ? null : match[1]);
+  const history = sub?.match(/^historia(?:\/(.+))?$/);
+  if (!history) hideHistory();
+  if (history) { showSection("door-history"); showHistory(history[1] ?? null); }
+  else if (match) openEditor(match[1] === "nowa" ? null : match[1]);
   else showSection("door-main");
 }
 
 function showSection(id) {
-  for (const s of ["door-main", "door-class"]) $(s).classList.toggle("hidden", s !== id);
+  for (const s of ["door-main", "door-class", "door-history"]) $(s).classList.toggle("hidden", s !== id);
 }
 
 const timeText = iso => iso ? new Date(iso).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" }) : "";
@@ -47,6 +52,7 @@ function render(d) {
     : "Brak paneli – otwórz /zamek na tablecie", open.length > 0);
   renderPanels(d);
   renderClasses(d);
+  refreshHistory();
 }
 
 function renderPanels(d) {
@@ -73,7 +79,7 @@ function panelCard(p, classes) {
   const remove = el("button", { type: "button", className: "btn-ghost icon-only", title: "Usuń panel" });
   remove.innerHTML = '<svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg>';
   remove.addEventListener("click", async () => {
-    if (!await ui.confirm(`Usunąć ${p.name}?\nTablet, który jest w sieci, wróci na listę jako nowy panel (bez nazwy i obecności).`, { yes: "Usuń", danger: true })) return;
+    if (!await ui.confirm(`Usunąć ${p.name}?\nTablet, który jest w sieci, wróci na listę jako nowy panel (zamknięty i bez nazwy).`, { yes: "Usuń", danger: true })) return;
     try { await api("DELETE", `api/teacher/door/panels/${p.id}`); } catch (e) { ui.toast(e.message, "error"); }
   });
   const status = el("span", { className: "live-pill" + (p.online ? "" : " door-offline"), textContent: p.online ? "aktywny" : "rozłączony" });
@@ -97,6 +103,7 @@ function panelCard(p, classes) {
     }
     const select = el("select", { className: "door-select", ariaLabel: "Klasa" },
       ...classes.map(c => el("option", { value: c.id, textContent: `${c.name} (${pupilsText(c.students)})` })));
+    if (classes.some(c => c.id === p.lastClassId)) select.value = p.lastClassId;
     const openBtn = el("button", { type: "button", className: "success", textContent: "Otwórz wejście" });
     openBtn.addEventListener("click", async () => {
       openBtn.disabled = true;
@@ -112,11 +119,11 @@ function panelCard(p, classes) {
   const total = p.present.length + p.absent.length;
   const close = el("button", { type: "button", className: "danger", textContent: "Zamknij wejście" });
   close.addEventListener("click", async () => {
-    if (!await ui.confirm(`Zamknąć wejście ${p.name}?\nLista obecności tej lekcji zostanie wyczyszczona.`, { yes: "Zamknij", danger: true })) return;
+    if (!await ui.confirm(`Zamknąć wejście ${p.name}?\nLista obecności zostaje: wróci po ponownym otwarciu tej klasy na tej samej lekcji, a potem znajdziesz ją w historii.`, { yes: "Zamknij" })) return;
     try { await api("POST", `api/teacher/door/panels/${p.id}/close`); } catch (e) { ui.toast(e.message, "error"); }
   });
   card.append(el("div", { className: "door-open-row" },
-    el("span", {}, "Klasa ", el("b", { textContent: p.className }), ` · weszło `, el("b", { textContent: `${p.present.length} z ${total}` }),
+    el("span", {}, "Klasa ", el("b", { textContent: p.className }), ` · ${lessonText(p.lesson)} · weszło `, el("b", { textContent: `${p.present.length} z ${total}` }),
       p.opened ? ` · otwarte od ${timeText(p.opened)}` : ""),
     el("span", { className: "spacer" }), close));
   if (!p.online) card.append(el("p", { className: "error door-note", textContent: "Tablet rozłączony – uczniowie widzą „Zamek nieczynny”." }));
