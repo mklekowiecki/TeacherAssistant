@@ -65,6 +65,7 @@ builder.Services.AddHostedService<ChessGameNotifier>();
 builder.Services.AddSingleton(sp => new DoorLockService(Path.Combine(savesPath, "zamek"), sp.GetRequiredService<TimeProvider>(),
     sp.GetRequiredService<BellScheduleStore>().Schedule));
 builder.Services.AddHostedService<DoorNotifier>();
+builder.Services.AddHostedService<SelfAssessmentNotifier>();
 // Dzwonek i monitor Zamka: wspólny schemat godzin lekcji (dzwonek/schemat.json) i ustawienia monitora (zamek/monitor.json).
 builder.Services.AddSingleton(new BellScheduleStore(savesPath));
 // Kafelki ekranu wyboru: lista z programu, zastępowana własnym kafelki.json z katalogu zapisów.
@@ -128,6 +129,7 @@ var pages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     ["/barwy"] = "/barwy.html",
     ["/szachy"] = "/szachy.html",
     ["/zamek"] = "/zamek.html",
+    ["/samoocena"] = "/samoocena.html",
     ["/zamek-nauczyciel"] = "/zamek-nauczyciel.html",
     ["/dzwonek"] = "/dzwonek.html",
     ["/mbot"] = "/mbot.html",
@@ -179,6 +181,8 @@ app.MapHub<ChessHub>("/hubs/chess");
 app.MapHub<ChessTeacherHub>("/hubs/chess-teacher");
 app.MapHub<DoorPanelHub>("/hubs/door");
 app.MapHub<DoorTeacherHub>("/hubs/door-teacher");
+app.MapHub<SelfAssessmentHub>("/hubs/self-assessment");
+app.MapHub<SelfAssessmentTeacherHub>("/hubs/self-assessment-teacher");
 
 // Endpointy API â€“ kaÅ¼da grupa w osobnym pliku w Endpoints/.
 var teacher = app.MapGroup("/api/teacher");
@@ -194,6 +198,7 @@ secured.MapBudgetEndpoints();
 secured.MapChessTeacherEndpoints();
 secured.MapDoorEndpoints();
 secured.MapDoorMonitorEndpoints();
+secured.MapSelfAssessmentEndpoints();
 // Schemat dzwonków: wspólny dla Dzwonka i Zamka, bez logowania (Dzwonek działa bez hasła).
 app.MapBellEndpoints();
 // Szachy 3D: lista kompletnych zestawów i modele bez logowania – gra na tablicy działa jak inne gry.

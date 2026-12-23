@@ -31,6 +31,14 @@
       "kolor": "teal"
     },
     {
+      "nazwa": "Samoocena",
+      "adres": "#samoocena",
+      "opis": "Obecni według Zamka wystawiają sobie ocenę 1–6 i piszą dlaczego",
+      "grupa": "lekcja",
+      "ikona": "star",
+      "kolor": "amber"
+    },
+    {
       "nazwa": "Dzwonek",
       "adres": "dzwonek",
       "opis": "Duży zegar, lekcja czy przerwa (z dyżurami) i sygnał przed końcem lekcji – tylko dla nauczyciela",

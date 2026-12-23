@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Samoocena</title>
+  <script src="theme.js"></script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Samoocena <span id="class-name" class="muted"></span></h1>
+    <div class="header-right"><span id="status" class="status">Łączenie…</span></div>
+  </header>
+  <main>
+    <section id="waiting" class="center hidden">
+      <h2 id="waiting-title">Poczekaj, aż nauczyciel rozpocznie samoocenę</h2>
+      <p id="waiting-text" class="muted">Strona przełączy się sama.</p>
+    </section>
+
+    <section id="pick" class="hidden">
+      <div class="card survey-card">
+        <h2 class="self-title">Kim jesteś?</h2>
+        <div id="students" class="self-students"></div>
+        <p id="nobody" class="muted hidden">Nie ma już nikogo na liście.</p>
+        <p class="muted self-hint">Nie widzisz swojego imienia? Powiedz nauczycielowi – lista pokazuje tylko obecnych, którzy jeszcze nie wysłali.</p>
+      </div>
+    </section>
+
+    <section id="open" class="hidden">
+      <form id="self-form" class="card survey-card">
+        <div class="self-who"><span>Oceniasz siebie: <b id="who"></b></span>
+          <button type="button" id="not-me" class="btn-ghost">To nie ja</button></div>
+        <fieldset class="self-grades">
+          <legend>Jaką ocenę sobie wystawiasz?</legend>
+          <div id="grades"></div>
+        </fieldset>
+        <label for="reason" class="survey-comment-label">Dlaczego taka ocena?</label>
+        <textarea id="reason" maxlength="1000" rows="4" class="self-reason"></textarea>
+        <p class="muted self-hint">Ocenę i uzasadnienie przeczyta nauczyciel.</p>
+        <button type="submit" id="submit" class="survey-submit">Wyślij</button>
+        <div id="submit-error" class="error" role="alert"></div>
+      </form>
+    </section>
+
+    <section id="sent" class="center hidden">
+      <h2>Samoocena wysłana. Dziękujemy!</h2>
+      <p class="muted">Możesz zamknąć tę stronę.</p>
+    </section>
+  </main>
+
+  <script src="lib/signalr.min.js"></script>
+  <script src="ui.js"></script>
+  <script src="samoocena.js"></script>
+</body>
+</html>

@@ -6,18 +6,19 @@ namespace TeacherHelp.Session;
 /// Sesja zamka: klasa na jednej lekcji jednego dnia przy jednym panelu. Lesson – numer lekcji z Dzwonka ustalony przy otwarciu
 /// wejścia (null – poza planem). Students – skład klasy z dnia lekcji (późniejsze zmiany klasy go nie ruszają),
 /// Present – id obecnych w kolejności wejścia, Opened – ostatnie otwarcie wejścia. Ręcznie zaznaczony niczym się nie różni od tego, który wszedł kluczem.
+/// Assessments – samooceny uczniów (null – nikt jeszcze nie wysłał).
 /// </summary>
 public sealed record DoorSession(string Id, string PanelId, string PanelName, string ClassId, string ClassName, DateOnly Date, int? Lesson,
-    DateTime Opened, IReadOnlyList<DoorStudent> Students, IReadOnlyList<string> Present);
+    DateTime Opened, IReadOnlyList<DoorStudent> Students, IReadOnlyList<string> Present, IReadOnlyList<SelfAssessment>? Assessments = null);
 
 /// <summary>Sesja na liście historii. Open – wejście jest teraz otwarte dla tej sesji.</summary>
 public sealed record DoorSessionSummary(string Id, DateOnly Date, int? Lesson, string ClassName, string PanelName, bool Open, int Present, int Absent);
 
 public sealed record DoorSessionStudent(string Id, string SurnameFirst);
 
-/// <summary>Jedna sesja z historii; obie listy „Nazwisko Imię”, alfabetycznie wg nazwiska.</summary>
+/// <summary>Jedna sesja z historii; obie listy „Nazwisko Imię”, alfabetycznie wg nazwiska. Self – samooceny (null – nie było).</summary>
 public sealed record DoorSessionView(string Id, DateOnly Date, int? Lesson, string ClassName, string PanelName, bool Open,
-    IReadOnlyList<DoorSessionStudent> Present, IReadOnlyList<DoorSessionStudent> Absent);
+    IReadOnlyList<DoorSessionStudent> Present, IReadOnlyList<DoorSessionStudent> Absent, SelfSessionView? Self = null);
 
 public enum DoorSessionDelete { Ok, NotFound, Open }
 
@@ -43,12 +44,13 @@ public sealed partial class DoorLockService
     }
 
     /// <summary>
-    /// Porządki przy zmianie daty (co chwilę woła je <see cref="Hubs.DoorNotifier"/>): zamyka wejścia otwarte od wczoraj,
+    /// Porządki przy zmianie daty (co chwilę woła je <see cref="Hubs.DoorNotifier"/>): zamyka wejścia otwarte od wczoraj, kończy wczorajszą samoocenę,
     /// usuwa dawne sesje, w których nikt nie wszedł, i historię poprzedniego roku szkolnego (od 31 sierpnia).
     /// </summary>
     public void Maintain()
     {
         List<string> closed;
+        bool selfEnded;
         lock (_lock)
         {
             var today = Today;
@@ -65,17 +67,20 @@ public sealed partial class DoorLockService
             }
             var yearEnd = new DateOnly(today.Year, 8, 31);
             if (today < yearEnd) yearEnd = yearEnd.AddYears(-1);
-            foreach (var s in _sessions.Values.Where(s => s.Date < yearEnd || (s.Date < today && s.Present.Count == 0)).ToList())
+            foreach (var s in _sessions.Values.Where(s => s.Date < yearEnd || (s.Date < today && IsEmpty(s))).ToList())
                 RemoveSession(s.Id);
+            selfEnded = _self.ActiveSessionId is not null && ActiveSelf?.Date != today;
+            if (selfEnded) SaveSelf(_self with { ActiveSessionId = null });
         }
         foreach (var id in closed) PanelChanged?.Invoke(id);
+        if (selfEnded) SelfAssessmentChanged?.Invoke();
     }
 
     /// <summary>Historia od najnowszej sesji; bez sesji, w których nikt nie wszedł (np. pomyłkowo otwarta klasa).</summary>
     public IReadOnlyList<DoorSessionSummary> Sessions()
     {
         lock (_lock)
-            return _sessions.Values.Where(s => s.Present.Count > 0)
+            return _sessions.Values.Where(s => !IsEmpty(s))
                 .OrderByDescending(s => s.Date).ThenByDescending(s => s.Opened)
                 .Select(s => new DoorSessionSummary(s.Id, s.Date, s.Lesson, s.ClassName, s.PanelName, IsOpen(s.Id),
                     s.Present.Count, s.Students.Count - s.Present.Count))
@@ -88,7 +93,8 @@ public sealed partial class DoorLockService
         {
             if (!_sessions.TryGetValue(id, out var s)) return null;
             var sorted = BySurname(s.Students).ToLookup(x => s.Present.Contains(x.Id), x => new DoorSessionStudent(x.Id, SurnameFirst(x.Name)));
-            return new DoorSessionView(s.Id, s.Date, s.Lesson, s.ClassName, s.PanelName, IsOpen(id), sorted[true].ToList(), sorted[false].ToList());
+            return new DoorSessionView(s.Id, s.Date, s.Lesson, s.ClassName, s.PanelName, IsOpen(id), sorted[true].ToList(), sorted[false].ToList(),
+                AssessmentsOf(s).Count > 0 || _self.ActiveSessionId == id ? SelfView(s) : null);
         }
     }
 
@@ -161,6 +167,7 @@ public sealed partial class DoorLockService
     {
         _sessions.Remove(id);
         TryDelete(SessionFile(id));
+        if (_self.ActiveSessionId == id) SaveSelf(_self with { ActiveSessionId = null });
     }
 
     private string SessionFile(string id) => Path.Combine(_sessionsDir, id + ".json");

@@ -1717,3 +1717,35 @@ button.door-chip:hover:not(:disabled) { filter: none; border-color: currentColor
 @media (max-width: 720px) {
   .door-lists, .door-columns { grid-template-columns: 1fr; }
 }
+
+/* Samoocena – uczeń i nauczyciel */
+.self-title, .self-hint { margin: 0; }
+.self-hint { font-size: .9rem; }
+.self-students { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.self-students button { min-height: 52px; font-size: 1.05rem; overflow-wrap: anywhere; }
+.self-who { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 1.1rem; }
+.self-grades { border: 0; padding: 0; margin: 0; min-width: 0; }
+.self-grades legend { font-weight: 600; padding: 0; margin-bottom: 8px; }
+.self-grades > div { display: grid; gap: 8px; }
+.self-grade {
+  display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 8px 14px; cursor: pointer;
+  border: 2px solid var(--border); border-radius: 12px; overflow-wrap: anywhere;
+}
+.self-grade input { position: absolute; opacity: 0; pointer-events: none; }
+.self-grade b { font-size: 1.4rem; min-width: 1ch; }
+.self-grade span { min-width: 0; }
+.self-grade:hover { border-color: var(--accent); }
+.self-grade:has(:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
+.self-grade:has(:focus-visible) { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
+.self-reason { font: inherit; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); resize: vertical; }
+.self-results { display: grid; gap: 10px; border-top: 1px solid var(--border); padding-top: 12px; }
+.self-row { display: flex; align-items: flex-start; gap: 12px; }
+.self-text { flex: 1; min-width: 0; }
+.self-text p { margin: 2px 0 0; white-space: pre-line; overflow-wrap: anywhere; }
+.self-badge {
+  flex: none; display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 8px;
+  background: var(--bar-bg); font-weight: 700; font-size: 1.1rem;
+}
+.self-descriptions { display: grid; gap: 8px; }
+.self-description { display: flex; align-items: center; gap: 10px; }
+.self-description input { flex: 1; min-width: 0; }

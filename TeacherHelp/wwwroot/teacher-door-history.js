@@ -1,6 +1,7 @@
 // Panel nauczyciela – historia zamka: zapisane sesje (klasa, data, lekcja) i w każdej, kto wszedł, a kto nie.
 // Służy do uzupełnienia dziennika: kopiowanie nieobecnych i ręczna zmiana obecności, bez statystyk.
 import { $, el, api, emptyState } from "./teacher-common.js";
+import { selfResults } from "./teacher-self-results.js";
 
 const PAGE = 30;
 let shown = false;    // czy historia jest na ekranie
@@ -85,7 +86,7 @@ function renderSession(s) {
   const remove = el("button", { type: "button", className: "danger", textContent: "Usuń sesję", disabled: s.open,
     title: s.open ? "Najpierw zamknij wejście" : "" });
   remove.addEventListener("click", async () => {
-    if (!await ui.confirm("Usunąć tę sesję z historii?\nNie da się tego cofnąć.", { yes: "Usuń", danger: true })) return;
+    if (!await ui.confirm(`Usunąć tę sesję z historii${s.self ? " razem z samooceną" : ""}?\nNie da się tego cofnąć.`, { yes: "Usuń", danger: true })) return;
     try {
       await api("DELETE", `api/teacher/door/sessions/${s.id}`);
       location.hash = "#zamek/historia";
@@ -97,6 +98,7 @@ function renderSession(s) {
       list(s, "Nieobecni", s.absent, false),
       list(s, "Obecni", s.present, true)),
     el("p", { className: "muted door-note", textContent: "Kliknij ucznia, aby zmienić jego obecność." }),
+    ...(s.self ? [selfResults(s.self, () => renderSession(s))] : []),
     el("div", { className: "door-row" }, copy, el("span", { className: "spacer" }), remove));
 }
 
@@ -111,7 +113,7 @@ function list(s, title, students, present) {
 function chip(s, student, present) {
   const b = el("button", { type: "button", className: "door-chip" + (present ? " present" : ""), textContent: student.surnameFirst });
   b.addEventListener("click", async () => {
-    const lastOne = present && s.present.length === 1;
+    const lastOne = present && s.present.length === 1 && !s.self?.sent.length;
     const question = `Zmienić status: ${student.surnameFirst} – ${present ? "nieobecny/a" : "obecny/a"}?`
       + (lastOne ? "\nNikt nie będzie obecny, więc sesja zniknie z historii." : "");
     if (!await ui.confirm(question, { yes: "Zmień" })) return;

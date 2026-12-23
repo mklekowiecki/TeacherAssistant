@@ -173,6 +173,8 @@ public sealed partial class DoorLockService
         _sessionsDir = Path.Combine(Root, "sesje");
         Directory.CreateDirectory(_sessionsDir);
         _sessions = ReadSessions(_sessionsDir);
+        _selfFile = Path.Combine(Root, "samoocena.json");
+        _self = ReadSelf(_selfFile);
         _classes = Read<List<DoorClass>>(_classesFile) ?? [];
         _panels = Read<List<DoorPanel>>(_panelsFile) ?? [];
         // Dawniej usunięte panele nie wracały na listę – teraz każdy połączony tablet wraca, więc stary plik jest zbędny.

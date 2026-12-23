@@ -25,6 +25,7 @@
     <symbol id="i-kaprekar" viewBox="0 0 24 24"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></symbol>
     <symbol id="i-obwod" viewBox="0 0 24 24"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></symbol>
     <symbol id="i-door" viewBox="0 0 24 24"><path d="M3 21h18"/><path d="M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17"/><path d="M14 12v.01"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 2 3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z"/></symbol>
     <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15 15 0 0 1 0 20 15 15 0 0 1 0-20z"/></symbol>
     <symbol id="i-film" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m10 8.5 5.5 3.5-5.5 3.5z"/></symbol>
     <symbol id="i-puzzle" viewBox="0 0 24 24"><path d="M15.39 4.39a1 1 0 0 0 1.68-.47 2.5 2.5 0 1 1 3.01 3.01 1 1 0 0 0-.47 1.68l1.68 1.68a2.4 2.4 0 0 1 0 3.42l-1.61 1.61a1 1 0 0 1-1.68-.47 2.5 2.5 0 1 0-3.01 3.01 1 1 0 0 1 .47 1.68l-1.61 1.61a2.4 2.4 0 0 1-3.42 0l-1.68-1.68a1 1 0 0 0-1.68.47 2.5 2.5 0 1 1-3.01-3.01 1 1 0 0 0 .47-1.68l-1.68-1.68a2.4 2.4 0 0 1 0-3.42L4.39 8.61a1 1 0 0 1 1.68.47 2.5 2.5 0 1 0 3.01-3.01 1 1 0 0 1-.47-1.68l1.68-1.68a2.4 2.4 0 0 1 3.42 0z"/></symbol>
@@ -604,6 +605,7 @@
             <div class="door-row">
               <a class="button-link" href="zamek-nauczyciel" target="_blank" rel="noopener">Monitor nauczyciela</a>
               <a class="button-link secondary-link" href="zamek" target="_blank" rel="noopener">Otwórz panel</a>
+              <a class="button-link secondary-link" href="#samoocena">Samoocena</a>
               <a class="button-link secondary-link" href="#zamek/historia">Historia</a>
             </div>
           </div>
@@ -679,6 +681,28 @@
     </section>
 
     <!-- Aplikacja: Szachy 3D – konfigurator zestawów figur (gra jest pod /szachy) -->
+    <section id="app-self" class="hidden">
+      <div class="card door-card">
+        <div class="chess-head">
+          <div>
+            <h2>Dzisiejsze lekcje</h2>
+            <p class="muted">Obecni według Zamka wybierają siebie na stronie <code>/samoocena</code>, wystawiają sobie ocenę 1–6 i piszą dlaczego.
+              Każdy wysyła raz. Drzwi mogą być już zamknięte. Wyniki z poprzednich dni są w historii Zamka.</p>
+          </div>
+          <a class="button-link secondary-link" href="#zamek/historia">Historia</a>
+        </div>
+        <div id="self-sessions" class="door-panels"></div>
+      </div>
+      <form id="self-descriptions-form" class="card door-card door-form">
+        <div>
+          <h2>Opisy ocen</h2>
+          <p class="muted">Uczeń widzi je przy przyciskach. Te same dla wszystkich klas; puste pole – sama cyfra.</p>
+        </div>
+        <div id="self-descriptions" class="self-descriptions"></div>
+        <div class="door-row"><button type="submit">Zapisz opisy</button></div>
+      </form>
+    </section>
+
     <section id="app-chess" class="hidden">
       <section id="chess-list" class="hidden">
         <div class="card chess-intro">

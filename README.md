@@ -40,6 +40,7 @@ nauczyciela z podstroną (np. `/lekcja`).
 | Uczniowie – Szachy 3D przez sieć | `http://<IP-komputera-nauczyciela>/szachy` (`?partia=KOD`, widz `?ogladaj=KOD`) |
 | Zamek szyfrowy – tablet przy drzwiach | `http://<IP-komputera-nauczyciela>/zamek` |
 | Zamek szyfrowy – monitor nauczyciela (drugi tablet, hasło) | `http://<IP-komputera-nauczyciela>/zamek-nauczyciel` |
+| Uczniowie – samoocena       | `http://<IP-komputera-nauczyciela>/samoocena` |
 | Dzwonek (zegar lekcji, tylko nauczyciel) | `http://localhost/dzwonek`     |
 
 Panel nauczyciela sam pokazuje adresy dla uczniów (z adresami kart sieciowych komputera) przy każdej aplikacji.
@@ -493,6 +494,20 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   a historia roku szkolnego kasuje się 31 sierpnia. Sesje są w `zapisy/zamek/sesje/<id>.json` (`Session/DoorSessions.cs`).
 - Zapis: `zapisy/zamek/klasy.json` i `zapisy/zamek/panele.json` (`Session/DoorLockService.cs`) – klasy, panele i obecność
   przetrwają restart serwera. Panel dostaje tylko skrócone imiona („Anna N.”, przy powtórkach „Anna Ko.”).
+
+**Samoocena (powiązana z Zamkiem)**
+- Uczniowie na własnych urządzeniach otwierają `/samoocena` (pliki `samoocena.html`, `samoocena.js`): wybierają siebie z listy
+  obecnych w sesji Zamka („Anna N.”), ocenę 1–6 z opisem i piszą uzasadnienie (obowiązkowe, do 1000 znaków).
+- Raz na sesję: wysłany uczeń znika z listy, a jego przeglądarka (identyfikator w `localStorage`) nic więcej nie wyśle.
+  Nauczyciel może cofnąć wpis – imię i przeglądarka znów są wolne.
+- Panel (`#samoocena`, `teacher-self.js`): „Rozpocznij samoocenę” / „Zakończ” przy dzisiejszych sesjach, także po zamknięciu drzwi
+  i po dzwonku. Naraz trwa jedna; zakończoną można wznowić tego samego dnia, a zmiana daty kończy ją sama.
+- Wyniki są domyślnie ukryte (panel bywa na rzutniku) – widać tylko licznik, reszta po „Pokaż wyniki”. Poprzednie dni: historia Zamka.
+- Opisy ocen są jedne dla wszystkich klas, edytowane w panelu (domyślnie nazwy ocen szkolnych).
+- Strona ucznia działa bez hasła: skrócone imiona obecnych widzi każdy, kto zna adres, ale tylko gdy samoocena trwa.
+- Zapis: wpisy w pliku sesji `zapisy/zamek/sesje/<id>.json` (znikają razem z sesją, historia kasuje się 31 sierpnia), opisy
+  i trwająca samoocena w `zapisy/zamek/samoocena.json`. Kod: `Session/DoorSelfAssessment.cs`, `Hubs/SelfAssessmentHubs.cs`,
+  `Endpoints/SelfAssessmentEndpoints.cs` (`/api/teacher/self-assessment/*`).
 
 **Gra „Budżet domowy” (scenariusz 6 harcerskiego tutoringu)**
 - Osobna aplikacja w panelu (kafelek „Budżet domowy”); uczniowie wchodzą na `/budzet` (plik `budzet.html`).
