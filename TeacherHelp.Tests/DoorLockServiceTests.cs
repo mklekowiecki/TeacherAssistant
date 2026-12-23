@@ -85,6 +85,19 @@ public class DoorLockServiceTests : IDisposable
     }
 
     [Fact]
+    public void Absent_list_is_surname_first_and_sorted_by_surname()
+    {
+        var doors = new DoorLockService(_root);
+        doors.Connect("c1", PanelId);
+        var cls = AddClass(doors, "Adam Żak", "Zofia Nowak", "Anna Nowakowska", "Jan Maria Kowalski", "Ola", "Ewa Łoś", "Adam Nowak", "Piotr Lis");
+        doors.Open(PanelId, cls.Id);
+        doors.Enter(PanelId, cls.Students.Single(s => s.Name == "Piotr Lis").Id);
+
+        Assert.Equal(["Kowalski Jan Maria", "Łoś Ewa", "Nowak Adam", "Nowak Zofia", "Nowakowska Anna", "Ola", "Żak Adam"],
+            doors.Dashboard().Panels.Single().Absent.Select(s => s.SurnameFirst));
+    }
+
+    [Fact]
     public void Attendance_survives_restart_and_reopen_starts_from_zero()
     {
         var doors = new DoorLockService(_root);

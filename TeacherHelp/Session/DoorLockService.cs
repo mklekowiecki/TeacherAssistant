@@ -43,7 +43,8 @@ public sealed record DoorPanelStudent(string Id, string Label);
 public sealed record DoorPanelView(string Id, string Name, string Code, bool Open, DoorSettings? Settings, IReadOnlyList<DoorPanelStudent> Waiting,
     string? Message = null, int LockSeconds = 0, string? Title = null, string? Image = null);
 
-public sealed record DoorAttendee(string Id, string Name, string Label);
+/// <summary>Uczeń na listach nauczyciela: Name – „Imię Nazwisko”, SurnameFirst – „Nazwisko Imię” (lista nieobecnych jak w dzienniku).</summary>
+public sealed record DoorAttendee(string Id, string Name, string Label, string SurnameFirst);
 
 /// <summary>
 /// Panel na pulpicie nauczyciela: obecni (w kolejności wejścia), nieobecni i zadanie na ekranie panelu.
@@ -601,10 +602,11 @@ public sealed class DoorLockService
                 var labels = Labels(cls.Students);
                 var byId = cls.Students.ToDictionary(s => s.Id);
                 var present = p.Present.Where(byId.ContainsKey)
-                    .Select(id => new DoorAttendee(id, byId[id].Name, labels[id])).ToList();
+                    .Select(id => new DoorAttendee(id, byId[id].Name, labels[id], SurnameFirst(byId[id].Name))).ToList();
+                var polish = StringComparer.Create(new("pl-PL"), true);
                 var absent = cls.Students.Where(s => !p.Present.Contains(s.Id))
-                    .Select(s => new DoorAttendee(s.Id, s.Name, labels[s.Id]))
-                    .OrderBy(s => s.Name, StringComparer.Create(new("pl-PL"), true)).ToList();
+                    .OrderBy(s => SplitName(s.Name).Last, polish).ThenBy(s => SplitName(s.Name).First, polish)
+                    .Select(s => new DoorAttendee(s.Id, s.Name, labels[s.Id], SurnameFirst(s.Name))).ToList();
                 return new DoorPanelDashboard(p.Id, p.Name, CodeOf(p.Id), online.Contains(p.Id), cls.Id, cls.Name, p.Opened, present, absent,
                     _tasks.GetValueOrDefault(p.Id), p.Message, LockLeft(p.Id), p.Title, p.Image);
             }).ToList();
@@ -615,6 +617,19 @@ public sealed class DoorLockService
     }
 
     // ---------- Pomocnicze ----------
+
+    /// <summary>„Jan Maria Kowalski” → (Kowalski, „Jan Maria”): nazwisko to ostatnie słowo; samo jedno słowo liczy się jako nazwisko.</summary>
+    private static (string Last, string First) SplitName(string name)
+    {
+        var words = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return (words[^1], string.Join(' ', words[..^1]));
+    }
+
+    private static string SurnameFirst(string name)
+    {
+        var (last, first) = SplitName(name);
+        return first.Length == 0 ? last : $"{last} {first}";
+    }
 
     /// <summary>
     /// Krótkie etykiety „Imię N.” (pierwsze słowo to imię, ostatnie – nazwisko, drugie imię pomijamy) – przy dwóch

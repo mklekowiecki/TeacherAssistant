@@ -280,7 +280,7 @@ function renderEnd(s) {
     ? `Klasa ${s.className} · stan na ${clock(s.at)}`
     : `Klasa ${s.className} · weszło ${s.present} z ${s.total} · lista zmienia się na żywo`;
   $("end-list").replaceChildren(...(s.absent.length
-    ? s.absent.map(a => el("li", { textContent: a.name }))
+    ? s.absent.map(a => el("li", { textContent: a.surnameFirst }))
     : [el("li", { className: "all", textContent: "Wszyscy weszli 🎉" })]));
   $("end-note").textContent = s.closed ? `Wejście zamknięte o ${clock(s.closed)} – lista zostaje na ekranie.` : "";
   $("end-close").classList.toggle("hidden", !!s.closed || !currentPanel()?.classId);
@@ -331,7 +331,7 @@ $("end-copy").addEventListener("click", async () => {
   const panel = currentPanel();
   const s = endSnapshot ?? { className: panel?.className ?? "", absent: panel?.absent ?? [], at: new Date() };
   const text = `Nie weszli – klasa ${s.className} (${s.at.toLocaleDateString("pl-PL")} ${clock(s.at)}):\n`
-    + (s.absent.length ? s.absent.map((a, i) => `${i + 1}. ${a.name}`).join("\n") : "wszyscy weszli");
+    + (s.absent.length ? s.absent.map((a, i) => `${i + 1}. ${a.surnameFirst}`).join("\n") : "wszyscy weszli");
   try {
     await navigator.clipboard.writeText(text);
   } catch {

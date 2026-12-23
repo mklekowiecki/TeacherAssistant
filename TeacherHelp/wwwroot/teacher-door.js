@@ -123,7 +123,7 @@ function panelCard(p, classes) {
   if (p.lockSeconds > 0) card.append(lockRow(p));
 
   const chip = (s, present) => {
-    const b = el("button", { type: "button", className: "door-chip" + (present ? " present" : ""), textContent: s.name });
+    const b = el("button", { type: "button", className: "door-chip" + (present ? " present" : ""), textContent: present ? s.name : s.surnameFirst });
     b.addEventListener("click", async () => {
       const question = present
         ? `Cofnąć wejście: ${s.name}?\nImię wróci na listę panelu.`

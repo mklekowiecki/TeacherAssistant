@@ -453,7 +453,7 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   Panel w sieci jest zawsze na liście: usunięcie połączonego tabletu tylko go resetuje (wraca jako nowy „Panel N”,
   zamknięty, bez obecności i komunikatu), a rozłączony znika do czasu, aż tablet znów się połączy.
 - Pilot (`#zamek`, hub `/hubs/door-teacher`): wybór klasy i „Otwórz wejście”, zielony komunikat „✓ Anna N. otworzył(a) drzwi”,
-  listy nieobecnych i obecnych (kliknięcie imienia poprawia obecność ręcznie), „Zamknij wejście” czyści obecność.
+  listy nieobecnych („Nazwisko Imię”, alfabetycznie wg nazwiska) i obecnych (kliknięcie imienia poprawia obecność ręcznie), „Zamknij wejście” czyści obecność.
   Klasy (`#zamek/klasa/<id>`): lista uczniów wklejona po jednym w wierszu (przycisk zamienia „Nazwisko Imię” → „Imię Nazwisko”),
   ustawienia zadań i podgląd przykładowych zadań.
 - Komunikat na panelu (przycisk „📢 Komunikat na panelu” na karcie panelu, `PUT /api/teacher/door/panels/<id>/message`):
@@ -468,7 +468,7 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   i 3 wierszy, tekst do 200 znaków i 4 wierszy). Tablet pamięta komunikat w `localStorage` i pokazuje go też bez połączenia;
   gdy obrazek się nie wczyta, zostaje sam napis, a bez napisu – zwykłe „Zamek nieczynny”.
 - Monitor nauczyciela na drugim tablecie: `/zamek-nauczyciel` (pliki `zamek-nauczyciel.*`, za hasłem nauczyciela). Domyślnie od razu
-  pokazuje dużą listę osób, które jeszcze nie weszły (zmienia się na żywo), a nad nią pasek ostatniej próby w kolorze: czerwony
+  pokazuje dużą listę osób, które jeszcze nie weszły („Nazwisko Imię”, alfabetycznie wg nazwiska; zmienia się na żywo), a nad nią pasek ostatniej próby w kolorze: czerwony
   ACCESS DENIED (z zadaniem i błędną odpowiedzią), zielony ACCESS GRANTED, WELCOME + imię. Przycisk „Pokaż statusy” przełącza
   na duży kafelek statusu z licznikami „weszło / brakuje” i listą ostatnich prób; po każdym otwarciu monitor zaczyna od listy.
   Przy liście: kopiowanie do schowka i „Zamknij wejście” – lista zostaje na ekranie do „OK”. Wejście można też otworzyć z monitora.
