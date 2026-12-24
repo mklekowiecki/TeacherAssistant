@@ -70,6 +70,49 @@ public class ChessSetStoreTests : IDisposable
     }
 
     [Fact]
+    public void Black_pieces_are_stored_separately_and_survive_switching_off()
+    {
+        var store = new ChessSetStore(_root);
+        var id = store.Create("7b")!.Id;
+        Assert.False(store.Get(id)!.SeparateBlack);
+        AddPiece(store, id, "king", triangles: 2);
+        store.SavePiece(id, "king", StlInfoTests.BinaryStl(5), new StlInfo(true, 5), "czarny.stl", black: true);
+        store.Update(id, null, new Dictionary<string, ChessPieceUpdate> { ["king"] = new(["Ola"], null) },
+            separateBlack: true, blackPieces: new Dictionary<string, ChessPieceUpdate> { ["king"] = new(["Bartek"], 3) });
+
+        var set = new ChessSetStore(_root).Get(id)!;
+        Assert.True(set.SeparateBlack);
+        Assert.Equal((2, 1.0, "Ola"), (set.Pieces["king"].Triangles, set.Pieces["king"].Scale, set.Pieces["king"].Authors[0]));
+        Assert.Equal((5, 3.0, "Bartek"), (set.BlackPieces!["king"].Triangles, set.BlackPieces["king"].Scale, set.BlackPieces["king"].Authors[0]));
+        Assert.Equal(84 + 50 * 2, new FileInfo(store.PiecePath(id, "king")!).Length);
+        Assert.Equal(84 + 50 * 5, new FileInfo(store.PiecePath(id, "king", black: true)!).Length);
+        Assert.Null(store.PiecePath(id, "pawn", black: true));
+
+        Assert.NotNull(store.Update(id, null, null, separateBlack: false)!.BlackPieces!["king"].File);
+        Assert.Throws<ArgumentException>(() => store.Update(id, null, null,
+            blackPieces: new Dictionary<string, ChessPieceUpdate> { ["king"] = new(null, 0) }));
+    }
+
+    [Fact]
+    public void Set_is_complete_without_black_models_and_old_files_load()
+    {
+        var store = new ChessSetStore(_root);
+        var id = store.Create("7b")!.Id;
+        foreach (var type in ChessSetStore.PieceTypes) AddPiece(store, id, type);
+        Assert.True(store.Update(id, null, null, separateBlack: true)!.Complete); // brakujące czarne wyglądają jak białe
+
+        // zestaw.json sprzed osobnych figur czarnych
+        var path = Path.Combine(_root, id, ChessSetStore.SetFile);
+        var json = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+        Assert.True(json.Remove("separateBlack") && json.Remove("blackPieces"));
+        File.WriteAllText(path, json.ToJsonString());
+        var old = store.Get(id)!;
+        Assert.True(old.Complete);
+        Assert.False(old.SeparateBlack);
+        Assert.Equal(ChessSetStore.PieceTypes, old.BlackPieces!.Keys);
+    }
+
+    [Fact]
     public void Rejects_empty_or_too_long_name()
     {
         var store = new ChessSetStore(_root);

@@ -72,8 +72,8 @@ const PL_SAN = { N: "S", B: "G", R: "W", Q: "H", K: "K" };
 const toPolish = san => san.replace(/[NBRQK]/g, c => PL_SAN[c]);
 
 let set = null;
-let geometries = null;
-let scales = null;
+let geometries = null; // { white: { typ: model }, black: { … } }
+let scales = null;     // tak samo
 let game = new Chess();
 let selected = null;   // zaznaczone pole
 let legal = [];        // dozwolone ruchy z zaznaczonego pola
@@ -127,7 +127,7 @@ async function showSets(message = "") {
       textContent: "Nie ma jeszcze kompletnego zestawu figur. Nauczyciel tworzy go w panelu: Gry → Szachy 3D." }));
   }
   for (const s of sets) {
-    const authors = [...new Set(M.PIECE_TYPES.flatMap(t => s.pieces[t]?.authors ?? []))];
+    const authors = M.setAuthors(s);
     const btn = document.createElement("button");
     btn.type = "button";
     btn.append(Object.assign(document.createElement("b"), { textContent: s.name }),
@@ -149,7 +149,7 @@ async function useSet(id) {
   const loaded = await res.json();
   if (!loaded.complete) throw new Error(`Zestaw „${loaded.name}” nie ma jeszcze wszystkich figur.`);
   const geo = await M.loadSet(loaded);
-  const broken = M.PIECE_TYPES.filter(t => !geo[t]);
+  const broken = M.PIECE_TYPES.filter(t => !geo.white[t] || !geo.black[t]);
   if (broken.length) throw new Error(`Nie udało się wczytać figur: ${broken.map(t => M.PIECE_NAMES[t].toLowerCase()).join(", ")}.`);
   set = loaded;
   geometries = geo;
@@ -197,11 +197,18 @@ function showCredits() {
   $("credits-title").textContent = set.name;
   $("credits-error").textContent = "";
   $("credits-names").replaceChildren(...M.PIECE_TYPES.map(t => {
-    const authors = set.pieces[t].authors;
     const div = document.createElement("div");
-    div.append(Object.assign(document.createElement("b"), { textContent: M.PIECE_NAMES[t] }),
-      Object.assign(document.createElement("span"), { textContent: authors.length ? authors.join(", ") : "autor nieznany",
-        className: authors.length ? "" : "muted" }));
+    div.append(Object.assign(document.createElement("b"), { textContent: M.PIECE_NAMES[t] }));
+    // Osobne figury czarnych: autorzy obu kolorów, każdy ze swoim znacznikiem.
+    const two = M.hasOwnBlack(set);
+    for (const color of two ? M.PIECE_COLORS : ["white"]) {
+      const authors = M.pieceInfo(set, t, color).authors;
+      const span = Object.assign(document.createElement("span"), { className: authors.length ? "" : "muted" });
+      if (two) span.append(Object.assign(document.createElement("i"), { className: "turn-dot " + color,
+        title: color === "white" ? "Białe" : "Czarne" }));
+      span.append(authors.length ? authors.join(", ") : "autor nieznany");
+      div.append(span);
+    }
     return div;
   }));
   const started = game.history().length > 0 || !!net;
@@ -215,15 +222,15 @@ function showCredits() {
   credits.show();
 }
 
-// Figury w rzędzie (białe), kolumny wyrównane z podpisami pod spodem.
+// Figury w rzędzie, kolumny wyrównane z podpisami pod spodem: białe, a w zestawie z osobnymi czarnymi – pary.
 function createCredits() {
-  const SPACING = 1.3;
+  let spacing = 1.3;
   const fov = 30;
   let top = 1;
   const fit = aspect => {
     if (!view) return;
     const t = Math.tan(THREE.MathUtils.degToRad(fov / 2));
-    const dWidth = (M.PIECE_TYPES.length * SPACING / 2) / (t * aspect);
+    const dWidth = (M.PIECE_TYPES.length * spacing / 2) / (t * aspect);
     const dHeight = (top * 1.25 / 2) / t;
     const d = Math.max(dWidth, dHeight);
     view.camera.position.set(0, top * 0.55 + d * 0.12, d);
@@ -238,17 +245,21 @@ function createCredits() {
     show() {
       for (const child of [...group.children]) { child.material.dispose(); group.remove(child); }
       top = 0.5;
+      const two = M.hasOwnBlack(set);
+      spacing = two ? 2.3 : 1.3;
       M.PIECE_TYPES.forEach((t, i) => {
-        const x = (i - (M.PIECE_TYPES.length - 1) / 2) * SPACING;
-        const mesh = M.pieceMesh(geometries[t], scales[t], "white");
-        applyPieceLook(mesh.material, "white", view.renderer);
-        mesh.position.set(x, 0, 0);
-        mesh.rotation.y = -0.45; // trochę z boku – widać, że to bryła
-        group.add(mesh);
-        const base = M.squareMesh(x, 0, i % 2 === 0);
-        base.scale.set(1.1, 1, 1.1);
-        group.add(base);
-        top = Math.max(top, geometries[t].boundingBox.max.y * scales[t]);
+        for (const color of two ? M.PIECE_COLORS : ["white"]) {
+          const x = (i - (M.PIECE_TYPES.length - 1) / 2) * spacing + (two ? (color === "white" ? -0.52 : 0.52) : 0);
+          const mesh = M.pieceMesh(geometries[color][t], scales[color][t], color);
+          applyPieceLook(mesh.material, color, view.renderer);
+          mesh.position.set(x, 0, 0);
+          mesh.rotation.y = -0.45; // trochę z boku – widać, że to bryła
+          group.add(mesh);
+          const base = M.squareMesh(x, 0, two ? color === "black" : i % 2 === 0);
+          base.scale.set(two ? 1.04 : 1.1, 1, 1.1);
+          group.add(base);
+          top = Math.max(top, geometries[color][t].boundingBox.max.y * scales[color][t]);
+        }
       });
       view.resize();
       fit(view.camera.aspect);
@@ -319,16 +330,16 @@ function createBoard() {
 
   // Widok 2D: figura położona na polu, wierzchołkiem w stronę „góry” ekranu, przodem do kamery – z góry widać
   // jej profil. Jedna skala dla całego zestawu (najwyższa figura mieści się w polu), więc proporcje między
-  // figurami zostają; zbyt szeroka figura jest dodatkowo zmniejszana. flatFit[typ] = { s: skala, half, lift }.
+  // figurami zostają; zbyt szeroka figura jest dodatkowo zmniejszana. flatFit[kolor][typ] = { s: skala, half, lift }.
   let flatFit = {};
   function computeFlat() {
-    const sizes = Object.fromEntries(M.PIECE_TYPES.map(t => [t, geometries[t].boundingBox.getSize(new THREE.Vector3())]));
-    const fit = 0.84 / Math.max(...M.PIECE_TYPES.map(t => sizes[t].y * scales[t]));
-    flatFit = Object.fromEntries(M.PIECE_TYPES.map(t => {
-      const size = sizes[t];
-      const s = scales[t] * Math.min(fit, 0.86 / Math.max(size.x * scales[t], 1e-9));
+    const sizeOf = (color, t) => geometries[color][t].boundingBox.getSize(new THREE.Vector3());
+    const fit = 0.84 / Math.max(...M.PIECE_COLORS.flatMap(c => M.PIECE_TYPES.map(t => sizeOf(c, t).y * scales[c][t])));
+    flatFit = Object.fromEntries(M.PIECE_COLORS.map(c => [c, Object.fromEntries(M.PIECE_TYPES.map(t => {
+      const size = sizeOf(c, t);
+      const s = scales[c][t] * Math.min(fit, 0.86 / Math.max(size.x * scales[c][t], 1e-9));
       return [t, { s, half: size.y * s / 2, lift: size.z * s / 2 + 0.01 }];
-    }));
+    }))]));
   }
   const flatOffset = new THREE.Vector3();
   const flatTurn = new THREE.Quaternion();
@@ -344,7 +355,7 @@ function createBoard() {
 
   function rebuildPieces() {
     for (const type of M.PIECE_TYPES)
-      for (const color of ["white", "black"]) meshes[type][color].geometry = geometries[type];
+      for (const color of ["white", "black"]) meshes[type][color].geometry = geometries[color][type];
     computeFlat();
     placePieces();
   }
@@ -373,14 +384,14 @@ function createBoard() {
         pos.y = Math.sin(Math.PI * anim.t) * 0.5;
       }
       if (flatOn) {
-        const f = flatFit[type];
+        const f = flatFit[color][type];
         dummy.position.copy(pos).add(flatOffset.set(0, f.lift, f.half).applyQuaternion(flatTurn));
         dummy.quaternion.copy(flatPose);
         dummy.scale.setScalar(f.s);
       } else {
         dummy.position.copy(pos);
         dummy.rotation.set(0, color === "black" ? Math.PI : 0, 0);
-        dummy.scale.setScalar(scales[type]);
+        dummy.scale.setScalar(scales[color][type]);
       }
       dummy.updateMatrix();
       mesh.setMatrixAt(mesh.count, dummy.matrix);
@@ -691,7 +702,7 @@ function choosePromotion(color) {
 let captionTimer = 0;
 function showCaption(piece) {
   const type = M.LETTER_TYPES[piece.type];
-  const authors = set.pieces[type].authors;
+  const authors = M.pieceInfo(set, type, piece.color === "w" ? "white" : "black").authors;
   const caption = $("caption");
   caption.replaceChildren(Object.assign(document.createElement("b"), { textContent: M.PIECE_NAMES[type] }),
     ` (${COLOR_NAMES[piece.color]}) – ${authors.length ? authors.join(", ") : "autor nieznany"}`);

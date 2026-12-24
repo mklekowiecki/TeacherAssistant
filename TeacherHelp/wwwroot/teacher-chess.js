@@ -17,6 +17,9 @@ let boardModule = null; // chess-board.js (style i tekstury) – ładowany razem
 let games = [];      // partie przez sieć (z huba)
 
 const missing = set => TYPES.filter(t => !set.pieces[t]?.file).length;
+// Figury jednego koloru w zestawie (edycja) – czarne mają własne wpisy, używane przy włączonym separateBlack.
+const piecesOf = (set, color) => color === "black" ? set.blackPieces : set.pieces;
+const ownBlackCount = set => set.separateBlack ? TYPES.filter(t => set.blackPieces[t]?.file).length : 0;
 const complete = set => missing(set) === 0;
 const plural = (n, one, few, many) =>
   n === 1 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many;
@@ -148,7 +151,8 @@ function renderList() {
   }
   $("chess-sets").replaceChildren(...sets.map(set => {
     const n = missing(set);
-    const authors = [...new Set(TYPES.flatMap(t => set.pieces[t]?.authors ?? []))];
+    const authors = [...new Set(TYPES.flatMap(t => [...(set.pieces[t]?.authors ?? []),
+      ...(set.separateBlack && set.blackPieces[t]?.file ? set.blackPieces[t].authors : [])]))];
     const play = el("a", { className: "button-link", href: `szachy?zestaw=${set.id}`, target: "_blank", rel: "noopener",
       textContent: "Zagraj" });
     play.classList.toggle("hidden", n > 0);
@@ -157,7 +161,7 @@ function renderList() {
       el("div", { className: "chess-set-main" },
         el("a", { className: "chess-set-name", href: `#szachy/${set.id}`, textContent: set.name }),
         el("span", { className: "muted", textContent:
-          `${n ? missingText(n) : "komplet"} · zmieniony ${dateText(set.modified)}` +
+          `${n ? missingText(n) : "komplet"}${set.separateBlack ? ` · osobne czarne: ${ownBlackCount(set)} / 6` : ""} · zmieniony ${dateText(set.modified)}` +
           (authors.length ? ` · autorzy: ${authors.join(", ")}` : "") })),
       el("span", { className: "stamp " + (n ? "stamp-doing" : "stamp-done"), textContent: n ? `${6 - n} / 6` : "gotowy" }),
       el("div", { className: "actions" }, edit, play));
@@ -185,7 +189,10 @@ function renderEditor() {
   $("chess-set-status").classList.toggle("ended", n > 0);
   $("chess-play").href = `szachy?zestaw=${current.id}`;
   $("chess-play").classList.toggle("hidden", n > 0);
-  $("chess-pieces").replaceChildren(...TYPES.map(pieceCard));
+  $("chess-pieces").replaceChildren(...TYPES.map(t => pieceCard(t, "white")));
+  $("chess-separate-black").checked = current.separateBlack;
+  $("chess-pieces-black").classList.toggle("hidden", !current.separateBlack);
+  $("chess-pieces-black").replaceChildren(...(current.separateBlack ? TYPES.map(t => pieceCard(t, "black")) : []));
   renderLook();
   updatePreview();
 }
@@ -229,30 +236,34 @@ async function save(body) {
   }
 }
 
-function pieceCard(type) {
-  const piece = current.pieces[type];
+$("chess-separate-black").addEventListener("change", async ev => {
+  await save({ separateBlack: ev.target.checked });
+  renderEditor(); // przy błędzie zapisu przełącznik wraca do stanu z serwera
+});
+
+function pieceCard(type, color) {
+  const black = color === "black";
+  const piece = piecesOf(current, color)[type];
+  const change = value => ({ [black ? "blackPieces" : "pieces"]: { [type]: value } });
+  const name = NAMES[type] + (current.separateBlack ? (black ? " – czarne" : " – białe") : "");
   const has = !!piece.file;
 
   const input = el("input", { type: "file", accept: ".stl,model/stl,application/sla", className: "hidden" });
   const upload = el("button", { type: "button", className: has ? "secondary" : "", textContent: has ? "Podmień plik" : "Wgraj STL" });
   upload.addEventListener("click", () => input.click());
-  input.addEventListener("change", () => { if (input.files.length) uploadPiece(type, input.files[0], upload); });
+  input.addEventListener("change", () => { if (input.files.length) uploadPiece(type, color, input.files[0], upload); });
 
   const authors = el("input", { type: "text", value: piece.authors.join(", "), placeholder: "np. Ania K., Bartek M.",
     maxLength: 300 });
   authors.addEventListener("change", async () => {
     const list = authors.value.split(",").map(a => a.trim()).filter(Boolean);
-    if (await save({ pieces: { [type]: { authors: list } } })) {
-      authors.value = current.pieces[type].authors.join(", ");
-      ui.toast(`Zapisano autorów: ${NAMES[type].toLowerCase()}.`);
-    } else {
-      authors.value = current.pieces[type].authors.join(", ");
-    }
+    if (await save(change({ authors: list }))) ui.toast(`Zapisano autorów: ${name.toLowerCase()}.`);
+    authors.value = piecesOf(current, color)[type].authors.join(", ");
   });
 
   const scaleTo = async value => {
     if (!(value >= MIN_SCALE && value <= MAX_SCALE)) { ui.toast(`Skala musi być od ${MIN_SCALE} do ${MAX_SCALE}.`, "error"); return; }
-    if (await save({ pieces: { [type]: { scale: value } } })) renderEditor();
+    if (await save(change({ scale: value }))) renderEditor();
   };
   const scale = el("input", { type: "number", min: MIN_SCALE, max: MAX_SCALE, step: "any", value: piece.scale,
     title: "Korekta skali tej figury (1 = bez zmian)" });
@@ -266,10 +277,10 @@ function pieceCard(type) {
   for (const b of [down, up, reset]) b.disabled = !has;
   scale.disabled = !has;
 
-  const card = el("div", { className: "card chess-piece" + (has ? "" : " missing") },
+  const card = el("div", { className: "card chess-piece" + (has ? "" : " missing"), id: `chess-card-${color}-${type}` },
     el("div", { className: "chess-piece-head" },
-      el("h3", { textContent: NAMES[type] }),
-      el("span", { className: "stamp " + (has ? "stamp-done" : "stamp-todo"), textContent: has ? "jest" : "brak" })),
+      el("h3", { textContent: name }),
+      el("span", { className: "stamp " + (has ? "stamp-done" : "stamp-todo"), textContent: has ? "jest" : black ? "jak biała" : "brak" })),
     el("p", { className: "muted chess-file", textContent: has
       ? `${piece.originalName ?? piece.file} · ${piece.triangles.toLocaleString("pl-PL")} trójkątów`
       : "Przeciągnij tu plik .stl albo kliknij „Wgraj STL”." }),
@@ -277,7 +288,7 @@ function pieceCard(type) {
     el("label", { className: "chess-field" }, "Autorzy (po przecinku)", authors),
     el("div", { className: "chess-field" }, el("span", { textContent: "Korekta skali" }),
       el("div", { className: "chess-scale" }, down, scale, up, reset)),
-    el("p", { className: "chess-oversize hidden", id: `chess-oversize-${type}` }));
+    el("p", { className: "chess-oversize hidden", id: `chess-oversize-${color}-${type}` }));
 
   // Plik można też upuścić na kartę figury.
   card.addEventListener("dragover", ev => { ev.preventDefault(); card.classList.add("drop"); });
@@ -286,25 +297,25 @@ function pieceCard(type) {
     ev.preventDefault();
     card.classList.remove("drop");
     const file = ev.dataTransfer.files[0];
-    if (file) uploadPiece(type, file, upload);
+    if (file) uploadPiece(type, color, file, upload);
   });
   return card;
 }
 
 const round = v => Number(v.toPrecision(6));
 
-async function uploadPiece(type, file, button) {
+async function uploadPiece(type, color, file, button) {
   if (!/\.stl$/i.test(file.name)) { ui.toast("To nie jest plik .stl.", "error"); return; }
   if (file.size > MAX_BYTES) { ui.toast(`Plik ma ${(file.size / 1024 / 1024).toFixed(1)} MB – limit to 20 MB.`, "error"); return; }
   button.disabled = true;
   button.textContent = "Wysyłanie…";
   try {
-    const res = await fetch(`api/teacher/chess/sets/${current.id}/pieces/${type}?name=${encodeURIComponent(file.name)}`,
+    const res = await fetch(`api/teacher/chess/sets/${current.id}/pieces/${type}?name=${encodeURIComponent(file.name)}${color === "black" ? "&black=true" : ""}`,
       { method: "PUT", body: file });
     if (res.status === 401) { await unauthorized(); return; }
     if (!res.ok) { ui.toast(await errorText(res), "error"); return; }
     current = await res.json();
-    ui.toast(`${NAMES[type]}: wgrano ${file.name}.`);
+    ui.toast(`${NAMES[type]}${color === "black" ? " (czarne)" : ""}: wgrano ${file.name}.`);
   } catch (e) {
     ui.toast(e.message, "error");
   } finally {
@@ -343,10 +354,11 @@ async function updatePreview() {
     const geometries = await m.loadSet(set);
     if (token !== previewToken) return; // w międzyczasie kolejna zmiana
     const scales = preview.show(set, geometries);
-    showOversized(m.oversizedPieces(geometries, scales));
-    const broken = TYPES.filter(t => set.pieces[t]?.file && !geometries[t]);
+    for (const color of m.PIECE_COLORS) showOversized(color, m.oversizedPieces(geometries[color], scales[color]));
+    const broken = m.PIECE_COLORS.flatMap(c => TYPES.filter(t => m.pieceInfo(set, t, c)?.file && !geometries[c][t])
+      .map(t => NAMES[t].toLowerCase() + (set.separateBlack ? (c === "black" ? " (czarne)" : " (białe)") : "")));
     if (broken.length) $("chess-preview-error").textContent =
-      `Nie udało się wczytać: ${broken.map(t => NAMES[t].toLowerCase()).join(", ")}. Wgraj plik ponownie.`;
+      `Nie udało się wczytać: ${[...new Set(broken)].join(", ")}. Wgraj plik ponownie.`;
   } catch (e) {
     if (token === previewToken) $("chess-preview-error").textContent = "Podgląd niedostępny: " + e.message;
   }
@@ -390,14 +402,15 @@ function createPreview(m) {
       }
       let top = 0;
       TYPES.forEach((type, i) => {
-        if (!geometries[type]) return;
         for (const [color, z] of [["white", 0.5], ["black", -0.5]]) {
-          const mesh = m.pieceMesh(geometries[type], scales[type], color);
+          const geometry = geometries[color][type];
+          if (!geometry) continue;
+          const mesh = m.pieceMesh(geometry, scales[color][type], color);
           if (tex) { mesh.material.map = tex[color]; mesh.material.color.setHex(0xffffff); }
           mesh.position.set(i - 2.5, 0, z);
           pieces.add(mesh);
+          top = Math.max(top, geometry.boundingBox.max.y * scales[color][type]);
         }
-        top = Math.max(top, geometries[type].boundingBox.max.y * scales[type]);
       });
       // Kamera tak, żeby zmieściła się najwyższa figura (po korekcie skali bywa wysoka).
       if (controls) {
@@ -413,11 +426,12 @@ function createPreview(m) {
 }
 
 // Ostrzeżenie przy figurze, która po korekcie wystaje poza pole (zachodzi na sąsiednie figury w grze).
-function showOversized(oversized) {
+function showOversized(color, oversized) {
   for (const type of TYPES) {
-    const note = $(`chess-oversize-${type}`);
+    const note = $(`chess-oversize-${color}-${type}`);
     if (!note) continue;
-    const width = oversized[type];
+    // Czarna figura bez własnego modelu to biała – ostrzeżenie jest już przy białej.
+    const width = color === "black" && !current.blackPieces[type]?.file ? undefined : oversized[type];
     note.classList.toggle("hidden", !width);
     note.closest(".chess-piece")?.classList.toggle("oversize", !!width);
     if (width) note.textContent = `⚠ Wystaje poza pole (szerokość ${width.toLocaleString("pl-PL", { maximumFractionDigits: 1 })} pola) – zmniejsz korektę skali.`;

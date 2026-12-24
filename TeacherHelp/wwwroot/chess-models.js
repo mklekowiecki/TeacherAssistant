@@ -30,8 +30,22 @@ const cache = new Map(); // adres modelu (z wersją zestawu) → Promise<BufferG
  * a zmiana autorów, skali czy nazwy zestawu nie każe pobierać i przeliczać modeli od nowa (przy 20 MB na figurę
  * i wolnym łączu to robi różnicę). Zestawy sprzed tej zmiany nie mają daty – wtedy stała wersja.
  */
-export const pieceUrl = (set, type) =>
-  `api/chess/sets/${set.id}/${type}.stl?v=${encodeURIComponent(set.pieces[type]?.uploaded ?? "0")}`;
+export const pieceUrl = (set, type, color = "white") => {
+  const black = ownBlack(set, type, color);
+  return `api/chess/sets/${set.id}/${black ? "black/" : ""}${type}.stl?v=${encodeURIComponent(pieceInfo(set, type, color)?.uploaded ?? "0")}`;
+};
+
+/** Kolory figur w kolejności: white, black. */
+export const PIECE_COLORS = ["white", "black"];
+/** Czy ta czarna figura ma własny model (zestaw z osobnymi figurami czarnych); bez niego wygląda jak biała. */
+const ownBlack = (set, type, color) => color === "black" && !!set.separateBlack && !!set.blackPieces?.[type]?.file;
+/** Opis figury (plik, autorzy, skala), która naprawdę stoi na planszy w danym kolorze. */
+export const pieceInfo = (set, type, color) => ownBlack(set, type, color) ? set.blackPieces[type] : set.pieces[type];
+/** Czy zestaw ma choć jedną osobną figurę czarnych. */
+export const hasOwnBlack = set => PIECE_TYPES.some(t => ownBlack(set, t, "black"));
+/** Autorzy wszystkich figur zestawu, bez powtórzeń. */
+export const setAuthors = set =>
+  [...new Set(PIECE_COLORS.flatMap(c => PIECE_TYPES.flatMap(t => pieceInfo(set, t, c)?.authors ?? [])))];
 
 /**
  * Model gotowy do postawienia na polu: STL ma oś Z do góry (jak w drukarkach 3D), scena – Y.
@@ -90,13 +104,18 @@ export function loadGeometry(url) {
   return cache.get(url);
 }
 
-/** Modele wszystkich wgranych figur zestawu: { typ: BufferGeometry } (brakujące i uszkodzone pomijane). */
+/**
+ * Modele figur zestawu: { white: { typ: BufferGeometry }, black: { … } } (brakujące i uszkodzone pomijane).
+ * Czarna figura bez własnego modelu to ten sam obiekt co biała – nic nie pobiera się dwa razy.
+ */
 export async function loadSet(set) {
-  const entries = await Promise.all(PIECE_TYPES.filter(t => set.pieces[t]?.file).map(async t => {
-    try { return [t, await loadGeometry(pieceUrl(set, t))]; }
-    catch (e) { console.warn(`Model ${t}:`, e); return null; }
-  }));
-  return Object.fromEntries(entries.filter(Boolean));
+  const load = async color => Object.fromEntries((await Promise.all(
+    PIECE_TYPES.filter(t => pieceInfo(set, t, color)?.file).map(async t => {
+      try { return [t, await loadGeometry(pieceUrl(set, t, color))]; }
+      catch (e) { console.warn(`Model ${t} (${color}):`, e); return null; }
+    }))).filter(Boolean));
+  const [white, black] = await Promise.all(PIECE_COLORS.map(load));
+  return { white, black };
 }
 
 /** Szerokość podstawy modelu w jego własnych jednostkach (bez skali). */
@@ -105,22 +124,33 @@ const modelWidth = geometry => {
   return Math.max(size.x, size.z);
 };
 
+const median = values => {
+  const v = [...values].sort((a, b) => a - b), mid = v.length >> 1;
+  return v.length % 2 ? v[mid] : (v[mid - 1] + v[mid]) / 2;
+};
+
 /**
- * Skala każdej figury: jedna wspólna dla zestawu, pomnożona przez korektę figury z konfiguratora.
+ * Skala każdej figury ({ white: { typ: skala }, black: { … } }): jedna wspólna dla koloru, pomnożona przez korektę figury z konfiguratora.
  * Wspólną skalę wyznacza mediana szerokości modeli PRZED korektą – dzięki temu korekta zmienia tylko swoją
  * figurę (pozostałe stoją w miejscu), a jedna figura w innych jednostkach nie psuje skali reszty.
  * Proporcje między figurami zostają takie, jak zrobili je uczniowie.
+ * Osobne figury czarnych mają własną wspólną skalę (mogą być w innych jednostkach niż białe): są tak szerokie,
+ * jak białe tych samych typów – dzięki temu także pojedyncze czarne modele pasują do reszty.
  */
 export function pieceScales(set, geometries) {
-  const widths = Object.values(geometries).map(modelWidth).sort((a, b) => a - b);
-  if (!widths.length) return {};
-  const mid = widths.length >> 1;
-  const median = widths.length % 2 ? widths[mid] : (widths[mid - 1] + widths[mid]) / 2;
-  const base = SQUARE * MEDIAN_FOOTPRINT / Math.max(median, 1e-9);
-  return Object.fromEntries(Object.keys(geometries).map(t => [t, base * (set.pieces[t]?.scale ?? 1)]));
+  const footprint = SQUARE * MEDIAN_FOOTPRINT;
+  const baseFor = (models, size) => models.length ? size / Math.max(median(models.map(modelWidth)), 1e-9) : 1;
+  const whiteBase = baseFor(Object.values(geometries.white), footprint);
+  const own = Object.keys(geometries.black).filter(t => ownBlack(set, t, "black"));
+  const paired = own.length > 0 && own.every(t => geometries.white[t]);
+  const blackBase = baseFor(own.map(t => geometries.black[t]),
+    paired ? whiteBase * median(own.map(t => modelWidth(geometries.white[t]))) : footprint);
+  const scalesOf = color => Object.fromEntries(Object.keys(geometries[color]).map(t =>
+    [t, (ownBlack(set, t, color) ? blackBase : whiteBase) * (pieceInfo(set, t, color)?.scale ?? 1)]));
+  return { white: scalesOf("white"), black: scalesOf("black") };
 }
 
-/** Figury, których podstawa wychodzi poza pole: { typ: szerokość w polach }. */
+/** Figury jednego koloru, których podstawa wychodzi poza pole: { typ: szerokość w polach }. */
 export function oversizedPieces(geometries, scales) {
   return Object.fromEntries(Object.keys(geometries)
     .map(t => [t, modelWidth(geometries[t]) * scales[t] / SQUARE])

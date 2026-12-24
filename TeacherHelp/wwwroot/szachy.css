@@ -77,6 +77,7 @@ button.big { font-size: 1.3rem; min-height: 64px; padding: 12px 26px; }
 .credits-names b { font-size: clamp(1rem, 1.6vw, 1.5rem); color: var(--accent); }
 .credits-names span { font-size: clamp(.95rem, 1.4vw, 1.3rem); overflow-wrap: anywhere; }
 .credits-names span.muted { font-style: italic; }
+.credits-names .turn-dot { display: inline-block; width: .8em; height: .8em; margin-right: .4em; vertical-align: -.05em; }
 .credits-actions { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin-top: 26px; }
 
 /* ===== Partia ===== */

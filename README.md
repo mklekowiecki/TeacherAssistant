@@ -409,13 +409,16 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 
 **Gra „Szachy 3D” (figury z modeli STL uczniów)**
 - Konfigurator w panelu (kafelek „Szachy 3D”, `#szachy`): zestawy figur z dowolną nazwą. Zestaw to 6 modeli STL (pion, wieża,
-  skoczek, goniec, hetman, król) – białe i czarne różnią się tylko kolorem, szachownicę rysuje gra. Przy każdej figurze: plik
+  skoczek, goniec, hetman, król) – domyślnie białe i czarne różnią się tylko kolorem, szachownicę rysuje gra. Przy każdej figurze: plik
   (wgrywanie albo przeciągnięcie), autorzy i korekta skali (×10 / ÷10 – gdy model jest w innych jednostkach), do tego podgląd 3D.
+- Przełącznik „Osobne figury czarnych” w edytorze zestawu daje czarnym własne 6 modeli, z autorami i korektą skali. Czarna figura
+  bez własnego modelu wygląda jak biała, więc zestaw jest grywalny także w trakcie uzupełniania; wyłączenie nie kasuje modeli.
+  Czarne mają własną wspólną skalę (mogą być w innych jednostkach), dopasowaną do szerokości białych. Ekran twórców pokazuje obie wersje.
 - Modele bierzemy bez zmian (oś Z do góry, jak w drukarkach 3D). Wspólna skala zestawu wynika z mediany szerokości
   podstaw przed korektą (typowa figura zajmuje 2/3 pola), więc proporcje między figurami zostają takie, jak zrobili je
   uczniowie, a korekta skali zmienia tylko swoją figurę. Figura, która po korekcie wystaje poza pole, ma ostrzeżenie. Limit: 20 MB i 300 000 trójkątów na figurę
   (binarny lub tekstowy STL) – większe pliki serwer odrzuca z podpowiedzią, jak uprościć siatkę.
-- Zapis na serwerze: `zapisy/szachy/<id>/zestaw.json` + `<typ>.stl`. API dla gry jest bez logowania tylko do odczytu
+- Zapis na serwerze: `zapisy/szachy/<id>/zestaw.json` + `<typ>.stl` (osobne czarne: `black-<typ>.stl`). API dla gry jest bez logowania tylko do odczytu
   (`/api/chess/sets` – kompletne zestawy, modele); wgrywanie, zmiany i usuwanie – za hasłem nauczyciela.
 - Gra `/szachy` (pliki `szachy.html`, `szachy.js`, `szachy.css`, wspólny `chess-models.js`) na jednym ekranie dla dwóch graczy:
   wybór zestawu → ekran „Twórcy zestawu” (figury z autorami) → partia. Dotknij figurę, potem pole (podświetlone dozwolone ruchy);

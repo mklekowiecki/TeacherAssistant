@@ -21,11 +21,15 @@ public sealed record ChessPiece(string? File, string? OriginalName, IReadOnlyLis
 /// </summary>
 public sealed record ChessLook(string Board, string Pieces);
 
-/// <summary>Zestaw figur do „Szachów 3D”. Pieces ma zawsze wszystkie typy z <see cref="ChessSetStore.PieceTypes"/>.</summary>
+/// <summary>
+/// Zestaw figur do „Szachów 3D”. Pieces ma zawsze wszystkie typy z <see cref="ChessSetStore.PieceTypes"/>.
+/// SeparateBlack – czarne mają własne modele (BlackPieces, też wszystkie typy); czarna figura bez własnego modelu
+/// wygląda jak biała. Wyłączenie SeparateBlack nie kasuje wgranych czarnych – można je włączyć z powrotem.
+/// </summary>
 public sealed record ChessSet(string Id, string Name, DateTime Created, DateTime Modified, IReadOnlyDictionary<string, ChessPiece> Pieces,
-    ChessLook? Look = null)
+    ChessLook? Look = null, bool SeparateBlack = false, IReadOnlyDictionary<string, ChessPiece>? BlackPieces = null)
 {
-    /// <summary>Grać można tylko zestawem, który ma wszystkie 6 modeli.</summary>
+    /// <summary>Grać można tylko zestawem, który ma wszystkie 6 modeli podstawowych (brakujące czarne biorą model białych).</summary>
     public bool Complete => Pieces.Values.All(p => p.File is not null);
 }
 
@@ -34,7 +38,7 @@ public sealed record ChessPieceUpdate(IReadOnlyList<string?>? Authors, double? S
 
 /// <summary>
 /// Zestawy figur na serwerze: <c>szachy/&lt;id&gt;/zestaw.json</c> (nazwa, autorzy, korekta skali) i oryginalne pliki
-/// <c>&lt;typ&gt;.stl</c>. Nie ma bazy danych – jak przy zapisach lekcji, katalog to cały stan.
+/// <c>&lt;typ&gt;.stl</c>, a osobne figury czarnych <c>black-&lt;typ&gt;.stl</c>. Nie ma bazy danych – jak przy zapisach lekcji, katalog to cały stan.
 /// </summary>
 public sealed class ChessSetStore
 {
@@ -98,7 +102,8 @@ public sealed class ChessSetStore
         if (CleanName(name) is not { } clean) return null;
         var now = _clock.GetUtcNow().UtcDateTime;
         var set = new ChessSet(Guid.NewGuid().ToString("N"), clean, now, now,
-            PieceTypes.ToDictionary(t => t, _ => ChessPiece.Empty));
+            PieceTypes.ToDictionary(t => t, _ => ChessPiece.Empty),
+            BlackPieces: PieceTypes.ToDictionary(t => t, _ => ChessPiece.Empty));
         lock (_lock)
         {
             Directory.CreateDirectory(DirFor(set.Id)!);
@@ -111,9 +116,11 @@ public sealed class ChessSetStore
     /// Zmienia nazwę, opisy figur i domyślny wygląd. Null – nie ma zestawu. Wyjątek <see cref="ArgumentException"/> –
     /// złe dane (pusta nazwa, nieznany typ figury, skala poza zakresem, za dużo autorów, nieznany styl).
     /// look: null – bez zmian; <paramref name="clearLook"/> – usuwa domyślny wygląd (gra bierze wtedy wybór ucznia).
+    /// separateBlack: null – bez zmian; <paramref name="blackPieces"/> – opisy osobnych figur czarnych.
     /// </summary>
     public ChessSet? Update(string id, string? name, IReadOnlyDictionary<string, ChessPieceUpdate>? pieces,
-        ChessLook? look = null, bool clearLook = false)
+        ChessLook? look = null, bool clearLook = false,
+        bool? separateBlack = null, IReadOnlyDictionary<string, ChessPieceUpdate>? blackPieces = null)
     {
         string? newName = null;
         if (name is not null)
@@ -123,23 +130,11 @@ public sealed class ChessSetStore
         lock (_lock)
         {
             if (Load(id) is not { } set) return null;
-            var updated = set.Pieces.ToDictionary();
-            foreach (var (type, change) in pieces ?? new Dictionary<string, ChessPieceUpdate>())
-            {
-                if (!IsPieceType(type)) throw new ArgumentException($"Nieznany typ figury: {type}.");
-                var piece = updated[type];
-                if (change.Scale is { } scale)
-                {
-                    if (!double.IsFinite(scale) || scale < MinScale || scale > MaxScale)
-                        throw new ArgumentException($"Skala figury musi być od {MinScale} do {MaxScale}.");
-                    piece = piece with { Scale = scale };
-                }
-                if (change.Authors is { } authors) piece = piece with { Authors = CleanAuthors(authors) };
-                updated[type] = piece;
-            }
             var result = set with
             {
-                Name = newName ?? set.Name, Pieces = updated, Look = clearLook ? null : look ?? set.Look,
+                Name = newName ?? set.Name, Look = clearLook ? null : look ?? set.Look,
+                Pieces = Apply(set.Pieces, pieces), BlackPieces = Apply(set.BlackPieces!, blackPieces),
+                SeparateBlack = separateBlack ?? set.SeparateBlack,
                 Modified = _clock.GetUtcNow().UtcDateTime,
             };
             Write(result);
@@ -147,20 +142,43 @@ public sealed class ChessSetStore
         }
     }
 
+    private static Dictionary<string, ChessPiece> Apply(IReadOnlyDictionary<string, ChessPiece> pieces,
+        IReadOnlyDictionary<string, ChessPieceUpdate>? changes)
+    {
+        var updated = pieces.ToDictionary();
+        foreach (var (type, change) in changes ?? new Dictionary<string, ChessPieceUpdate>())
+        {
+            if (!IsPieceType(type)) throw new ArgumentException($"Nieznany typ figury: {type}.");
+            var piece = updated[type];
+            if (change.Scale is { } scale)
+            {
+                if (!double.IsFinite(scale) || scale < MinScale || scale > MaxScale)
+                    throw new ArgumentException($"Skala figury musi być od {MinScale} do {MaxScale}.");
+                piece = piece with { Scale = scale };
+            }
+            if (change.Authors is { } authors) piece = piece with { Authors = CleanAuthors(authors) };
+            updated[type] = piece;
+        }
+        return updated;
+    }
+
+    private static string FileName(string type, bool black) => (black ? "black-" : "") + type + ".stl";
+
     /// <summary>
     /// Zapisuje (albo podmienia) model figury. Treść musi być już sprawdzona przez <see cref="StlInfo.Inspect"/>.
     /// Korekta skali wraca do 1 – nowy model to zwykle nowe jednostki. Null – nie ma zestawu albo typu figury.
     /// </summary>
-    public ChessSet? SavePiece(string id, string type, ReadOnlySpan<byte> stl, StlInfo info, string? originalName)
+    public ChessSet? SavePiece(string id, string type, ReadOnlySpan<byte> stl, StlInfo info, string? originalName,
+        bool black = false)
     {
         if (!IsPieceType(type)) return null;
         lock (_lock)
         {
             if (Load(id) is not { } set) return null;
-            var file = type + ".stl";
+            var file = FileName(type, black);
             WriteAtomic(Path.Combine(DirFor(id)!, file), stl);
             var now = _clock.GetUtcNow().UtcDateTime;
-            var pieces = set.Pieces.ToDictionary();
+            var pieces = (black ? set.BlackPieces! : set.Pieces).ToDictionary();
             pieces[type] = pieces[type] with
             {
                 File = file,
@@ -169,19 +187,20 @@ public sealed class ChessSetStore
                 Scale = 1,
                 Uploaded = now,
             };
-            var result = set with { Pieces = pieces, Modified = now };
+            var result = black ? set with { BlackPieces = pieces, Modified = now } : set with { Pieces = pieces, Modified = now };
             Write(result);
             return result;
         }
     }
 
     /// <summary>Ścieżka pliku STL figury albo null, gdy nie ma zestawu lub modelu.</summary>
-    public string? PiecePath(string id, string type)
+    public string? PiecePath(string id, string type, bool black = false)
     {
         if (!IsPieceType(type)) return null;
         lock (_lock)
         {
-            if (Load(id) is not { } set || set.Pieces[type].File is not { } file) return null;
+            if (Load(id) is not { } set || (black ? set.BlackPieces! : set.Pieces)[type].File is not { } file)
+                return null;
             var path = Path.Combine(DirFor(id)!, file);
             return File.Exists(path) ? path : null;
         }
@@ -209,16 +228,10 @@ public sealed class ChessSetStore
         {
             var stored = JsonSerializer.Deserialize<StoredSet>(File.ReadAllText(path), Json);
             if (stored is null || CleanName(stored.Name) is not { } name) return null;
-            // Brakujący lub uszkodzony wpis figury traktujemy jak niewgrany model – zestaw da się naprawić w konfiguratorze.
-            var pieces = PieceTypes.ToDictionary(t => t, t =>
-                stored.Pieces?.GetValueOrDefault(t) is { } p
-                    ? new ChessPiece(p.File == t + ".stl" ? p.File : null, p.OriginalName, CleanAuthors(p.Authors ?? []),
-                        Math.Max(0, p.Triangles), double.IsFinite(p.Scale) && p.Scale is >= MinScale and <= MaxScale ? p.Scale : 1,
-                        p.File == t + ".stl" ? p.Uploaded : null)
-                    : ChessPiece.Empty);
             // Styl, którego już nie ma (np. usunięty z gry), traktujemy jak brak domyślnego wyglądu.
             var look = stored.Look is { } l && IsBoardStyle(l.Board) && IsPieceStyle(l.Pieces) ? l : null;
-            return new ChessSet(id, name, stored.Created, stored.Modified, pieces, look);
+            return new ChessSet(id, name, stored.Created, stored.Modified, LoadPieces(stored.Pieces, black: false), look,
+                stored.SeparateBlack, LoadPieces(stored.BlackPieces, black: true));
         }
         catch (Exception e) when (e is JsonException or IOException or ArgumentException)
         {
@@ -226,11 +239,26 @@ public sealed class ChessSetStore
         }
     }
 
+    // Brakujący lub uszkodzony wpis figury traktujemy jak niewgrany model – zestaw da się naprawić w konfiguratorze.
+    // Zestawy sprzed osobnych figur czarnych nie mają ich wcale – wtedy wszystkie wpisy są puste.
+    private static Dictionary<string, ChessPiece> LoadPieces(Dictionary<string, StoredPiece>? stored, bool black) =>
+        PieceTypes.ToDictionary(t => t, t =>
+        {
+            if (stored?.GetValueOrDefault(t) is not { } p) return ChessPiece.Empty;
+            var hasFile = p.File == FileName(t, black);
+            return new ChessPiece(hasFile ? p.File : null, p.OriginalName, CleanAuthors(p.Authors ?? []),
+                Math.Max(0, p.Triangles), double.IsFinite(p.Scale) && p.Scale is >= MinScale and <= MaxScale ? p.Scale : 1,
+                hasFile ? p.Uploaded : null);
+        });
+
+    private static Dictionary<string, StoredPiece> StorePieces(IReadOnlyDictionary<string, ChessPiece> pieces) =>
+        pieces.ToDictionary(p => p.Key, p => new StoredPiece(p.Value.File, p.Value.OriginalName, [.. p.Value.Authors],
+            p.Value.Triangles, p.Value.Scale, p.Value.Uploaded));
+
     private void Write(ChessSet set)
     {
-        var stored = new StoredSet(set.Name, set.Created, set.Modified, set.Pieces.ToDictionary(p => p.Key,
-            p => new StoredPiece(p.Value.File, p.Value.OriginalName, [.. p.Value.Authors], p.Value.Triangles, p.Value.Scale,
-                p.Value.Uploaded)), set.Look);
+        var stored = new StoredSet(set.Name, set.Created, set.Modified, StorePieces(set.Pieces), set.Look,
+            set.SeparateBlack, StorePieces(set.BlackPieces!));
         WriteAtomic(Path.Combine(DirFor(set.Id)!, SetFile), new UTF8Encoding(false).GetBytes(JsonSerializer.Serialize(stored, Json)));
     }
 
@@ -262,5 +290,5 @@ public sealed class ChessSetStore
     private sealed record StoredPiece(string? File, string? OriginalName, List<string?>? Authors, int Triangles, double Scale = 1,
         DateTime? Uploaded = null);
     private sealed record StoredSet(string? Name, DateTime Created, DateTime Modified, Dictionary<string, StoredPiece>? Pieces,
-        ChessLook? Look = null);
+        ChessLook? Look = null, bool SeparateBlack = false, Dictionary<string, StoredPiece>? BlackPieces = null);
 }

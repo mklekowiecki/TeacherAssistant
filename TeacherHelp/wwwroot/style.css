@@ -1593,7 +1593,11 @@ button.menu-item.danger { color: var(--danger); }
 .chess-set-row .button-link { padding: 6px 14px; }
 .chess-editor { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 1fr); gap: 16px; margin-top: 16px; align-items: start; }
 .chess-pieces { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
-.chess-piece { display: grid; gap: 10px; align-content: start; transition: outline-color .15s; outline: 3px dashed transparent; outline-offset: -3px; }
+.chess-black-switch { display: grid; gap: 4px; margin: 16px 0 12px; }
+.chess-black-switch label { display: flex; align-items: center; gap: 10px; font-weight: 700; cursor: pointer; }
+.chess-black-switch input { width: auto; margin: 0; }
+.chess-black-switch p { margin: 0; font-size: .85rem; }
+.chess-piece { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-content: start; transition: outline-color .15s; outline: 3px dashed transparent; outline-offset: -3px; }
 .chess-piece.missing { border-style: dashed; }
 .chess-piece.drop { outline-color: var(--accent); }
 .chess-piece.oversize { border-color: var(--danger); }
@@ -1602,10 +1606,10 @@ button.menu-item.danger { color: var(--danger); }
 .chess-piece-head h3 { margin: 0; }
 .chess-piece-head .stamp { align-self: center; margin: 0; }
 .chess-file { margin: 0; font-size: .85rem; overflow-wrap: anywhere; }
-.chess-field { display: grid; gap: 4px; font-size: .85rem; color: var(--muted); }
+.chess-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; font-size: .85rem; color: var(--muted); }
 .chess-field input { width: 100%; }
 .chess-scale { display: flex; gap: 6px; align-items: center; }
-.chess-scale input { width: 7em; flex: 1; }
+.chess-scale input { width: 4em; min-width: 0; flex: 1; }
 .chess-scale button { padding: 6px 10px; }
 .chess-preview-card { position: sticky; top: 12px; }
 .chess-preview-card h3 { margin: 0 0 8px; }

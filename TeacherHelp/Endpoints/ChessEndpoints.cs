@@ -25,9 +25,11 @@ internal static class ChessEndpoints
         {
             try
             {
-                var pieces = body.Pieces?.ToDictionary(p => p.Key, p => new ChessPieceUpdate(p.Value.Authors, p.Value.Scale));
+                static Dictionary<string, ChessPieceUpdate>? Updates(Dictionary<string, ChessPieceRequest>? pieces) =>
+                    pieces?.ToDictionary(p => p.Key, p => new ChessPieceUpdate(p.Value.Authors, p.Value.Scale));
                 var look = body.Look is { } l ? new ChessLook(l.Board ?? "", l.Pieces ?? "") : null;
-                return store.Update(id, body.Name, pieces, look, body.ClearLook) is { } set ? Results.Ok(set) : Results.NotFound();
+                return store.Update(id, body.Name, Updates(body.Pieces), look, body.ClearLook,
+                    body.SeparateBlack, Updates(body.BlackPieces)) is { } set ? Results.Ok(set) : Results.NotFound();
             }
             catch (ArgumentException e)
             {
@@ -35,8 +37,9 @@ internal static class ChessEndpoints
             }
         });
 
-        // Model figury jako surowa treść żądania (jak obrazki z odpowiedzi uczniów), oryginalna nazwa w ?name=.
-        sets.MapPut("/{id}/pieces/{type}", async (string id, string type, string? name, HttpRequest request,
+        // Model figury jako surowa treść żądania (jak obrazki z odpowiedzi uczniów), oryginalna nazwa w ?name=;
+        // ?black=true – osobna figura czarnych.
+        sets.MapPut("/{id}/pieces/{type}", async (string id, string type, string? name, bool? black, HttpRequest request,
             ChessSetStore store, CancellationToken ct) =>
         {
             if (!ChessSetStore.IsPieceType(type)) return Results.NotFound();
@@ -50,7 +53,7 @@ internal static class ChessEndpoints
             if (info.Triangles > ChessSetStore.MaxTriangles)
                 return Results.BadRequest($"Model ma {info.Triangles:N0} trójkątów – limit to {ChessSetStore.MaxTriangles:N0}. " +
                     "Uprość siatkę w programie do modelowania (np. Decimate w Blenderze) i wgraj ponownie.");
-            return store.SavePiece(id, type, data, info, name) is { } set ? Results.Ok(set) : Results.NotFound();
+            return store.SavePiece(id, type, data, info, name, black ?? false) is { } set ? Results.Ok(set) : Results.NotFound();
         });
 
         sets.MapDelete("/{id}", (string id, ChessSetStore store) =>
@@ -79,12 +82,17 @@ internal static class ChessEndpoints
 
         // Podmieniony model ma ten sam adres – no-cache + Last-Modified: przeglądarka pyta, czy plik się zmienił.
         sets.MapGet("/{id}/{type}.stl", (string id, string type, HttpContext ctx, ChessSetStore store) =>
+            Model(id, type, false, ctx, store));
+        sets.MapGet("/{id}/black/{type}.stl", (string id, string type, HttpContext ctx, ChessSetStore store) =>
+            Model(id, type, true, ctx, store));
+
+        static IResult Model(string id, string type, bool black, HttpContext ctx, ChessSetStore store)
         {
-            if (store.PiecePath(id, type) is not { } path) return Results.NotFound();
+            if (store.PiecePath(id, type, black) is not { } path) return Results.NotFound();
             ctx.Response.Headers.XContentTypeOptions = "nosniff";
             ctx.Response.Headers.CacheControl = "no-cache";
             return Results.File(path, "model/stl", lastModified: File.GetLastWriteTimeUtc(path));
-        });
+        }
 
         return app;
     }

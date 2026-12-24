@@ -746,7 +746,15 @@
           </div>
         </div>
         <div class="chess-editor">
-          <div id="chess-pieces" class="chess-pieces"></div>
+          <div>
+            <div id="chess-pieces" class="chess-pieces"></div>
+            <div class="card chess-black-switch">
+              <label><input id="chess-separate-black" type="checkbox"> Osobne figury czarnych</label>
+              <p class="muted">Czarne dostają własne modele, autorów i skalę, a figury powyżej są wtedy białe. Czarna figura bez
+                własnego modelu wygląda jak biała. Wyłączenie nie kasuje wgranych modeli.</p>
+            </div>
+            <div id="chess-pieces-black" class="chess-pieces hidden"></div>
+          </div>
           <div class="card chess-preview-card">
             <h3>Podgląd</h3>
             <canvas id="chess-preview" class="chess-preview" aria-label="Podgląd figur zestawu w 3D"></canvas>

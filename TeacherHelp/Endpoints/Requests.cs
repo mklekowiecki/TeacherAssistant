@@ -21,5 +21,6 @@ internal sealed record SurveyStartRequest(string?[]? Questions, bool Named, stri
 internal sealed record ChessPieceRequest(List<string?>? Authors, double? Scale);
 // Look: domyślny wygląd zestawu; ClearLook – usuwa go.
 internal sealed record ChessSetRequest(string? Name, Dictionary<string, ChessPieceRequest>? Pieces = null,
-    ChessLookRequest? Look = null, bool ClearLook = false);
+    ChessLookRequest? Look = null, bool ClearLook = false,
+    bool? SeparateBlack = null, Dictionary<string, ChessPieceRequest>? BlackPieces = null);
 internal sealed record ChessLookRequest(string? Board, string? Pieces);
