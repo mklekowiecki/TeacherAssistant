@@ -55,42 +55,98 @@ export function prepare(geometry) {
   geometry.rotateX(-Math.PI / 2);
   // Normalne liczymy sami – wiele programów zapisuje w STL zera albo bzdury, a wtedy figura wychodzi czarna.
   geometry.deleteAttribute("normal");
-  geometry.computeVertexNormals();
+  smoothNormals(geometry);
   geometry.computeBoundingBox();
   const b = geometry.boundingBox;
   geometry.translate(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2);
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
-  addBoxUVs(geometry);
   return geometry;
 }
 
+/** Ściany nachylone do siebie mniej niż o tyle stopni to jedna gładka powierzchnia, bardziej – ostra krawędź. */
+const CREASE_ANGLE = 40;
+
 /**
- * Współrzędne tekstury (STL ich nie ma) – rzut na sześcian, liczony raz przy wczytaniu, więc rysowanie nic
- * nie kosztuje. Każdy trójkąt bierze teksturę z kierunku, w który najbardziej patrzy; na bokach U biegnie
- * w górę figury (słoje drewna wzdłuż figury). Cała figura mieści się w jednym kafelku (0..1), bez powtórzeń.
- * Na zaokrągleniach bywa widoczny szew – cena za zerowy koszt rysowania.
+ * Wygładzone cieniowanie: STL zapisuje bryłę jako osobne trójkąty, więc walec z 20 boków błyszczy jak kryształ.
+ * Uśredniamy normalne ścian schodzących się w wierzchołku (z wagą kąta), ale tylko prawie równoległych – krawędzie
+ * sześcianów i podstaw zostają ostre. Kształt modelu się nie zmienia. Liczone raz, przy wczytaniu.
  */
-function addBoxUVs(geometry) {
-  const pos = geometry.attributes.position;
-  const b = geometry.boundingBox;
-  const size = b.getSize(new THREE.Vector3());
-  const d = Math.max(size.x, size.y, size.z) || 1;
-  const uv = new Float32Array(pos.count * 2);
-  const a = new THREE.Vector3(), b2 = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3();
-  const nx = v => (v.x - b.min.x) / d, ny = v => (v.y - b.min.y) / d, nz = v => (v.z - b.min.z) / d;
-  for (let i = 0; i + 2 < pos.count; i += 3) {
-    a.fromBufferAttribute(pos, i); b2.fromBufferAttribute(pos, i + 1); c.fromBufferAttribute(pos, i + 2);
-    n.subVectors(c, b2).cross(a.clone().sub(b2));
-    const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z);
-    [a, b2, c].forEach((v, k) => {
-      const j = (i + k) * 2;
-      if (ay >= ax && ay >= az) { uv[j] = nx(v); uv[j + 1] = nz(v); }       // góra / spód
-      else if (ax >= az) { uv[j] = ny(v); uv[j + 1] = nz(v); }               // boki lewo / prawo
-      else { uv[j] = ny(v); uv[j + 1] = nx(v); }                             // przód / tył
-    });
+function smoothNormals(geometry) {
+  const pos = geometry.attributes.position.array;
+  const corners = pos.length / 3;
+  const faces = corners / 3;
+
+  // Normalna ściany i kąt trójkąta przy każdym rogu.
+  const faceNormal = new Float32Array(faces * 3);
+  const angle = new Float32Array(corners);
+  const e = new Float64Array(9); // krawędzie: AB, BC, CA
+  for (let f = 0; f < faces; f++) {
+    const o = f * 9;
+    for (let k = 0; k < 9; k++) e[k] = pos[o + (k + 3) % 9] - pos[o + k];
+    const x = e[1] * e[5] - e[2] * e[4], y = e[2] * e[3] - e[0] * e[5], z = e[0] * e[4] - e[1] * e[3];
+    const len = Math.hypot(x, y, z);
+    if (!(len > 0)) continue; // trójkąt bez pola – zerowa normalna i waga
+    faceNormal[f * 3] = x / len; faceNormal[f * 3 + 1] = y / len; faceNormal[f * 3 + 2] = z / len;
+    for (let k = 0; k < 3; k++) {
+      const u = k * 3, v = (k + 2) % 3 * 3; // krawędź wychodząca z rogu i wchodząca do niego
+      const dot = -(e[u] * e[v] + e[u + 1] * e[v + 1] + e[u + 2] * e[v + 2]);
+      angle[f * 3 + k] = Math.atan2(len, dot);
+    }
   }
-  geometry.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+
+  // Sklejanie rogów o tym samym położeniu (tablica mieszająca na liczbach – napisy przy 900 tys. rogów trwałyby sekundy).
+  // Siatka 1/100 000 rozmiaru modelu wyrównuje błędy zaokrągleń z eksportu.
+  geometry.computeBoundingBox();
+  const { min, max } = geometry.boundingBox;
+  const step = Math.max(max.x - min.x, max.y - min.y, max.z - min.z) / 100000 || 1;
+  let size = 1;
+  while (size < corners * 2) size *= 2;
+  const table = new Int32Array(size).fill(-1);
+  const key = new Int32Array(corners * 3);
+  const vertex = new Int32Array(corners); // róg → pierwszy róg w tym samym miejscu
+  const next = new Int32Array(corners).fill(-1); // lista rogów w tym samym miejscu
+  const count = new Int32Array(corners);
+  for (let i = 0; i < corners; i++) {
+    const a = key[i * 3] = Math.round((pos[i * 3] - min.x) / step);
+    const b = key[i * 3 + 1] = Math.round((pos[i * 3 + 1] - min.y) / step);
+    const c = key[i * 3 + 2] = Math.round((pos[i * 3 + 2] - min.z) / step);
+    let h = Math.imul(a, 73856093) ^ Math.imul(b, 19349663) ^ Math.imul(c, 83492791);
+    h = (h ^ h >>> 15) & size - 1;
+    for (;;) {
+      const j = table[h];
+      if (j < 0) { table[h] = vertex[i] = i; break; }
+      if (key[j * 3] === a && key[j * 3 + 1] === b && key[j * 3 + 2] === c) {
+        vertex[i] = j;
+        next[i] = next[j];
+        next[j] = i;
+        break;
+      }
+      h = h + 1 & size - 1;
+    }
+    count[vertex[i]]++;
+  }
+
+  const normal = new Float32Array(corners * 3);
+  const limit = Math.cos(THREE.MathUtils.degToRad(CREASE_ANGLE));
+  for (let i = 0; i < corners; i++) {
+    const f = Math.floor(i / 3) * 3;
+    const fx = faceNormal[f], fy = faceNormal[f + 1], fz = faceNormal[f + 2];
+    let x = 0, y = 0, z = 0;
+    // Wachlarz setek trójkątów w jednym punkcie to zwykle środek płaskiego denka – zostaje płaski.
+    if (count[vertex[i]] <= 512)
+      for (let j = vertex[i]; j >= 0; j = next[j]) {
+        const g = Math.floor(j / 3) * 3;
+        const nx = faceNormal[g], ny = faceNormal[g + 1], nz = faceNormal[g + 2];
+        if (nx * fx + ny * fy + nz * fz < limit) continue;
+        x += nx * angle[j]; y += ny * angle[j]; z += nz * angle[j];
+      }
+    const len = Math.hypot(x, y, z);
+    normal[i * 3] = len > 0 ? x / len : fx;
+    normal[i * 3 + 1] = len > 0 ? y / len : fy;
+    normal[i * 3 + 2] = len > 0 ? z / len : fz;
+  }
+  geometry.setAttribute("normal", new THREE.BufferAttribute(normal, 3));
 }
 
 export function loadGeometry(url) {
@@ -119,7 +175,7 @@ export async function loadSet(set) {
 }
 
 /** Szerokość podstawy modelu w jego własnych jednostkach (bez skali). */
-const modelWidth = geometry => {
+export const modelWidth = geometry => {
   const size = geometry.boundingBox.getSize(new THREE.Vector3());
   return Math.max(size.x, size.z);
 };
@@ -157,30 +213,100 @@ export function oversizedPieces(geometries, scales) {
     .filter(([, w]) => w > MAX_FOOTPRINT));
 }
 
-export const pieceMaterial = color => new THREE.MeshLambertMaterial({ color: COLORS[color] });
+/** Materiał figury: lakierowany albo polerowany; kolor i wzór ustawia paintPiece (chess-board.js). */
+export const pieceMaterial = color => new THREE.MeshPhysicalMaterial({ color: COLORS[color], roughness: 0.42, clearcoatRoughness: 0.2,
+  userData: { coat: 0.5 } });
 
 /**
- * Renderer oszczędny dla tablic interaktywnych: gęstość pikseli najwyżej 1,5 (na ekranie 4K różnicy z daleka
- * nie widać, a pikseli do policzenia jest dużo mniej), bez cieni. Rysuje tylko na żądanie (requestRender).
+ * Otoczenie, które odbija się w lakierze: ciemny pokój z dużymi lampami studyjnymi. To podłużne odblaski na bokach
+ * figur pokazują ich kształt – zwłaszcza czarnych. Symetryczne względem środka planszy, więc obaj gracze widzą to samo.
  */
-export function createView(canvas, { background = null, onResize = null } = {}) {
+function studioEnvironment(renderer) {
+  const studio = new THREE.Scene();
+  const box = new THREE.BoxGeometry();
+  const materials = [];
+  const add = (color, power, size, position) => {
+    const material = new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(power), side: THREE.DoubleSide });
+    materials.push(material);
+    const mesh = new THREE.Mesh(box, material);
+    mesh.scale.set(...size);
+    mesh.position.set(...position);
+    studio.add(mesh);
+  };
+  add(0x59524a, 0.5, [30, 16, 30], [0, 6, 0]);                     // ściany pokoju
+  add(0x14110f, 0.5, [11, 0.2, 29], [0, 13.6, 0]);                 // ciemny środek sufitu
+  add(0x2a211a, 0.6, [29, 0.2, 29], [0, -1.8, 0]);                 // ciemna podłoga
+  add(0xa08c74, 0.9, [11, 0.2, 11], [0, -1.6, 0]);                 // światło odbite od planszy – rozjaśnia spody figur
+  // Lampy pod sufitem po bokach, a nie pośrodku – w widoku z góry odbiłyby się wprost w kamerę i plansza by zszarzała.
+  for (const x of [-9, 9]) add(0xfff3e0, 8, [4.5, 0.2, 13], [x, 13, 0]);
+  add(0xffe6c4, 9, [0.2, 7, 5], [-13, 6, 0]);                      // ciepłe okno z lewej
+  add(0xcfe0ff, 5, [0.2, 7, 5], [13, 6, 0]);                       // chłodne z prawej
+  for (const z of [-13, 13]) add(0xfff1dd, 4, [12, 2.2, 0.2], [0, 8, z]); // pasy za plecami graczy
+  const generator = new THREE.PMREMGenerator(renderer);
+  const target = generator.fromScene(studio, 0.02);
+  generator.dispose();
+  box.dispose();
+  for (const material of materials) material.dispose();
+  return target;
+}
+
+/** Lampa z przodu, z lewej – ekran twórców i podgląd zestawu (figury ogląda się tam tylko od przodu). */
+export const FRONT_LIGHT = [-6, 9, 6.5];
+
+/**
+ * Widok 3D rysowany tylko na żądanie (requestRender): światło studyjne, odbicia w lakierze i miękkie cienie.
+ * Mapa cieni liczy się od nowa tylko po ruchu figur (castersMoved) – sam obrót kamery jej nie rusza.
+ * effects: false – tryb oszczędny dla słabszych tablic: bez cieni i lakieru, gęstość pikseli 1 zamiast najwyżej 1,5
+ * (na ekranie 4K z daleka różnicy prawie nie widać, a pikseli do policzenia jest dużo mniej).
+ * sunFrom – skąd świeci główna lampa. Domyślnie z boku, trochę zza planszy: cienie układają się w poprzek i pokazują
+ * bryłę obu graczom; widoki oglądane tylko z przodu podają FRONT_LIGHT.
+ */
+export function createView(canvas, { background = null, onResize = null, effects = true, sunFrom = [-6.5, 10, -2.5] } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: background === null });
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.toneMappingExposure = 0.95;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
   const scene = new THREE.Scene();
   if (background !== null) scene.background = new THREE.Color(background);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x60584c, 1.6));
-  const sun = new THREE.DirectionalLight(0xffffff, 1.6);
-  sun.position.set(3, 8, 5);
+  const environment = studioEnvironment(renderer);
+  scene.environment = environment.texture;
+  scene.environmentIntensity = 0.75;
+  const sun = new THREE.DirectionalLight(0xfff0dc, 2.6);
+  sun.position.set(...sunFrom);
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -7.5, right: 7.5, top: 7.5, bottom: -7.5, near: 1, far: 28 });
+  sun.shadow.radius = 3.5;
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.025;
   scene.add(sun);
   const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 200);
 
   let pending = false;
+  // Lakier mają materiały z userData.coat; zmiana z zera i do zera przełącza program karty graficznej sama.
+  const applyCoat = () => scene.traverse(o => {
+    if (o.material?.userData.coat !== undefined) o.material.clearcoat = effects ? o.material.userData.coat : 0;
+  });
+  const setPixelRatio = () => renderer.setPixelRatio(Math.min(devicePixelRatio || 1, effects ? 1.5 : 1));
   const view = {
     renderer, scene, camera,
     requestRender() {
       if (pending) return;
       pending = true;
-      requestAnimationFrame(() => { pending = false; renderer.render(scene, camera); });
+      requestAnimationFrame(() => { pending = false; applyCoat(); renderer.render(scene, camera); });
+    },
+    /** Zmieniło się coś, co rzuca cień – przelicz mapę cieni przy najbliższym rysowaniu. */
+    castersMoved() {
+      renderer.shadowMap.needsUpdate = effects;
+      view.requestRender();
+    },
+    setEffects(on) {
+      effects = on;
+      sun.castShadow = on;
+      setPixelRatio();
+      view.resize();
+      view.castersMoved();
     },
     resize() {
       const w = canvas.clientWidth, h = canvas.clientHeight;
@@ -191,19 +317,20 @@ export function createView(canvas, { background = null, onResize = null } = {}) 
       onResize?.(w / h);
       view.requestRender();
     },
-    dispose() { observer.disconnect(); renderer.dispose(); },
+    dispose() { observer.disconnect(); environment.dispose(); renderer.dispose(); },
   };
   const observer = new ResizeObserver(() => view.resize());
   observer.observe(canvas);
-  view.resize();
+  view.setEffects(effects);
   return view;
 }
 
 /** Pole planszy (płaska płytka) o środku w (x, 0, z); jasne albo ciemne. */
 export function squareMesh(x, z, light, height = 0.08) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(SQUARE, height, SQUARE),
-    new THREE.MeshLambertMaterial({ color: light ? COLORS.light : COLORS.dark }));
+    new THREE.MeshStandardMaterial({ color: light ? COLORS.light : COLORS.dark, roughness: 0.55 }));
   mesh.position.set(x, -height / 2, z);
+  mesh.receiveShadow = true;
   return mesh;
 }
 
@@ -211,6 +338,7 @@ export function squareMesh(x, z, light, height = 0.08) {
 export function pieceMesh(geometry, scale, color) {
   const mesh = new THREE.Mesh(geometry, pieceMaterial(color));
   mesh.scale.setScalar(scale);
+  mesh.castShadow = mesh.receiveShadow = true;
   if (color === "black") mesh.rotation.y = Math.PI;
   return mesh;
 }

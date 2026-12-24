@@ -13,7 +13,7 @@ let sets = [];
 let current = null;  // edytowany zestaw
 let preview = null;  // podgląd 3D – three.js ładowany dopiero przy pierwszej edycji
 let previewToken = 0;
-let boardModule = null; // chess-board.js (style i tekstury) – ładowany razem z podglądem
+let boardModule = null; // chess-board.js (style i materiały) – ładowany razem z podglądem
 let games = [];      // partie przez sieć (z huba)
 
 const missing = set => TYPES.filter(t => !set.pieces[t]?.file).length;
@@ -366,8 +366,7 @@ async function updatePreview() {
 
 function createPreview(m) {
   const { THREE } = m;
-  let tex = null; // { style, white, black } – tekstury figur z domyślnego wyglądu zestawu
-  const view = m.createView($("chess-preview"));
+  const view = m.createView($("chess-preview"), { sunFrom: m.FRONT_LIGHT });
   const board = new THREE.Group();
   TYPES.forEach((_, i) => {
     board.add(m.squareMesh(i - 2.5, 0.5, i % 2 === 0));
@@ -395,18 +394,13 @@ function createPreview(m) {
       const scales = m.pieceScales(set, geometries);
       const look = set.look;
       const style = !look || look.pieces === "plain" ? null : look.pieces === "board" ? look.board : look.pieces;
-      if (tex?.style !== style) {
-        tex?.white.dispose();
-        tex?.black.dispose();
-        tex = style && boardModule ? { style, ...boardModule.pieceTextures(style, view.renderer) } : null;
-      }
       let top = 0;
       TYPES.forEach((type, i) => {
         for (const [color, z] of [["white", 0.5], ["black", -0.5]]) {
           const geometry = geometries[color][type];
           if (!geometry) continue;
           const mesh = m.pieceMesh(geometry, scales[color][type], color);
-          if (tex) { mesh.material.map = tex[color]; mesh.material.color.setHex(0xffffff); }
+          boardModule.paintPiece(mesh.material, style, color);
           mesh.position.set(i - 2.5, 0, z);
           pieces.add(mesh);
           top = Math.max(top, geometry.boundingBox.max.y * scales[color][type]);
@@ -419,7 +413,7 @@ function createPreview(m) {
       } else {
         view.camera.lookAt(0, Math.min(top, 4) / 2, 0);
       }
-      view.requestRender();
+      view.castersMoved();
       return scales;
     },
   };

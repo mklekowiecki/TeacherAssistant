@@ -426,17 +426,23 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   remisy), cofanie ruchu, notacja po polsku, widok od strony gracza z obrotem po ruchu, z góry, swobodny albo 2D (plansza z góry, figury
   z modeli uczniów położone profilem do góry – jak na diagramie szachowym).
 - Wygląd (Menu → „Wygląd planszy i figur”, okno z próbkami): sześć gotowych stylów – dąb, orzech, klon i heban, marmur zielony,
-  marmur czarno-biały, granit. Tekstury generowane w przeglądarce (`chess-board.js`, tablica `BOARD_STYLES` – nowy styl to nowy
-  wpis) – bez plików graficznych i licencji. Nauczyciel może ustawić domyślny wygląd zestawu (edytor zestawu → „Wygląd
-  w grze”, podgląd pokazuje figury w wybranej teksturze). Uczeń może go na swoim urządzeniu zmienić – wybór zapamiętuje
-  przeglądarka osobno dla każdego zestawu – i wrócić do niego przyciskiem „Wygląd nauczyciela”. Plansza z ramą i opisem pól to jedna płyta z jedną teksturą 1440 px (ok. 11 MB pamięci karty graficznej).
+  marmur czarno-biały, granit. Wzory generowane w przeglądarce (`chess-board.js`, tablica `BOARD_STYLES` – nowy styl to nowy
+  wpis) – bez plików graficznych i licencji. Rysunek materiału jest celowo delikatny (`grain`): z daleka ma być widać
+  kolor pola, a nie słoje. Nauczyciel może ustawić domyślny wygląd zestawu (edytor zestawu → „Wygląd w grze”, podgląd
+  pokazuje figury w wybranym materiale). Uczeń może go na swoim urządzeniu zmienić – wybór zapamiętuje przeglądarka osobno
+  dla każdego zestawu – i wrócić do niego przyciskiem „Wygląd nauczyciela”. Wierzch planszy z ramą i opisem pól to jedna
+  płyta z jedną teksturą 2016 px (ok. 22 MB pamięci karty graficznej), brzeg – profilowana listwa.
 - Figury: domyślnie gładkie (kolor najlepiej pokazuje bryłę), „jak plansza” albo w dowolnym z gotowych stylów, niezależnie
-  od planszy. STL nie ma współrzędnych tekstury – liczymy je raz przy wczytaniu rzutem na sześcian, więc rysowanie
-  nic nie kosztuje (na zaokrągleniach bywa widoczny szew); dwie tekstury 512 px to ok. 3 MB pamięci karty graficznej.
+  od planszy. STL nie ma współrzędnych tekstury, więc wzór liczy karta graficzna z położenia punktu w bryle (jak w figurze
+  wytoczonej z jednego klocka) – bez szwów i smug na zaokrągleniach. Przy wczytaniu wygładzamy cieniowanie: ściany nachylone
+  do siebie o mniej niż 40° wyglądają jak jedna powierzchnia (walec z Tinkercada nie jest kanciasty), krawędzie zostają ostre.
+- Światło i cienie (`createView` w `chess-models.js`): lampy studyjne odbijające się w lakierze (generowane, bez plików), miękkie
+  cienie, przyciemnienie pod figurami i blat stołu. Menu → „Cienie i połysk” je wyłącza (zapamiętuje przeglądarka) – tryb
+  oszczędny dla słabszych tablic.
 - Dźwięki (`chess-sound.js`, Web Audio – bez plików): stuknięcie, gdy figura ląduje na polu, i mocniejszy trzask przy biciu,
   także przy ruchu przeciwnika w grze przez sieć. Menu → „Dźwięk” włącza i wyłącza (zapamiętuje przeglądarka).
-- Pod tablice interaktywne: rysowanie tylko przy zmianie, gęstość pikseli najwyżej 1,5, figury jako `InstancedMesh`, bez cieni –
-  cała scena to ok. 14 wywołań rysowania.
+- Pod tablice interaktywne: rysowanie tylko przy zmianie, gęstość pikseli najwyżej 1,5 (w trybie oszczędnym 1), figury jako `InstancedMesh`;
+  cała scena to ok. 16 wywołań rysowania, a mapa cieni (drugie tyle) liczy się od nowa tylko wtedy, gdy ruszają się figury.
   Stan partii na jednym ekranie zapisuje się w `localStorage` osobno dla każdego zestawu. Biblioteki (three.js, chess.js)
   są w `wwwroot/lib/`.
 - Partia przez sieć (dwa urządzenia, para uczniów; kilkanaście partii naraz): uczeń wybiera zestaw → „Zagraj przez sieć”,

@@ -6,7 +6,7 @@
 // kolejności; legalność sprawdza chess.js w obu przeglądarkach.
 import { Chess } from "./lib/chess/chess.js";
 import * as M from "./chess-models.js";
-import { createBoardMesh, pieceTextures, swatch, BOARD_STYLES } from "./chess-board.js";
+import { createBoardMesh, createContactShadows, paintPiece, swatch, BOARD_STYLES } from "./chess-board.js";
 import * as Sound from "./chess-sound.js";
 
 const { THREE } = M;
@@ -33,7 +33,8 @@ const SETTINGS_KEY = "teacherhelp.szachy.ustawienia";
 
 // pieces: "plain" (gładkie), "board" (jak plansza) albo klucz stylu z BOARD_STYLES.
 // flat – widok 2D: plansza z góry, figury położone na polach profilem do góry (jak na diagramie szachowym).
-const settings = Object.assign({ autoRotate: true, free: false, top: false, flat: false, side: "w", board: "wood", sound: true },
+// effects – cienie i lakier; false – tryb oszczędny dla słabszych tablic.
+const settings = Object.assign({ autoRotate: true, free: false, top: false, flat: false, side: "w", board: "wood", sound: true, effects: true },
   (() => { try { return JSON.parse(Store.get(SETTINGS_KEY)) ?? {}; } catch { return {}; } })());
 settings.pieces ??= settings.pieceTexture ? "board" : "plain"; // ustawienie sprzed wyboru stylów
 delete settings.pieceTexture;
@@ -237,25 +238,29 @@ function createCredits() {
     view.camera.lookAt(0, top * 0.45, 0);
   };
   let view = null;
-  view = M.createView($("credits-canvas"), { onResize: fit });
+  view = M.createView($("credits-canvas"), { onResize: fit, effects: settings.effects, sunFrom: M.FRONT_LIGHT });
   view.camera.fov = fov;
   const group = new THREE.Group();
   view.scene.add(group);
   return {
+    setEffects: on => view.setEffects(on),
     show() {
       for (const child of [...group.children]) { child.material.dispose(); group.remove(child); }
       top = 0.5;
       const two = M.hasOwnBlack(set);
+      const squares = BOARD_STYLES[look().board]; // płytki pod figurami w kolorach planszy
       spacing = two ? 2.3 : 1.3;
       M.PIECE_TYPES.forEach((t, i) => {
         for (const color of two ? M.PIECE_COLORS : ["white"]) {
           const x = (i - (M.PIECE_TYPES.length - 1) / 2) * spacing + (two ? (color === "white" ? -0.52 : 0.52) : 0);
           const mesh = M.pieceMesh(geometries[color][t], scales[color][t], color);
-          applyPieceLook(mesh.material, color, view.renderer);
+          applyPieceLook(mesh.material, color);
           mesh.position.set(x, 0, 0);
           mesh.rotation.y = -0.45; // trochę z boku – widać, że to bryła
           group.add(mesh);
-          const base = M.squareMesh(x, 0, two ? color === "black" : i % 2 === 0);
+          const light = two ? color === "black" : i % 2 === 0;
+          const base = M.squareMesh(x, 0, light);
+          base.material.color.setRGB(...squares[light ? "light" : "dark"].map(v => v / 255), THREE.SRGBColorSpace);
           base.scale.set(two ? 1.04 : 1.1, 1, 1.1);
           group.add(base);
           top = Math.max(top, geometries[color][t].boundingBox.max.y * scales[color][t]);
@@ -263,7 +268,7 @@ function createCredits() {
       });
       view.resize();
       fit(view.camera.aspect);
-      view.requestRender();
+      view.castersMoved();
     },
   };
 }
@@ -307,10 +312,10 @@ const squareAt = (x, z) => {
 
 function createBoard() {
   let cameraFit = () => {};
-  const view = M.createView($("board-canvas"), { onResize: aspect => cameraFit(aspect) });
+  const view = M.createView($("board-canvas"), { onResize: aspect => cameraFit(aspect), effects: settings.effects });
   const { scene, camera } = view;
 
-  // Plansza z ramą i opisem pól (a–h, 1–8) – jedna płyta z teksturą drewna albo marmuru (chess-board.js).
+  // Plansza z ramą i opisem pól (a–h, 1–8) na blacie stołu (chess-board.js).
   const boardMesh = createBoardMesh(view.renderer, look().board);
   scene.add(boardMesh);
 
@@ -322,10 +327,13 @@ function createBoard() {
       const mesh = new THREE.InstancedMesh(new THREE.BufferGeometry(), M.pieceMaterial(color), CAPACITY[type]);
       mesh.userData.squares = [];
       mesh.frustumCulled = false;
+      mesh.castShadow = mesh.receiveShadow = true;
       scene.add(mesh);
       meshes[type][color] = mesh;
     }
   }
+  const contacts = createContactShadows(32);
+  scene.add(contacts);
   const dummy = new THREE.Object3D();
 
   // Widok 2D: figura położona na polu, wierzchołkiem w stronę „góry” ekranu, przodem do kamery – z góry widać
@@ -348,7 +356,7 @@ function createBoard() {
 
   function refreshPieceLook() {
     for (const type of M.PIECE_TYPES)
-      for (const color of ["white", "black"]) applyPieceLook(meshes[type][color].material, color, view.renderer);
+      for (const color of ["white", "black"]) applyPieceLook(meshes[type][color].material, color);
     view.requestRender();
   }
   refreshPieceLook();
@@ -370,6 +378,7 @@ function createBoard() {
     }
     for (const type of M.PIECE_TYPES)
       for (const color of ["white", "black"]) { meshes[type][color].count = 0; meshes[type][color].userData.squares = []; }
+    let standing = 0;
     for (const row of game.board()) for (const p of row) {
       if (!p) continue;
       const type = M.LETTER_TYPES[p.type];
@@ -392,6 +401,7 @@ function createBoard() {
         dummy.position.copy(pos);
         dummy.rotation.set(0, color === "black" ? Math.PI : 0, 0);
         dummy.scale.setScalar(scales[color][type]);
+        if (standing < 32) contacts.set(standing++, pos, M.modelWidth(geometries[color][type]) * scales[color][type]);
       }
       dummy.updateMatrix();
       mesh.setMatrixAt(mesh.count, dummy.matrix);
@@ -404,7 +414,8 @@ function createBoard() {
         mesh.instanceMatrix.needsUpdate = true;
         mesh.computeBoundingSphere();
       }
-    view.requestRender();
+    contacts.commit(standing);
+    view.castersMoved();
   }
 
   // Podświetlenia: ostatni ruch, zaznaczone pole, dozwolone ruchy, szach.
@@ -413,8 +424,8 @@ function createBoard() {
   const flat = new THREE.PlaneGeometry(SQ, SQ).rotateX(-Math.PI / 2);
   const dot = new THREE.CircleGeometry(0.16, 24).rotateX(-Math.PI / 2);
   const ring = new THREE.RingGeometry(0.36, 0.47, 32).rotateX(-Math.PI / 2);
-  const mat = (color, opacity) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false });
-  const MATS = { last: mat(0xf5d76e, 0.45), selected: mat(0x4fb3ff, 0.6), move: mat(0x2f9e5b, 0.85),
+  const mat = (color, opacity) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, toneMapped: false });
+  const MATS = { last: mat(0xffc93c, 0.5), selected: mat(0x4fb3ff, 0.6), move: mat(0x2f9e5b, 0.85),
     capture: mat(0xe0533f, 0.85), check: mat(0xff3030, 0.6) };
 
   function updateMarks() {
@@ -446,7 +457,7 @@ function createBoard() {
     // 2D: bardzo wąski kąt widzenia z daleka – prawie rzut prostokątny (bez perspektywy), ten sam kadr co „z góry”.
     if (settings.flat) return { pos: new THREE.Vector3(0, 16 * k * FLAT_ZOOM, 0.01 * s), target: new THREE.Vector3(0, 0, 0), up: new THREE.Vector3(0, 0, -s) };
     if (settings.top) return { pos: new THREE.Vector3(0, 16 * k, 0.01 * s), target: new THREE.Vector3(0, 0, 0), up: new THREE.Vector3(0, 0, -s) };
-    return { pos: new THREE.Vector3(0, 10 * k, 9.2 * k * s), target: new THREE.Vector3(0, 0, 0.5 * s), up: new THREE.Vector3(0, 1, 0) };
+    return { pos: new THREE.Vector3(0, 9.7 * k, 9.8 * k * s), target: new THREE.Vector3(0, 0.25, 0.25 * s), up: new THREE.Vector3(0, 1, 0) };
   }
   let target = new THREE.Vector3();
   /** Obiektyw: zwykły (3D) albo prawie prostokątny (2D); bliska i daleka płaszczyzna ciasno – bez migotania znaczników. */
@@ -553,6 +564,7 @@ function createBoard() {
   return {
     view, rebuildPieces, placePieces, updateMarks, setCamera,
     setFree,
+    setEffects: on => view.setEffects(on),
     setBoardStyle(style) { const used = boardMesh.setStyle(style); view.requestRender(); return used; },
     refreshPieceLook,
   };
@@ -562,25 +574,10 @@ const SQ = M.SQUARE;
 const FLAT_FOV = 6;
 const FLAT_ZOOM = Math.tan(THREE.MathUtils.degToRad(20)) / Math.tan(THREE.MathUtils.degToRad(FLAT_FOV / 2));
 
-// ===== Wygląd figur: gładki kolor albo tekstura (jak plansza albo wybrany styl) =====
-// Tekstury są wspólne dla planszy i ekranu twórców; powstają przy pierwszym włączeniu i przy zmianie stylu.
-let pieceTex = null; // { style, white, black }
-function currentPieceTextures(renderer) {
+// ===== Wygląd figur: gładki kolor albo materiał (jak plansza albo wybrany styl) =====
+function applyPieceLook(material, color) {
   const { board: boardStyle, pieces } = look();
-  if (pieces === "plain") return null;
-  const style = pieces === "board" ? boardStyle : pieces;
-  if (pieceTex?.style !== style) {
-    pieceTex?.white.dispose();
-    pieceTex?.black.dispose();
-    pieceTex = { style, ...pieceTextures(style, renderer) };
-  }
-  return pieceTex;
-}
-function applyPieceLook(material, color, renderer) {
-  const tex = currentPieceTextures(renderer);
-  material.map = tex ? tex[color] : null;
-  material.color.setHex(tex ? 0xffffff : M.COLORS[color]);
-  material.needsUpdate = true;
+  paintPiece(material, pieces === "plain" ? null : pieces === "board" ? boardStyle : pieces, color);
 }
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
 
@@ -668,6 +665,19 @@ $("menu-sound").addEventListener("click", () => {
   saveSettings();
   soundLabel();
   if (settings.sound) Sound.play("move"); // próbka – od razu słychać, czy działa
+});
+
+const effectsLabel = () => {
+  $("menu-effects").textContent = settings.effects ? "✨ Cienie i połysk: włączone" : "⚡ Cienie i połysk: wyłączone";
+  $("menu-effects").setAttribute("aria-pressed", String(settings.effects));
+};
+effectsLabel();
+$("menu-effects").addEventListener("click", () => {
+  settings.effects = !settings.effects;
+  saveSettings();
+  effectsLabel();
+  board?.setEffects(settings.effects);
+  credits?.setEffects(settings.effects);
 });
 
 function afterMove() {
