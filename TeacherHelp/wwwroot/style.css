@@ -1619,6 +1619,14 @@ button.menu-item.danger { color: var(--danger); }
 .chess-look-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .chess-look select { width: 100%; }
 .chess-games-card { margin-top: 16px; }
+.chess-clock-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.chess-clock-fields select { width: 100%; }
+.chess-clock-lock { margin: 14px 0 0; }
+.chess-clocks { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.chess-clocks.hidden { display: none; }
+.chess-clocks span { margin-right: auto; }
+.chess-time { font-weight: 700; font-variant-numeric: tabular-nums; padding: 1px 8px; border-radius: 6px; background: var(--bar-bg); }
+.chess-time.running { background: var(--accent); color: var(--accent-text, #fff); }
 .chess-game-row { flex-wrap: wrap; }
 .chess-game-row.flagged { border-color: var(--danger); }
 .chess-game-row .actions { flex-wrap: wrap; }

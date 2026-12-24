@@ -1,8 +1,10 @@
 // Panel nauczyciela – Szachy 3D: konfigurator zestawów figur z modeli STL uczniów.
 // #szachy – lista zestawów, #szachy/<id> – edycja zestawu (6 figur: plik, autorzy, korekta skali) z podglądem 3D.
 // Sama gra jest osobną stroną (/szachy) – na tablicę, bez logowania. Pod zestawami: partie przez sieć na żywo
-// (hub /hubs/chess-teacher) – pokaż na tablicy, odłącz gracza, usuń partię.
+// (hub /hubs/chess-teacher) – pokaż na tablicy, odłącz gracza, usuń partię, zatrzymaj zegar (jednej albo wszystkim).
+// Domyślny zegar nowych partii i blokada wyboru: /api/chess/clock (zapis za hasłem).
 import { $, el, api, errorText, unauthorized, setTileInfo, emptyState, dashboardHub } from "./teacher-common.js";
+import * as Clock from "./chess-clock.js";
 
 const TYPES = ["pawn", "rook", "knight", "bishop", "queen", "king"];
 const NAMES = { pawn: "Pion", rook: "Wieża", knight: "Skoczek", bishop: "Goniec", queen: "Hetman", king: "Król" };
@@ -15,6 +17,8 @@ let preview = null;  // podgląd 3D – three.js ładowany dopiero przy pierwsze
 let previewToken = 0;
 let boardModule = null; // chess-board.js (style i materiały) – ładowany razem z podglądem
 let games = [];      // partie przez sieć (z huba)
+let clocks = [];     // widoczne czasy partii: { clock, side, node } – odświeżane, gdy któryś zegar chodzi
+let clockTimer = 0;
 
 const missing = set => TYPES.filter(t => !set.pieces[t]?.file).length;
 // Figury jednego koloru w zestawie (edycja) – czarne mają własne wpisy, używane przy włączonym separateBlack.
@@ -30,16 +34,24 @@ function show(section) {
   for (const id of ["chess-list", "chess-edit"]) $(id).classList.toggle("hidden", id !== section);
 }
 
-const hub = dashboardHub("hubs/chess-teacher", list => { games = list; updateTile(); renderGames(); });
+const hub = dashboardHub("hubs/chess-teacher", list => {
+  const now = performance.now();
+  games = list.map(g => ({ ...g, clockState: Clock.fromServer(g.clock, now) }));
+  updateTile();
+  renderGames();
+});
 
 export async function start() {
-  await Promise.all([loadSets(), hub.start()]);
+  await Promise.all([loadSets(), loadClock(), hub.start()]);
 }
 
 export async function stop() {
   sets = [];
   games = [];
   current = null;
+  clocks = [];
+  clearInterval(clockTimer);
+  clockTimer = 0;
   await hub.stop();
 }
 
@@ -82,6 +94,77 @@ function updateTile() {
     : "Brak zestawów – dodaj pierwszy", live > 0);
 }
 
+// ===== Zegar szachowy: domyślne tempo i blokada =====
+
+const CLOCK_FIELDS = ["chess-clock-enabled", "chess-clock-minutes", "chess-clock-increment", "chess-clock-lock"];
+
+async function loadClock() {
+  try {
+    showClock(await (await api("GET", "api/chess/clock")).json());
+  } catch (e) { $("chess-clock-error").textContent = e.message; }
+}
+
+function showClock(s) {
+  $("chess-clock-enabled").value = s.enabled ? "1" : "0";
+  $("chess-clock-minutes").value = s.minutes;
+  $("chess-clock-increment").value = s.increment;
+  $("chess-clock-lock").checked = s.locked;
+  for (const id of ["chess-clock-minutes", "chess-clock-increment"]) $(id).disabled = !s.enabled;
+}
+
+async function saveClock() {
+  const body = { enabled: $("chess-clock-enabled").value === "1", minutes: $("chess-clock-minutes").valueAsNumber,
+    increment: $("chess-clock-increment").valueAsNumber, locked: $("chess-clock-lock").checked };
+  if (!Clock.validTempo(body)) {
+    $("chess-clock-error").textContent = `Podaj od 1 do ${Clock.MAX_MINUTES} minut i od 0 do ${Clock.MAX_INCREMENT} sekund za ruch.`;
+    return;
+  }
+  $("chess-clock-error").textContent = "";
+  try {
+    showClock(await (await api("PUT", "api/teacher/chess/clock", body)).json());
+    ui.toast(`Nowe partie: ${Clock.tempoText(body.enabled ? body : null)}${body.locked ? ", bez możliwości zmiany" : ""}`);
+  } catch (e) { $("chess-clock-error").textContent = e.message; }
+}
+for (const id of CLOCK_FIELDS) $(id).addEventListener("change", saveClock);
+
+// ===== Zegary trwających partii =====
+
+const clockAction = async path => {
+  try { await api("POST", `api/teacher/chess/games/${path}`); } catch (e) { ui.toast(e.message, "error"); }
+};
+$("chess-clocks-pause").addEventListener("click", () => clockAction("pause"));
+$("chess-clocks-resume").addEventListener("click", () => clockAction("resume"));
+
+/** Nauczyciel zdejmuje własną przerwę i zatrzymanie po restarcie; przerwę uczniów kończą oni sami. */
+const teacherCanResume = g => g.clock?.paused === "teacher" || g.clock?.paused === "restart";
+
+function renderClocks() {
+  const timed = games.filter(g => g.clock && g.status !== "finished");
+  const running = timed.filter(g => g.clock.ticking).length;
+  $("chess-clocks").classList.toggle("hidden", timed.length === 0);
+  $("chess-clocks-info").textContent = `Partie z zegarem: ${timed.length} · zegar chodzi: ${running}`;
+  $("chess-clocks-pause").disabled = timed.every(g => g.clock.paused === "teacher");
+  $("chess-clocks-resume").disabled = !timed.some(teacherCanResume);
+  if (running && !clockTimer) clockTimer = setInterval(tickClocks, 250);
+  if (!running && clockTimer) { clearInterval(clockTimer); clockTimer = 0; }
+  tickClocks();
+}
+
+function tickClocks() {
+  for (const { clock, side, node } of clocks) {
+    const text = Clock.timeText(Clock.left(clock, side));
+    if (node.textContent !== text) node.textContent = text;
+  }
+}
+
+function timeView(game, side) {
+  const node = el("span", { className: "chess-time" + (game.clock.ticking && game.clock.running === side ? " running" : "") });
+  clocks.push({ clock: game.clockState, side, node });
+  return node;
+}
+
+const PAUSED = { teacher: "zegar zatrzymany przez ciebie", players: "przerwa graczy", restart: "zegar stoi po restarcie serwera" };
+
 // ===== Partie przez sieć =====
 
 const STATUS = { waiting: "czeka na gracza", playing: "w toku", finished: "zakończona" };
@@ -93,10 +176,17 @@ function seatView(game, side) {
     el("span", { className: "chess-dot " + (side === "w" ? "white" : "black"), title: label }),
     el("b", { textContent: seat.name ?? "wolne miejsce", className: seat.name ? "" : "muted" }));
   if (seat.name) box.append(el("span", { className: "chess-online " + (seat.online ? "on" : ""), textContent: seat.online ? "połączony" : "rozłączony" }));
+  if (game.clock) box.append(timeView(game, side));
   return box;
 }
 
 function renderGames() {
+  clocks = [];
+  renderGameList();
+  renderClocks();
+}
+
+function renderGameList() {
   if (!games.length) {
     $("chess-games").replaceChildren(emptyState({ icon: "🌐", title: "Nie ma partii przez sieć",
       text: "Uczniowie zakładają je w grze – wybierają zestaw i „Zagraj przez sieć”." }));
@@ -104,8 +194,16 @@ function renderGames() {
   }
   $("chess-games").replaceChildren(...games.map(g => {
     const moves = g.moves.length;
-    const turn = moves % 2 === 0 ? "białe" : "czarne";
-    const info = g.result ?? (g.status === "waiting" ? STATUS.waiting : `ruch: ${turn}`);
+    const turn = (g.clock?.running ?? (moves % 2 === 0 ? "w" : "b")) === "w" ? "białe" : "czarne";
+    const info = g.result ?? (g.status === "waiting" ? STATUS.waiting : g.clock?.paused ? PAUSED[g.clock.paused]
+      : g.clock && !g.clock.running ? "czarne nie uruchomiły jeszcze zegara" : `ruch: ${turn}`);
+    const stop = [];
+    if (g.clock && g.status !== "finished") {
+      const resume = teacherCanResume(g);
+      const btn = el("button", { type: "button", className: "secondary", textContent: resume ? "▶ Wznów zegar" : "⏸ Zatrzymaj zegar" });
+      btn.addEventListener("click", () => clockAction(`${g.code}/${resume ? "resume" : "pause"}`));
+      stop.push(btn);
+    }
     const show = el("a", { className: "button-link", href: `szachy?ogladaj=${g.code}`, target: "_blank", rel: "noopener",
       textContent: "Pokaż na tablicy" });
     // Odłączanie ma sens tylko w trwającej partii (zakończonej nikt już nie zajmie).
@@ -131,11 +229,12 @@ Uczniowie nie będą mogli do niej wrócić.`, { yes: "Usuń", danger: true })) 
       el("div", { className: "chess-set-main" },
         el("div", { className: "chess-seats" }, seatView(g, "w"), el("span", { className: "muted", textContent: "–" }), seatView(g, "b")),
         el("span", { className: "muted", textContent: `${g.setName} · ${info} · ruchów: ${Math.ceil(moves / 2)}` +
+          (g.clock ? ` · ${Clock.tempoText(g.clock)}` : "") +
           (g.spectators ? ` · oglądających: ${g.spectators}` : "") + ` · zmiana ${dateText(g.modified)}` }),
         ...(g.flag ? [el("span", { className: "chess-flag", textContent: `⚠ ${g.flag}` })] : [])),
       el("span", { className: "stamp " + (g.status === "finished" ? "stamp-done" : g.status === "playing" ? "stamp-doing" : "stamp-pending"),
         textContent: STATUS[g.status] }),
-      el("div", { className: "actions" }, show, ...kicks, del));
+      el("div", { className: "actions" }, show, ...stop, ...kicks, del));
   }));
 }
 

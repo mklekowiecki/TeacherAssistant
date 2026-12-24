@@ -48,6 +48,24 @@ button.big { font-size: 1.3rem; min-height: 64px; padding: 12px 26px; }
 .choice { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .choice button { display: flex; gap: 10px; align-items: center; justify-content: center; }
 .choice .turn-dot { width: 22px; height: 22px; }
+.join-preview { margin: 0; padding: 10px 14px; border-radius: 12px; background: var(--panel2); }
+.join-preview.error { color: var(--bad); }
+/* Wybór tempa (nowa partia na jednym ekranie i przez sieć) */
+.tempo { display: grid; gap: 10px; text-align: left; }
+.tempo-title { margin: 0; font-weight: 600; font-size: 1.1rem; }
+.tempo-choices { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+.tempo-choices button { grid-column: span 2; display: grid; gap: 2px; justify-items: center; align-content: center; min-height: 68px; padding: 8px 10px; }
+.tempo-choices button:nth-child(n + 4) { grid-column: span 3; } /* pod gotowymi: własne i bez zegara */
+.tempo-choices button span { font-size: .9rem; font-weight: 400; color: var(--muted); }
+.tempo-own { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.tempo-own label { display: grid; gap: 6px; font-weight: 600; font-size: 1rem; min-width: 0; }
+.tempo-own input { font: 600 1.3rem var(--font); width: 100%; min-width: 0; color: var(--text); background: var(--bg); border: 2px solid var(--line);
+  border-radius: 12px; padding: 8px 14px; min-height: 52px; user-select: text; -webkit-user-select: text; }
+.tempo-own input:focus { outline: none; border-color: var(--accent); }
+.tempo-locked { margin: 0; padding: 12px 16px; border-radius: 12px; background: var(--panel2); font-size: 1.15rem; }
+.tempo-locked b { color: var(--accent); }
+.consent { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; }
+.consent button { display: flex; gap: 10px; align-items: center; justify-content: center; padding: 12px; }
 .net-bar { position: absolute; right: 14px; bottom: 14px; display: grid; gap: 4px; background: rgba(38, 42, 49, .88); border-radius: 12px;
   padding: 8px 14px; font-size: 1.05rem; pointer-events: none; }
 .net-bar .player { display: flex; align-items: center; gap: 8px; }

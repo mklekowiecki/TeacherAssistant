@@ -8,19 +8,26 @@ namespace TeacherHelp.Session;
 /// <summary>Ruch zapisany jak w chess.js: pola "e2" → "e4", promocja q/r/b/n.</summary>
 public sealed record ChessMove(string From, string To, string? Promotion);
 
-/// <summary>Otwarta prośba gracza: "undo" (cofnięcie) albo "draw" (remis); By – "w" albo "b".</summary>
+/// <summary>Otwarta prośba gracza: "undo" (cofnięcie), "draw" (remis), "pause" i "resume" (przerwa i jej koniec); By – "w" albo "b".</summary>
 public sealed record ChessOffer(string Kind, string By);
 
 public sealed record ChessSeatView(string? Name, bool Online);
 
 /// <summary>
+/// Zegar partii w chwili wysłania. WhiteMs/BlackMs – pozostały czas; Running – czyj czas płynie (null: partii jeszcze
+/// nie uruchomiono); Ticking – czy naprawdę płynie; Paused – kto zatrzymał: "teacher", "players", "restart" (serwera).
+/// </summary>
+public sealed record ChessClockView(int Minutes, int Increment, long WhiteMs, long BlackMs, string? Running, bool Ticking, string? Paused);
+
+/// <summary>
 /// Stan partii wysyłany obu graczom i widzom (bez identyfikatorów przeglądarek). Status: waiting – czeka na
 /// drugiego gracza (albo na powrót odłączonego), playing, finished. Score: "1-0", "0-1", "1/2-1/2".
+/// Version rośnie przy każdej zmianie partii – przeglądarka pomija stan starszy niż ten, który już ma.
 /// </summary>
 public sealed record ChessGameView(
     string Code, string SetId, string SetName, string Status, ChessSeatView White, ChessSeatView Black,
     IReadOnlyList<ChessMove> Moves, ChessOffer? Offer, string? Result, string? Score, string? Flag, int Spectators,
-    DateTime Created, DateTime Modified);
+    DateTime Created, DateTime Modified, long Version, ChessClockView? Clock);
 
 /// <summary>Odpowiedź na akcję gracza. Color – kolor tej przeglądarki ("w"/"b"), null dla widza.</summary>
 public sealed record ChessActionResult(bool Ok, string? Error, string? Color, ChessGameView? Game)
@@ -32,6 +39,8 @@ public sealed record ChessActionResult(bool Ok, string? Error, string? Color, Ch
 /// Partie „Szachów 3D” na dwóch urządzeniach. Serwer pilnuje kolejności (ruch tylko od gracza, który jest na
 /// ruchu, i tylko z właściwym numerem półruchu), a legalność ruchów sprawdzają przeglądarki (chess.js).
 /// Każda partia to plik <c>&lt;KOD&gt;.json</c> – przetrwa restart serwera i czeka do następnej lekcji.
+/// Zegar (opcjonalny) liczy serwer, jak na turnieju: partię uruchamiają czarne, po ruchu trzeba nacisnąć zegar
+/// (<see cref="Press"/>), rozłączenie gracza nie zatrzymuje czasu, a w partii z zegarem nie ma cofania ruchów.
 /// </summary>
 public sealed class ChessGameService
 {
@@ -90,9 +99,12 @@ public sealed class ChessGameService
 
     // ===== Gracze =====
 
-    /// <summary>Nowa partia: twórca siada białymi, czarnymi albo losowo ("w", "b", inne – los).</summary>
-    public ChessActionResult Create(string connectionId, string? browserId, string? setId, string? name, string? color)
+    /// <summary>Nowa partia: twórca siada białymi, czarnymi albo losowo ("w", "b", inne – los); tempo null – bez zegara.</summary>
+    public ChessActionResult Create(string connectionId, string? browserId, string? setId, string? name, string? color,
+        ChessTempo? tempo = null)
     {
+        if (tempo is { Valid: false })
+            return ChessActionResult.Fail($"Zegar: od 1 do {ChessTempo.MaxMinutes} minut i od 0 do {ChessTempo.MaxIncrement} sekund za ruch.");
         if (!ValidBrowser(browserId)) return ChessActionResult.Fail("Brak identyfikatora przeglądarki.");
         if (CleanName(name) is not { } player) return ChessActionResult.Fail($"Wpisz imię (1–{MaxNameLength} znaków).");
         if (setId is null || _sets.Get(setId) is not { } set) return ChessActionResult.Fail("Nie ma takiego zestawu figur.");
@@ -107,6 +119,7 @@ public sealed class ChessGameService
             while (_games.ContainsKey(code));
             side = color is "w" or "b" ? color : _random.Next(2) == 0 ? "w" : "b";
             var game = new Game { Code = code, SetId = set.Id, SetName = set.Name, Created = Now, Modified = Now };
+            if (tempo is not null) game.Clock = new GameClock(tempo);
             game.SeatOf(side).BrowserId = browserId;
             game.SeatOf(side).Name = player;
             _games[code] = game;
@@ -178,30 +191,83 @@ public sealed class ChessGameService
         GameChanged?.Invoke(code);
     }
 
-    /// <summary>Ruch: tylko gracz na ruchu, tylko gdy ply == liczba wykonanych półruchów (nikt nie wyprzedzi drugiego).</summary>
-    public ChessActionResult Move(string? browserId, string? code, int ply, string? from, string? to, string? promotion)
+    /// <summary>
+    /// Ruch: tylko gracz na ruchu, tylko gdy ply == liczba wykonanych półruchów (nikt nie wyprzedzi drugiego).
+    /// Z zegarem dopiero wtedy, gdy przeciwnik nacisnął swój. End – ruch kończy partię z zasad (klucz <see cref="EndKinds"/>):
+    /// mat na sekundę przed końcem czasu nie zdąży zamienić się w przegraną, zanim przeglądarka go osobno zgłosi.
+    /// </summary>
+    public ChessActionResult Move(string? browserId, string? code, int ply, string? from, string? to, string? promotion, string? end = null)
     {
         if (from is null || to is null || !SquarePattern.IsMatch(from) || !SquarePattern.IsMatch(to) || from == to)
             return ChessActionResult.Fail("Nieprawidłowy ruch.");
         if (promotion is not (null or "q" or "r" or "b" or "n")) return ChessActionResult.Fail("Nieprawidłowa promocja.");
+        if (end is not null && !EndKinds.ContainsKey(end)) return ChessActionResult.Fail("Nieznany koniec partii.");
         return Act(browserId, code, (game, side) =>
         {
             if (game.Status != "playing") return "Partia nie trwa.";
             if (ply != game.Moves.Count) return "Partia zmieniła się w międzyczasie – odśwież.";
             if (side != game.Turn) return "Teraz ruch przeciwnika.";
+            if (game.Clock is { } clock)
+            {
+                if (clock.Paused is not null) return ClockPaused;
+                if (clock.Running is null) return "Partię uruchamiają czarne, naciskając zegar.";
+                if (clock.Running != side) return "Przeciwnik nie nacisnął jeszcze zegara.";
+            }
             if (game.Moves.Count >= MaxMoves) return "Za długa partia.";
             game.Moves.Add(new ChessMove(from, to, promotion));
             game.Offer = null;
+            if (end is not null) FinishByRules(game, end);
             return null;
         });
     }
 
-    /// <summary>Prośba o cofnięcie ("undo") albo propozycja remisu ("draw"). Przeciwnik odpowiada przez <see cref="Answer"/>.</summary>
+    /// <summary>
+    /// Naciśnięcie zegara. Na początku partii: czarne uruchamiają czas białych. Potem: gracz, który wykonał ruch,
+    /// zatrzymuje swój czas (dostaje dodatek za ruch) i uruchamia czas przeciwnika.
+    /// </summary>
+    public ChessActionResult Press(string? browserId, string? code, int ply) => Act(browserId, code, (game, side) =>
+    {
+        if (game.Status != "playing") return "Partia nie trwa.";
+        if (game.Clock is not { } clock) return NoClock;
+        if (clock.Paused is not null) return ClockPaused;
+        if (ply != game.Moves.Count) return "Partia zmieniła się w międzyczasie – odśwież.";
+        if (clock.Running is null)
+        {
+            if (side != "b") return "Partię uruchamiają czarne, naciskając zegar.";
+            clock.Running = "w";
+            return null;
+        }
+        if (clock.Running != side) return "Teraz płynie czas przeciwnika.";
+        if (game.Turn == side) return "Najpierw wykonaj ruch.";
+        clock.Add(side, clock.Increment * 1000L);
+        clock.Running = Other(side);
+        return null;
+    });
+
+    /// <summary>
+    /// Prośba o cofnięcie ("undo", tylko bez zegara), propozycja remisu ("draw"), przerwa ("pause") albo jej koniec ("resume").
+    /// Przeciwnik odpowiada przez <see cref="Answer"/>. Prośba zasłania mu planszę, więc gdy zegar chodzi, gracz ma
+    /// jedną na każdy swój ruch – inaczej można by nimi zabierać przeciwnikowi czas.
+    /// </summary>
     public ChessActionResult Offer(string? browserId, string? code, string? kind) => Act(browserId, code, (game, side) =>
     {
         if (game.Status != "playing") return "Partia nie trwa.";
-        if (kind is not ("undo" or "draw")) return "Nieznana prośba.";
+        if (kind is not ("undo" or "draw" or "pause" or "resume")) return "Nieznana prośba.";
         if (game.Offer is not null) return "Poprzednia prośba czeka na odpowiedź.";
+        if (game.Clock is { } clock)
+        {
+            if (kind == "undo") return "W partii z zegarem nie cofamy ruchów.";
+            if (kind == "pause" && clock.Running is null) return "Zegar jeszcze nie ruszył.";
+            if (kind == "pause" && clock.Paused is not null) return "Zegar już stoi.";
+            if (kind == "resume" && clock.Pause is null)
+                return clock.TeacherPause ? "Zegar zatrzymał nauczyciel – on go wznowi." : "Zegar nie jest zatrzymany.";
+            if (clock.Since is not null)
+            {
+                if (game.Moves.Count < clock.LastOffer(side) + 2) return "Następną prośbę możesz wysłać po swoim kolejnym ruchu.";
+                clock.SetLastOffer(side, game.Moves.Count);
+            }
+        }
+        else if (kind is "pause" or "resume") return NoClock;
         if (kind == "undo" && game.Moves.Count < (side == "w" ? 1 : 2)) return "Nie masz jeszcze czego cofać.";
         game.Offer = new ChessOffer(kind, side);
         return null;
@@ -215,6 +281,10 @@ public sealed class ChessGameService
         game.Offer = null;
         if (!accept) return null;
         if (offer.Kind == "draw") Finish(game, "Remis za zgodą", "1/2-1/2");
+        else if (offer.Kind is "pause" or "resume")
+        {
+            if (game.Clock is { } clock) clock.Pause = offer.Kind == "pause" ? "players" : null;
+        }
         else
         {
             var lastBy = game.Moves.Count % 2 == 1 ? "w" : "b";
@@ -234,7 +304,7 @@ public sealed class ChessGameService
     public ChessActionResult Resign(string? browserId, string? code) => Act(browserId, code, (game, side) =>
     {
         if (game.Result is not null) return "Partia już się skończyła.";
-        var winner = side == "w" ? "b" : "w";
+        var winner = Other(side);
         Finish(game, $"Poddanie – wygrywają {ColorName(winner)}", winner == "w" ? "1-0" : "0-1");
         return null;
     });
@@ -246,14 +316,9 @@ public sealed class ChessGameService
     public ChessActionResult ReportEnd(string? browserId, string? code, int ply, string? kind) => Act(browserId, code, (game, _) =>
     {
         if (game.Result is not null) return null; // drugi gracz zgłosił to samo – nic nie robimy
-        if (kind is null || !EndKinds.TryGetValue(kind, out var text)) return "Nieznany koniec partii.";
+        if (kind is null || !EndKinds.ContainsKey(kind)) return "Nieznany koniec partii.";
         if (ply != game.Moves.Count || ply == 0) return "Partia zmieniła się w międzyczasie – odśwież.";
-        if (kind == "checkmate")
-        {
-            var winner = ply % 2 == 1 ? "w" : "b";
-            Finish(game, $"Mat – wygrywają {ColorName(winner)}", winner == "w" ? "1-0" : "0-1");
-        }
-        else Finish(game, text, "1/2-1/2");
+        FinishByRules(game, kind);
         return null;
     });
 
@@ -291,11 +356,16 @@ public sealed class ChessGameService
             if (code is null || !_games.TryGetValue(code, out var game)) return false;
             var seat = game.SeatOf(color);
             if (seat.BrowserId is not { } browser) return false;
+            var now = Now;
+            CountTime(game, now);
             connections = _connections.Where(c => c.Value.Code == code && c.Value.BrowserId == browser).Select(c => c.Key).ToList();
             foreach (var c in connections) _connections[c] = (code, null); // zostaje jako widz, póki nie zamknie strony
             seat.BrowserId = null;
             seat.Name = null;
             game.Offer = null;
+            // Bez gracza zegar stoi; po powrocie na miejsce ruszy za zgodą obu.
+            if (game.Clock is { Running: not null } clock) clock.Pause ??= "players";
+            StartOrStop(game, now);
             Touch(game);
         }
         if (connections.Count > 0) Kicked?.Invoke(code, connections);
@@ -315,24 +385,132 @@ public sealed class ChessGameService
         return true;
     }
 
+    /// <summary>
+    /// Nauczyciel zatrzymuje albo wznawia zegar partii. Wznowienie zdejmuje też zatrzymanie po restarcie serwera,
+    /// ale nie przerwę, na którą umówili się gracze. False – nie ma takiej trwającej partii z zegarem.
+    /// </summary>
+    public bool SetTeacherPause(string? code, bool paused)
+    {
+        code = NormalizeCode(code);
+        lock (_lock)
+        {
+            if (code is null || !_games.TryGetValue(code, out var game) || game.Clock is null || game.Result is not null) return false;
+            if (!ApplyTeacherPause(game, paused)) return true;
+        }
+        GameChanged?.Invoke(code);
+        return true;
+    }
+
+    /// <summary>To samo dla wszystkich trwających partii z zegarem (dzwonek, awaria sieci). Zwraca liczbę zmienionych partii.</summary>
+    public int SetTeacherPauseAll(bool paused)
+    {
+        List<string> changed;
+        lock (_lock)
+            changed = _games.Values.Where(g => g.Clock is not null && g.Result is null)
+                .Where(g => ApplyTeacherPause(g, paused)).Select(g => g.Code).ToList();
+        foreach (var code in changed) GameChanged?.Invoke(code);
+        return changed.Count;
+    }
+
+    private bool ApplyTeacherPause(Game game, bool paused)
+    {
+        var now = Now;
+        var clock = game.Clock!;
+        var expired = CountTime(game, now);
+        var before = (clock.TeacherPause, clock.Pause);
+        if (!expired)
+        {
+            clock.TeacherPause = paused;
+            if (!paused && clock.Pause == "restart") clock.Pause = null;
+        }
+        StartOrStop(game, now);
+        if (!expired && before == (clock.TeacherPause, clock.Pause)) return false;
+        Touch(game);
+        return true;
+    }
+
+    /// <summary>
+    /// Kończy partie, w których skończył się czas – także gdy obaj gracze są rozłączeni. Wywoływane co chwilę przez serwer.
+    /// </summary>
+    public void ExpireClocks()
+    {
+        List<string> finished = [];
+        lock (_lock)
+        {
+            var now = Now;
+            foreach (var game in _games.Values)
+            {
+                if (game.Clock is not { Since: not null } clock || clock.Left(clock.Running!, now) > 0) continue;
+                CountTime(game, now);
+                Touch(game);
+                finished.Add(game.Code);
+            }
+        }
+        foreach (var code in finished) GameChanged?.Invoke(code);
+    }
+
     // ===== Wnętrze =====
+
+    private const string NoClock = "Ta partia jest bez zegara.";
+    private const string ClockPaused = "Zegar jest zatrzymany.";
+
+    /// <summary>Odejmuje czas, który upłynął, graczowi na ruchu. True – właśnie mu się skończył (partia zakończona).</summary>
+    private static bool CountTime(Game game, DateTime now)
+    {
+        if (game.Clock is not { Since: not null } clock) return false;
+        var side = clock.Running!;
+        clock.Set(side, clock.Left(side, now));
+        clock.Since = now;
+        if (clock.Left(side, now) > 0) return false;
+        clock.Since = null;
+        var winner = Other(side);
+        if (ChessMaterial.OnlyKing(game.Moves, winner)) Finish(game, $"Koniec czasu – remis, {ColorName(winner)} mają samego króla", "1/2-1/2");
+        else Finish(game, $"Koniec czasu – wygrywają {ColorName(winner)}", winner == "w" ? "1-0" : "0-1");
+        return true;
+    }
+
+    /// <summary>Po zmianie partii: zegar chodzi tylko w trwającej, uruchomionej i niezatrzymanej partii.</summary>
+    private static void StartOrStop(Game game, DateTime now)
+    {
+        if (game.Clock is { } clock)
+            clock.Since = game.Status == "playing" && clock.Running is not null && clock.Paused is null ? now : null;
+    }
+
+    /// <summary>Koniec z zasad; przy macie wygrywa ten, kto wykonał ostatni ruch.</summary>
+    private static void FinishByRules(Game game, string kind)
+    {
+        if (kind == "checkmate")
+        {
+            var winner = Other(game.Turn);
+            Finish(game, $"Mat – wygrywają {ColorName(winner)}", winner == "w" ? "1-0" : "0-1");
+        }
+        else Finish(game, EndKinds[kind], "1/2-1/2");
+    }
+
+    private static string Other(string side) => side == "w" ? "b" : "w";
 
     private ChessActionResult Act(string? browserId, string? code, Func<Game, string, string?> action)
     {
         code = NormalizeCode(code);
-        string side;
+        ChessActionResult result;
         lock (_lock)
         {
             if (code is null || !_games.TryGetValue(code, out var game)) return ChessActionResult.Fail("Nie ma partii o takim kodzie.");
-            if (!ValidBrowser(browserId) || game.ColorOf(browserId) is not { } s) return ChessActionResult.Fail("Nie grasz w tej partii.");
-            side = s;
+            if (!ValidBrowser(browserId) || game.ColorOf(browserId) is not { } side) return ChessActionResult.Fail("Nie grasz w tej partii.");
+            // Najpierw czas: jeśli się skończył, akcja przychodzi już po partii.
+            var now = Now;
+            var expired = CountTime(game, now);
+            StartOrStop(game, now);
             var before = JsonSerializer.Serialize(game, Json);
-            if (action(game, side) is { } error) return new ChessActionResult(false, error, side, View(game));
-            if (JsonSerializer.Serialize(game, Json) == before) return new ChessActionResult(true, null, side, View(game));
-            Touch(game);
+            var error = expired ? "Czas się skończył." : action(game, side);
+            StartOrStop(game, now);
+            var changed = expired || (error is null && JsonSerializer.Serialize(game, Json) != before);
+            if (changed) Touch(game);
+            result = new ChessActionResult(error is null, error, side, View(game));
+            if (!changed) return result;
         }
         GameChanged?.Invoke(code);
-        return Result(code, side);
+        return result;
     }
 
     private ChessActionResult Result(string code, string? side)
@@ -349,7 +527,14 @@ public sealed class ChessGameService
         var spectators = _connections.Values.Count(c => c.Code == g.Code && c.BrowserId is null);
         return new ChessGameView(g.Code, g.SetId, g.SetName, g.Status,
             new ChessSeatView(g.White.Name, Online(g.White)), new ChessSeatView(g.Black.Name, Online(g.Black)),
-            g.Moves.ToList(), g.Offer, g.Result, g.Score, g.Flag, spectators, g.Created, g.Modified);
+            g.Moves.ToList(), g.Offer, g.Result, g.Score, g.Flag, spectators, g.Created, g.Modified, g.Version, ClockView(g.Clock));
+    }
+
+    private ChessClockView? ClockView(GameClock? c)
+    {
+        if (c is null) return null;
+        var now = Now;
+        return new ChessClockView(c.Minutes, c.Increment, c.Left("w", now), c.Left("b", now), c.Running, c.Since is not null, c.Paused);
     }
 
     private static void Finish(Game game, string result, string score)
@@ -362,6 +547,7 @@ public sealed class ChessGameService
     private void Touch(Game game)
     {
         game.Modified = Now;
+        game.Version++;
         Save(game);
     }
 
@@ -407,6 +593,12 @@ public sealed class ChessGameService
                 File.Delete(path);
                 continue;
             }
+            // Zegar chodził, gdy serwer się wyłączył: stan z ostatniej zmiany partii, czasu awarii nikt nie traci.
+            if (game.Clock is { Since: not null } clock)
+            {
+                clock.Since = null;
+                clock.Pause ??= "restart";
+            }
             _games[game.Code] = game;
         }
     }
@@ -415,6 +607,56 @@ public sealed class ChessGameService
     {
         public string? BrowserId { get; set; }
         public string? Name { get; set; }
+    }
+
+    private sealed class GameClock
+    {
+        public GameClock() { }
+
+        public GameClock(ChessTempo tempo)
+        {
+            (Minutes, Increment) = tempo;
+            WhiteMs = BlackMs = Minutes * 60_000L;
+        }
+
+        public int Minutes { get; set; }
+        public int Increment { get; set; }
+        /// <summary>Pozostały czas w chwili <see cref="Since"/> (bieżący: <see cref="Left"/>).</summary>
+        public long WhiteMs { get; set; }
+        public long BlackMs { get; set; }
+        /// <summary>Czyj czas płynie albo popłynie po przerwie; null – czarne nie uruchomiły jeszcze partii.</summary>
+        public string? Running { get; set; }
+        /// <summary>Od kiedy płynie czas gracza Running; null – zegar stoi.</summary>
+        public DateTime? Since { get; set; }
+        public bool TeacherPause { get; set; }
+        /// <summary>"players" – przerwa za zgodą obu, "restart" – zatrzymany po restarcie serwera.</summary>
+        public string? Pause { get; set; }
+        /// <summary>Liczba półruchów przy ostatniej prośbie gracza (remis, przerwa).</summary>
+        public int? WhiteOfferPly { get; set; }
+        public int? BlackOfferPly { get; set; }
+
+        [JsonIgnore] public string? Paused => TeacherPause ? "teacher" : Pause;
+
+        public long Left(string side, DateTime now)
+        {
+            var ms = side == "w" ? WhiteMs : BlackMs;
+            if (Since is { } since && Running == side) ms -= Math.Max(0, (long)(now - since).TotalMilliseconds);
+            return Math.Max(0, ms);
+        }
+
+        public void Set(string side, long ms)
+        {
+            if (side == "w") WhiteMs = ms; else BlackMs = ms;
+        }
+
+        public void Add(string side, long ms) => Set(side, (side == "w" ? WhiteMs : BlackMs) + ms);
+
+        public int LastOffer(string side) => (side == "w" ? WhiteOfferPly : BlackOfferPly) ?? -2;
+
+        public void SetLastOffer(string side, int ply)
+        {
+            if (side == "w") WhiteOfferPly = ply; else BlackOfferPly = ply;
+        }
     }
 
     private sealed class Game
@@ -431,6 +673,9 @@ public sealed class ChessGameService
         public string? Result { get; set; }
         public string? Score { get; set; }
         public string? Flag { get; set; }
+        public long Version { get; set; }
+        /// <summary>null – partia bez zegara (także zapisane przed jego dodaniem).</summary>
+        public GameClock? Clock { get; set; }
 
         public Seat SeatOf(string side) => side == "w" ? White : Black;
         public string? ColorOf(string? browserId) =>

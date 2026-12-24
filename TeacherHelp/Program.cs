@@ -61,6 +61,9 @@ builder.Services.AddSingleton(sp => new ChessSetStore(Path.Combine(savesPath, "s
 builder.Services.AddSingleton(sp => new ChessGameService(Path.Combine(savesPath, "szachy-partie"),
     sp.GetRequiredService<ChessSetStore>(), sp.GetRequiredService<TimeProvider>()));
 builder.Services.AddHostedService<ChessGameNotifier>();
+// Zegar szachowy: domyślne tempo od nauczyciela (szachy/zegar.json) i pilnowanie końca czasu.
+builder.Services.AddSingleton(new ChessClockStore(Path.Combine(savesPath, "szachy")));
+builder.Services.AddHostedService<ChessClockWatcher>();
 // Zamek szyfrowy: klasy, panele przy drzwiach i obecność w zamek/*.json – przetrwają restart serwera.
 builder.Services.AddSingleton(sp => new DoorLockService(Path.Combine(savesPath, "zamek"), sp.GetRequiredService<TimeProvider>(),
     sp.GetRequiredService<BellScheduleStore>().Schedule));

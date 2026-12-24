@@ -66,12 +66,35 @@ internal static class ChessEndpoints
             service.Kick(code, color) ? Results.NoContent() : Results.NotFound());
         games.MapDelete("/{code}", (string code, ChessGameService service) =>
             service.Delete(code) ? Results.NoContent() : Results.NotFound());
+        // Zegary: zatrzymanie i wznowienie jednej partii albo wszystkich naraz (dzwonek, awaria sieci).
+        games.MapPost("/{code}/pause", (string code, ChessGameService service) => Pause(service.SetTeacherPause(code, true)));
+        games.MapPost("/{code}/resume", (string code, ChessGameService service) => Pause(service.SetTeacherPause(code, false)));
+        games.MapPost("/pause", (ChessGameService service) => Results.Ok(new { changed = service.SetTeacherPauseAll(true) }));
+        games.MapPost("/resume", (ChessGameService service) => Results.Ok(new { changed = service.SetTeacherPauseAll(false) }));
+
+        static IResult Pause(bool found) => found ? Results.NoContent() : Results.NotFound();
+
+        // Domyślne tempo nowych partii i blokada wyboru.
+        secured.MapPut("/chess/clock", (ChessClockSettings body, ChessClockStore store) =>
+        {
+            try { return Results.Ok(store.Save(body)); }
+            catch (ArgumentException e) { return Results.BadRequest(e.Message); }
+        });
 
         return secured;
     }
 
     public static IEndpointRouteBuilder MapChessPublicEndpoints(this IEndpointRouteBuilder app)
     {
+        app.MapGet("/api/chess/clock", (ChessClockStore store) => Results.Ok(store.Get()));
+
+        // Zanim uczeń dołączy z kodem, widzi zestaw i tempo (bez imion – te dostaje dopiero przy partii).
+        app.MapGet("/api/chess/games/{code}", (string code, ChessGameService service) =>
+            service.Get(code) is { } game
+                ? Results.Ok(new { game.Code, game.SetName, game.Status,
+                    Tempo = game.Clock is { } c ? new ChessTempo(c.Minutes, c.Increment) : null })
+                : Results.NotFound());
+
         var sets = app.MapGroup("/api/chess/sets");
 
         // Gra pokazuje tylko zestawy, którymi da się zagrać.

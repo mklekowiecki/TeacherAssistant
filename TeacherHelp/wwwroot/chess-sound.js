@@ -1,5 +1,6 @@
 // Szachy 3D – dźwięki figur generowane przez Web Audio (bez plików i licencji, jak w dzwonku i wyścigu):
-// "move" – drewniane stuknięcie figury o planszę, "capture" – trzask figury o figurę i mocniejsze uderzenie.
+// "move" – drewniane stuknięcie figury o planszę, "capture" – trzask figury o figurę i mocniejsze uderzenie,
+// "clock" – pstryknięcie przycisku zegara, "flag" – sygnał końca czasu.
 // Przeglądarki wpuszczają dźwięk dopiero po geście użytkownika – unlock() przy pierwszym dotknięciu strony.
 
 let ac = null;
@@ -53,14 +54,33 @@ function thump(c, t, { from, to, gain, dur }) {
   o.stop(t + dur + 0.02);
 }
 
-/** Dźwięk ruchu: "move" albo "capture". Bez wcześniejszego gestu użytkownika przeglądarka go po prostu pominie. */
+// Krótki sygnał elektroniczny (koniec czasu).
+function beep(c, t) {
+  const o = c.createOscillator();
+  o.type = "square";
+  o.frequency.value = 1046;
+  const g = c.createGain();
+  g.gain.setValueAtTime(0.09, t);
+  g.gain.setValueAtTime(0.09, t + 0.13);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+  o.connect(g).connect(c.destination);
+  o.start(t);
+  o.stop(t + 0.18);
+}
+
+/** Dźwięk ruchu ("move", "capture") albo zegara ("clock", "flag"). Bez wcześniejszego gestu użytkownika przeglądarka go po prostu pominie. */
 export function play(kind) {
   const c = context();
   if (!c || c.state !== "running") { unlock(); if (!c || c.state !== "running") return; }
   const t = c.currentTime + 0.005;
   // Lekka losowość – kolejne ruchy nie brzmią jak ten sam nagrany plik.
   const v = 0.9 + Math.random() * 0.2;
-  if (kind === "capture") {
+  if (kind === "clock") {
+    click(c, t, { freq: 3400 * v, q: 3, gain: 0.4, dur: 0.02 });            // przycisk w dół
+    click(c, t + 0.035, { freq: 2300 * v, q: 2, gain: 0.35, dur: 0.03 });   // drugi w górę
+  } else if (kind === "flag") {
+    for (const at of [0, 0.22, 0.44]) beep(c, t + at);
+  } else if (kind === "capture") {
     click(c, t, { freq: 2600 * v, q: 2, gain: 0.5, dur: 0.035 });          // figura o figurę
     click(c, t + 0.07, { freq: 1500 * v, gain: 0.8, dur: 0.06 });           // ląduje na polu
     thump(c, t + 0.07, { from: 170 * v, to: 90, gain: 0.55, dur: 0.16 });

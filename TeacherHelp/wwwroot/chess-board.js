@@ -311,7 +311,7 @@ function boardTexture(style, renderer, frameTile) {
 }
 
 /** Wysokość planszy: tak głęboko pod polami leży blat stołu. */
-const BOARD_HEIGHT = 0.42;
+export const BOARD_HEIGHT = 0.42;
 // Przekrój brzegu planszy od wierzchu do stołu: [odległość od środka, wysokość]; null – ostra krawędź.
 const PROFILE = [[4.5, 0], [4.54, -0.008], [4.572, -0.03], [4.585, -0.065], null, [4.585, -0.065], [4.585, -0.19], null,
   [4.585, -0.19], [4.61, -0.2], [4.625, -0.235], [4.66, -0.275], [4.71, -0.3], [4.735, -0.325], null,

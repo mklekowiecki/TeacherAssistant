@@ -9,18 +9,21 @@ namespace TeacherHelp.Hubs;
 /// z localStorage, więc po odświeżeniu (albo na następnej lekcji) wraca na swoje miejsce. Każda partia to grupa
 /// SignalR o nazwie kodu; po każdej zmianie grupa dostaje "game" z pełnym stanem partii.
 /// </summary>
-public sealed class ChessHub(ChessGameService games) : Hub
+public sealed class ChessHub(ChessGameService games, ChessClockStore clocks) : Hub
 {
-    public async Task<ChessActionResult> Create(string? browserId, string? setId, string? name, string? color) =>
-        await Enter(() => games.Create(Context.ConnectionId, browserId, setId, name, color));
+    /// <summary>Tempo null – partia bez zegara; gdy nauczyciel zablokował wybór, liczy się jego ustawienie.</summary>
+    public async Task<ChessActionResult> Create(string? browserId, string? setId, string? name, string? color, ChessTempo? tempo) =>
+        await Enter(() => games.Create(Context.ConnectionId, browserId, setId, name, color, clocks.Resolve(tempo)));
 
     public async Task<ChessActionResult> Join(string? browserId, string? code, string? name) =>
         await Enter(() => games.Join(Context.ConnectionId, browserId, code, name));
 
     public async Task<ChessActionResult> Watch(string? code) => await Enter(() => games.Watch(Context.ConnectionId, code));
 
-    public ChessActionResult Move(string? browserId, string? code, int ply, string? from, string? to, string? promotion) =>
-        games.Move(browserId, code, ply, from, to, promotion);
+    public ChessActionResult Move(string? browserId, string? code, int ply, string? from, string? to, string? promotion, string? end) =>
+        games.Move(browserId, code, ply, from, to, promotion, end);
+
+    public ChessActionResult Press(string? browserId, string? code, int ply) => games.Press(browserId, code, ply);
 
     public ChessActionResult Offer(string? browserId, string? code, string? kind) => games.Offer(browserId, code, kind);
 
@@ -57,6 +60,24 @@ public sealed class ChessHub(ChessGameService games) : Hub
 public sealed class ChessTeacherHub(ChessGameService games) : Hub
 {
     public IReadOnlyList<ChessGameView> GetDashboard() => games.List();
+}
+
+/// <summary>Pilnuje końca czasu w partiach z zegarem – także wtedy, gdy obaj gracze zamknęli stronę.</summary>
+public sealed class ChessClockWatcher(ChessGameService games, ILogger<ChessClockWatcher> logger) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(200));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(stoppingToken))
+            {
+                try { games.ExpireClocks(); }
+                catch (Exception ex) { logger.LogWarning(ex, "Nie udało się zakończyć partii szachów po czasie"); }
+            }
+        }
+        catch (OperationCanceledException) { /* koniec pracy serwera */ }
+    }
 }
 
 /// <summary>Rozsyła zmiany partii: "game" do grupy partii (albo "deleted"), "dashboard" z listą do nauczycieli, "kicked" do odłączonych.</summary>

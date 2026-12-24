@@ -720,11 +720,36 @@
         <div class="card chess-intro chess-games-card">
           <div class="chess-head">
             <div>
+              <h2>Zegar szachowy</h2>
+              <p class="muted">Tempo zaznaczone przy zakładaniu każdej nowej partii – na jednym ekranie i przez sieć. Po ruchu trzeba
+                nacisnąć zegar, koniec czasu to przegrana, a ruchów nie można cofać. Partie już założone się nie zmieniają.</p>
+            </div>
+          </div>
+          <div class="chess-clock-fields">
+            <label class="chess-field">Nowe partie
+              <select id="chess-clock-enabled"><option value="1">z zegarem</option><option value="0">bez zegara</option></select></label>
+            <label class="chess-field">Minuty dla każdego gracza <input id="chess-clock-minutes" type="number" min="1" max="180" step="1" inputmode="numeric"></label>
+            <label class="chess-field">Sekundy dodawane za ruch <input id="chess-clock-increment" type="number" min="0" max="60" step="1" inputmode="numeric"></label>
+          </div>
+          <div class="chess-black-switch chess-clock-lock">
+            <label><input id="chess-clock-lock" type="checkbox"> Zablokuj wybór uczniom</label>
+            <p class="muted">Na turniej: wszyscy grają tak samo. Bez blokady uczniowie mogą zmienić tempo albo wyłączyć zegar.</p>
+          </div>
+          <p id="chess-clock-error" class="error"></p>
+        </div>
+        <div class="card chess-intro chess-games-card">
+          <div class="chess-head">
+            <div>
               <h2>Partie przez sieć</h2>
               <p class="muted">Para uczniów gra na dwóch urządzeniach: jeden zakłada partię w grze (zestaw → „Zagraj przez sieć”),
                 drugi dołącza z kodem. Partie czekają na serwerze do następnej lekcji; zakończone znikają po 14 dniach, nieruszane po 30.</p>
             </div>
             <a id="chess-games-open" class="button-link secondary-link" href="szachy" target="_blank" rel="noopener">Otwórz grę</a>
+          </div>
+          <div id="chess-clocks" class="chess-clocks hidden">
+            <span id="chess-clocks-info" class="muted"></span>
+            <button id="chess-clocks-pause" type="button">⏸ Zatrzymaj wszystkie zegary</button>
+            <button id="chess-clocks-resume" type="button" class="secondary">▶ Wznów wszystkie</button>
           </div>
           <div id="chess-games" class="chess-sets"></div>
         </div>

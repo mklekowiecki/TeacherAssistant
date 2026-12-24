@@ -4,10 +4,14 @@
 // Stan partii (lista ruchów) zapisuje się w przeglądarce osobno dla każdego zestawu.
 // Partia przez sieć (?partia=KOD, widz: ?ogladaj=KOD): ruchy idą przez serwer (/hubs/chess), który pilnuje
 // kolejności; legalność sprawdza chess.js w obu przeglądarkach.
+// Zegar (opcjonalny) stoi na blacie obok planszy i działa jak na turnieju: partię uruchamiają czarne, po ruchu trzeba
+// go nacisnąć, a cofania nie ma. Na jednym ekranie czas liczy ta strona, przez sieć – serwer.
 import { Chess } from "./lib/chess/chess.js";
 import * as M from "./chess-models.js";
 import { createBoardMesh, createContactShadows, paintPiece, swatch, BOARD_STYLES } from "./chess-board.js";
 import * as Sound from "./chess-sound.js";
+import * as Clock from "./chess-clock.js";
+import { createClock, CLOCK_ASPECT } from "./chess-clock-3d.js";
 
 const { THREE } = M;
 const $ = id => document.getElementById(id);
@@ -81,6 +85,8 @@ let legal = [];        // dozwolone ruchy z zaznaczonego pola
 let animating = false;
 // Partia przez sieć: { code, color: "w" | "b" | null (widz), view: stan z serwera, flagged, endShown }; null – jeden ekran.
 let net = null;
+// Zegar bieżącej partii (stan opisany w chess-clock.js); null – partia bez zegara.
+let clock = null;
 
 // ===== Ekrany =====
 function showScreen(id) {
@@ -176,11 +182,19 @@ async function openSet(id) {
 // ===== Zapis partii =====
 function loadGame() {
   game = new Chess();
-  let moves = [];
-  try { moves = JSON.parse(Store.get(gameKey(set.id)))?.moves ?? []; } catch { /* nowa partia */ }
-  for (const mv of moves) {
+  let saved = null;
+  try { saved = JSON.parse(Store.get(gameKey(set.id))); } catch { /* nowa partia */ }
+  clock = null;
+  if (saved?.clock && Clock.validTempo(saved.clock)) {
+    const { minutes, increment, w, b, running, result } = saved.clock;
+    clock = { ...Clock.newClock({ minutes, increment }), w, b, running, result };
+    // Po powrocie do partii zegar stoi, aż obaj gracze będą gotowi.
+    if (running && !result) clock.paused = "players";
+  }
+  for (const mv of saved?.moves ?? []) {
     try { game.move(mv); } catch { break; } // uszkodzony zapis – zostaje to, co się dało odtworzyć
   }
+  if (clock && game.isGameOver()) clock.paused = null;
   selected = null;
   legal = [];
 }
@@ -188,8 +202,11 @@ function loadGame() {
 function saveGame() {
   if (net) return; // partia sieciowa jest na serwerze
   const moves = game.history({ verbose: true }).map(m => ({ from: m.from, to: m.to, ...(m.promotion ? { promotion: m.promotion } : {}) }));
-  Store.set(gameKey(set.id), JSON.stringify({ moves }));
+  Store.set(gameKey(set.id), JSON.stringify({ moves, ...(clock ? { clock: { minutes: clock.minutes, increment: clock.increment,
+    w: Math.round(Clock.left(clock, "w")), b: Math.round(Clock.left(clock, "b")), running: clock.running, result: clock.result } } : {}) }));
 }
+// Zamknięcie albo odświeżenie strony zatrzymuje zegar gry na jednym ekranie – zapisujemy czas z tej chwili.
+addEventListener("pagehide", () => { if (clock?.running && set) saveGame(); });
 
 // ===== Twórcy zestawu =====
 let credits = null;
@@ -275,18 +292,103 @@ function createCredits() {
 
 $("credits-continue").addEventListener("click", () => enterGame());
 $("credits-new").addEventListener("click", async () => {
-  if (game.history().length && !await confirmBox("Zacząć nową partię? Obecna zostanie skasowana.")) return;
-  newGame();
+  const choice = await askTempo();
+  if (!choice) return;
+  newGame(choice.tempo);
   enterGame();
 });
 $("credits-sets").addEventListener("click", () => { location.href = "szachy"; });
 $("credits-net").addEventListener("click", () => showJoin("create"));
 
-function newGame() {
+function newGame(tempo) {
   game = new Chess();
+  clock = tempo ? Clock.newClock(tempo) : null;
   selected = null;
   legal = [];
   Store.del(gameKey(set.id));
+}
+
+// ===== Tempo nowej partii =====
+let clockDefaults = { enabled: true, minutes: 10, increment: 5, locked: false };
+async function loadClockDefaults() {
+  try {
+    const res = await fetch("api/chess/clock");
+    if (res.ok) clockDefaults = await res.json();
+  } catch { /* zostają ostatnie znane ustawienia */ }
+}
+
+/**
+ * Wybór tempa: gotowe, własne albo bez zegara; zaznaczone jest ustawienie nauczyciela. Przy blokadzie – sama informacja.
+ * value() → { ok, tempo } (tempo null – bez zegara) albo { ok: false, error }.
+ */
+function tempoPicker(box) {
+  let choice = "none"; // "none" | "own" | indeks w Clock.TEMPOS
+  const teacher = () => clockDefaults.enabled ? { minutes: clockDefaults.minutes, increment: clockDefaults.increment } : null;
+  const field = (label, value, min, max) => {
+    const input = el("input", { type: "number", inputMode: "numeric", min, max, step: 1, value });
+    return { input, label: el("label", {}, label, input) };
+  };
+  let minutes, increment;
+  function render() {
+    const button = (value, title, note) => {
+      const btn = el("button", { type: "button" }, el("b", { textContent: title }), el("span", { textContent: note }));
+      btn.setAttribute("role", "radio");
+      btn.setAttribute("aria-checked", String(choice === value));
+      btn.setAttribute("aria-pressed", String(choice === value));
+      btn.addEventListener("click", () => { choice = value; render(); });
+      return btn;
+    };
+    const choices = el("div", { className: "tempo-choices" },
+      ...Clock.TEMPOS.map((t, i) => button(i, `${t.minutes} min`, `+ ${t.increment} s za ruch`)),
+      button("own", "Własne", "minuty i dodatek"), button("none", "Bez zegara", "można cofać ruchy"));
+    choices.setAttribute("role", "radiogroup");
+    choices.setAttribute("aria-label", "Zegar");
+    const own = el("div", { className: "tempo-own" }, minutes.label, increment.label);
+    own.hidden = choice !== "own";
+    box.replaceChildren(el("p", { className: "tempo-title", textContent: "Zegar – czas dla każdego gracza" }), choices, own);
+  }
+  return {
+    reset() {
+      const t = teacher();
+      box.className = "tempo";
+      if (clockDefaults.locked) {
+        box.replaceChildren(el("p", { className: "tempo-locked" }, "Zegar ustawił nauczyciel: ", el("b", { textContent: Clock.tempoText(t) })));
+        return;
+      }
+      const ready = Clock.TEMPOS.findIndex(x => Clock.sameTempo(x, t));
+      choice = !t ? "none" : ready >= 0 ? ready : "own";
+      minutes = field("Minuty na partię", clockDefaults.minutes, 1, Clock.MAX_MINUTES);
+      increment = field("Sekundy za ruch", clockDefaults.increment, 0, Clock.MAX_INCREMENT);
+      render();
+    },
+    value() {
+      if (clockDefaults.locked) return { ok: true, tempo: teacher() };
+      if (choice === "none") return { ok: true, tempo: null };
+      if (choice !== "own") return { ok: true, tempo: { ...Clock.TEMPOS[choice] } };
+      const tempo = { minutes: minutes.input.valueAsNumber, increment: increment.input.valueAsNumber };
+      return Clock.validTempo(tempo) ? { ok: true, tempo }
+        : { ok: false, error: `Podaj od 1 do ${Clock.MAX_MINUTES} minut i od 0 do ${Clock.MAX_INCREMENT} sekund.` };
+    },
+  };
+}
+const newTempo = tempoPicker($("new-tempo"));
+const joinTempo = tempoPicker($("join-tempo"));
+
+/** Okno „Nowa partia” (jeden ekran): { tempo } albo null, gdy gracze się rozmyślili. */
+async function askTempo() {
+  await loadClockDefaults();
+  newTempo.reset();
+  $("new-error").textContent = "";
+  $("new-warning").hidden = !game.history().length || isOver();
+  $("dlg-new").hidden = false;
+  return new Promise(resolve => {
+    const close = value => { $("dlg-new").hidden = true; resolve(value); };
+    $("new-go").onclick = () => {
+      const v = newTempo.value();
+      if (v.ok) close({ tempo: v.tempo }); else $("new-error").textContent = v.error;
+    };
+    $("new-cancel").onclick = () => close(null);
+  });
 }
 
 // ===== Plansza 3D =====
@@ -300,6 +402,7 @@ function enterGame() {
   board.view.resize();
   board.setCamera(false);
   refresh();
+  runTicker();
 }
 
 const fileOf = sq => sq.charCodeAt(0) - 97;
@@ -334,6 +437,8 @@ function createBoard() {
   }
   const contacts = createContactShadows(32);
   scene.add(contacts);
+  const chessClock = createClock();
+  scene.add(chessClock.group);
   const dummy = new THREE.Object3D();
 
   // Widok 2D: figura położona na polu, wierzchołkiem w stronę „góry” ekranu, przodem do kamery – z góry widać
@@ -451,9 +556,10 @@ function createBoard() {
   let controls = null;
   const camTween = { active: false, id: 0 }; // id – nowsza animacja kamery przerywa starszą
   function presetFor() {
-    const side = net?.color ?? (settings.autoRotate ? game.turn() : settings.side);
+    const side = net?.color ?? (settings.autoRotate ? turnSide() : settings.side);
     const s = side === "w" ? 1 : -1;
-    const k = Math.max(1, 1.3 / camera.aspect);
+    // Na węższych ekranach kamera się oddala, żeby zmieściła się plansza, a w widoku z boku – także zegar.
+    const k = Math.max(1, (clock && !settings.flat && !settings.top ? CLOCK_ASPECT : 1.3) / camera.aspect);
     // 2D: bardzo wąski kąt widzenia z daleka – prawie rzut prostokątny (bez perspektywy), ten sam kadr co „z góry”.
     if (settings.flat) return { pos: new THREE.Vector3(0, 16 * k * FLAT_ZOOM, 0.01 * s), target: new THREE.Vector3(0, 0, 0), up: new THREE.Vector3(0, 0, -s) };
     if (settings.top) return { pos: new THREE.Vector3(0, 16 * k, 0.01 * s), target: new THREE.Vector3(0, 0, 0), up: new THREE.Vector3(0, 0, -s) };
@@ -553,6 +659,8 @@ function createBoard() {
       (ev.clientX - rect.left) / rect.width * 2 - 1, -(ev.clientY - rect.top) / rect.height * 2 + 1), camera);
     const pieceMeshes = Object.values(meshes).flatMap(m => [m.white, m.black]);
     const hit = raycaster.intersectObjects(pieceMeshes, false)[0];
+    const pressed = chessClock.hit(raycaster);
+    if (pressed && !(hit?.distance < pressed.distance)) { pressClock(pressed.side); return; }
     let sq = hit ? hit.object.userData.squares[hit.instanceId] : null;
     if (!sq) {
       const point = raycaster.ray.intersectPlane(ground, new THREE.Vector3());
@@ -565,6 +673,11 @@ function createBoard() {
     view, rebuildPieces, placePieces, updateMarks, setCamera,
     setFree,
     setEffects: on => view.setEffects(on),
+    /** Odświeża zegar na blacie (czas, przyciski); rysuje tylko wtedy, gdy coś się zmieniło. */
+    showClock() {
+      const changed = chessClock.show(clock, isOver());
+      if (changed === "casters") view.castersMoved(); else if (changed) view.requestRender();
+    },
     setBoardStyle(style) { const used = boardMesh.setStyle(style); view.requestRender(); return used; },
     refreshPieceLook,
   };
@@ -588,7 +701,7 @@ function onTap(sq) {
   const piece = game.get(sq);
   if (!piece) { clearSelection(); return; }
   showCaption(piece);
-  if (piece.color === game.turn() && !game.isGameOver() && canMove() && selected !== sq) {
+  if (piece.color === game.turn() && !isOver() && canMove() && selected !== sq) {
     selected = sq;
     legal = game.moves({ square: sq, verbose: true });
   } else {
@@ -618,6 +731,7 @@ async function tryMove(from, to) {
   try { move = game.move({ from, to, promotion }); } catch { return; }
   selected = null;
   legal = [];
+  if (clock && game.isGameOver()) Clock.stop(clock); // mat i pat kończą partię od razu, bez naciskania zegara
   saveGame();
   hideCaption();
   if (net) sendMove(ply, move);
@@ -688,8 +802,138 @@ function afterMove() {
     else if (!net.color && settings.autoRotate) board.setCamera(true);
     return;
   }
-  if (game.isGameOver()) showEnd();
-  else if (settings.autoRotate) board.setCamera(true);
+  if (isOver()) showEnd();
+  else if (settings.autoRotate && !clock) board.setCamera(true); // z zegarem plansza obraca się po jego naciśnięciu
+}
+
+// ===== Zegar =====
+/** Koniec partii: z zasad, z czasu albo (przez sieć) z wyniku na serwerze. */
+function isOver() { return game.isGameOver() || !!clock?.result || !!net?.view.result; }
+
+/** Czyja jest kolej: z zegarem ten, czyj czas płynie (ruch kończy dopiero naciśnięcie), inaczej strona na ruchu. */
+function turnSide() { return clock?.running && !isOver() ? clock.running : game.turn(); }
+
+const TURN_MS = 700; // obrót planszy do drugiego gracza
+
+/** Dotknięcie zegara; side – dotknięta połowa. Liczy się tylko przycisk gracza, którego czas płynie. */
+function pressClock(side) {
+  if (!clock || isOver() || clock.paused) return;
+  if (net) { pressNetClock(); return; }
+  if (!clock.running) {
+    if (side !== "b") return; // partię uruchamiają czarne
+    Clock.run(clock, "w");
+  } else {
+    if (side !== clock.running) return;
+    if (game.turn() === side) { showNotice("Najpierw wykonaj ruch."); return; }
+    Clock.press(clock, settings.autoRotate && !settings.free ? TURN_MS : 0);
+  }
+  clockPressed();
+  saveGame();
+}
+
+function clockPressed() {
+  if (settings.sound) Sound.play("clock");
+  clearSelection();
+  refresh();
+  runTicker();
+  if (settings.autoRotate && !net) board.setCamera(true);
+}
+
+let ticker = 0;
+let savedAt = 0;
+/** Odświeżanie zegara 10 razy na sekundę – tylko gdy chodzi (rysujemy i tak dopiero przy zmianie cyfry). */
+function runTicker() {
+  const needed = !!clock && clock.since !== null;
+  if (needed && !ticker) ticker = setInterval(tick, 100);
+  if (!needed && ticker) { clearInterval(ticker); ticker = 0; }
+  board?.showClock();
+}
+function tick() {
+  if (!clock || clock.since === null) { runTicker(); return; }
+  if (!net && Clock.left(clock, clock.running) <= 0) { flagFall(); return; }
+  board?.showClock();
+  // Zapis co kilka sekund – gdyby tablica zgasła bez zamknięcia strony.
+  if (!net && performance.now() - savedAt > 5000) { savedAt = performance.now(); saveGame(); }
+}
+
+/** Koniec czasu (jeden ekran): przegrana, chyba że przeciwnikowi został sam król – wtedy remis. */
+function flagFall() {
+  const winner = Clock.other(clock.running);
+  Clock.stop(clock);
+  const loneKing = game.board().flat().every(p => !p || p.color !== winner || p.type === "k");
+  clock.result = loneKing ? `Koniec czasu – remis, ${COLOR_NAMES[winner]} mają samego króla` : `Koniec czasu – wygrywają ${COLOR_NAMES[winner]}`;
+  saveGame();
+  if (settings.sound) Sound.play("flag");
+  closeGameDialogs();
+  clearSelection();
+  refresh();
+  runTicker();
+  showEnd();
+}
+
+/** Partia skończyła się sama (czas, wynik z serwera) – otwarte okna ruchu i przerwy nie mają już sensu. */
+function closeGameDialogs() {
+  if (!$("dlg-promo").hidden) $("promo-cancel").click();
+  $("dlg-consent").hidden = true;
+}
+
+// Przerwa na jednym ekranie: obaj gracze dotykają „zgoda”. Zegar staje (albo rusza) dopiero po drugiej zgodzie.
+function askConsent(text, hint, then) {
+  const agreed = { w: false, b: false };
+  const show = () => { for (const s of ["w", "b"]) $(`consent-${s}`).setAttribute("aria-pressed", String(agreed[s])); };
+  $("consent-text").textContent = text;
+  $("consent-hint").textContent = hint;
+  for (const s of ["w", "b"]) $(`consent-${s}`).onclick = () => {
+    agreed[s] = !agreed[s];
+    show();
+    if (agreed.w && agreed.b) { $("dlg-consent").hidden = true; then(); }
+  };
+  $("consent-cancel").onclick = () => { $("dlg-consent").hidden = true; };
+  show();
+  $("dlg-consent").hidden = false;
+}
+function pauseLocal() {
+  if (net || !clock || clock.since === null) return;
+  Clock.stop(clock);
+  clock.paused = "players";
+  saveGame();
+  clearSelection();
+  refresh();
+  runTicker();
+}
+function resumeLocal() {
+  if (net || clock?.paused !== "players" || isOver()) return;
+  clock.paused = null;
+  Clock.run(clock, clock.running);
+  refresh();
+  runTicker();
+}
+$("btn-pause").addEventListener("click", () => {
+  if (net) netOffer("pause");
+  else askConsent("Przerwa – zatrzymać zegar?", "Zegar stanie, gdy zgodzą się obaj gracze.", pauseLocal);
+});
+function askResume() {
+  if (net) netOffer("resume");
+  else askConsent("Gramy dalej?", `Ruszy czas gracza: ${COLOR_NAMES[clock.running]}.`, resumeLocal);
+}
+
+/** Informacja o stojącym zegarze (przerwa, czekanie na start) – treść okienka u dołu albo null. */
+function clockNote() {
+  if (!clock || isOver()) return null;
+  if (clock.paused) {
+    const text = clock.paused === "teacher" ? "Nauczyciel zatrzymał zegar." : clock.paused === "restart"
+      ? "Serwer uruchomił się ponownie – zegar stoi." : "Przerwa – zegar stoi.";
+    const nodes = [el("p", { textContent: text })];
+    if (clock.paused !== "teacher" && (!net || net.color)) {
+      const btn = el("button", { type: "button", textContent: "Gramy dalej" });
+      btn.addEventListener("click", askResume);
+      nodes.push(btn);
+    }
+    return nodes;
+  }
+  if (clock.running) return null;
+  return [el("p", { textContent: net?.color === "b" ? "Naciśnij zegar obok planszy – ruszy czas białych."
+    : net?.color === "w" ? "Czekaj – partię uruchamiają czarne, naciskając zegar." : "Partię uruchamiają czarne, naciskając swój przycisk zegara." })];
 }
 
 function choosePromotion(color) {
@@ -721,9 +965,17 @@ function showCaption(piece) {
   captionTimer = setTimeout(hideCaption, 5000);
 }
 function hideCaption() { $("caption").hidden = true; }
+/** Krótka podpowiedź w miejscu podpisu figury. */
+function showNotice(text) {
+  $("caption").replaceChildren(text);
+  $("caption").hidden = false;
+  clearTimeout(captionTimer);
+  captionTimer = setTimeout(hideCaption, 3000);
+}
 
 // ===== Stan gry na ekranie =====
 function statusText() {
+  if (clock?.result) return clock.result;
   if (game.isCheckmate()) return `Mat! Wygrywają ${COLOR_NAMES[game.turn() === "w" ? "b" : "w"]}`;
   if (game.isStalemate()) return "Pat – remis";
   if (game.isInsufficientMaterial()) return "Remis – za mało figur, żeby dać mata";
@@ -734,13 +986,23 @@ function statusText() {
 }
 
 function refresh() {
-  const turn = game.turn();
-  const over = game.isGameOver();
+  const turn = turnSide();
+  const over = isOver();
   $("turn-dot").className = "turn-dot " + (turn === "w" ? "white" : "black");
   $("turn-text").textContent = over ? "Koniec partii" : `Ruch: ${COLOR_NAMES[turn]}`;
   $("status-text").textContent = statusText();
+  // Z zegarem nie ma cofania – w jego miejscu jest przerwa.
+  $("btn-undo").hidden = !!clock;
   $("btn-undo").disabled = game.history().length === 0;
+  $("btn-pause").hidden = !clock || over;
+  $("btn-pause").disabled = !clock?.running || !!clock.paused;
   if (net) netUi();
+  else {
+    const note = clockNote();
+    $("net-note").className = "net-note bottom";
+    $("net-note").hidden = !note;
+    if (note) $("net-note").replaceChildren(...note);
+  }
   $("btn-auto").setAttribute("aria-pressed", String(settings.autoRotate));
   $("btn-free").setAttribute("aria-pressed", String(settings.free));
   $("btn-flat").setAttribute("aria-pressed", String(settings.flat));
@@ -751,21 +1013,24 @@ function refresh() {
   $("moves").textContent = parts.join("   ");
   board.placePieces();
   board.updateMarks();
+  board.showClock();
 }
 
 function showEnd() {
   if (net) { showNetEnd(); return; }
-  for (const id of ["end-new", "end-undo"]) $(id).hidden = false;
+  $("end-new").hidden = false;
+  $("end-undo").hidden = !!clock;
   const text = statusText();
   $("end-title").textContent = text;
-  $("end-text").textContent = game.isCheckmate() ? "Gratulacje! Partia zapisana – można ją jeszcze cofnąć albo zacząć nową." : "Partia zakończona.";
+  $("end-text").textContent = !game.isCheckmate() ? "Partia zakończona."
+    : clock ? "Gratulacje!" : "Gratulacje! Partia zapisana – można ją jeszcze cofnąć albo zacząć nową.";
   $("dlg-end").hidden = false;
 }
 
 // ===== Przyciski =====
 function undo() {
+  if (clock || !game.history().length) return;
   if (net) { netOffer("undo"); return; }
-  if (!game.history().length) return;
   game.undo();
   selected = null;
   legal = [];
@@ -797,7 +1062,7 @@ $("btn-view").addEventListener("click", () => {
 });
 $("btn-auto").addEventListener("click", () => {
   settings.autoRotate = !settings.autoRotate;
-  settings.side = game.turn();
+  settings.side = turnSide();
   saveSettings();
   refresh();
   board.setCamera(true);
@@ -818,7 +1083,8 @@ $("btn-free").addEventListener("click", () => {
 
 $("btn-menu").addEventListener("click", () => { $("dlg-menu").hidden = false; });
 $("menu-close").addEventListener("click", () => { $("dlg-menu").hidden = true; });
-$("menu-credits").addEventListener("click", () => { $("dlg-menu").hidden = true; showCredits(); });
+// Twórcy zasłaniają planszę – zegar gry na jednym ekranie staje (przez sieć chodzi dalej, liczy go serwer).
+$("menu-credits").addEventListener("click", () => { $("dlg-menu").hidden = true; pauseLocal(); showCredits(); });
 $("end-credits").addEventListener("click", () => { $("dlg-end").hidden = true; showCredits(); });
 $("end-close").addEventListener("click", () => { $("dlg-end").hidden = true; });
 $("menu-sets").addEventListener("click", () => { location.href = "szachy"; });
@@ -873,9 +1139,12 @@ $("look-teacher").addEventListener("click", () => {
 const askNewGame = async () => {
   $("dlg-menu").hidden = true;
   $("dlg-end").hidden = true;
-  if (game.history().length && !game.isGameOver() && !await confirmBox("Zacząć nową partię? Obecna zostanie skasowana.")) return;
-  newGame();
+  const choice = await askTempo();
+  if (!choice) return;
+  $("dlg-end").hidden = true; // czas mógł się skończyć, gdy okno było otwarte
+  newGame(choice.tempo);
   refresh();
+  runTicker();
   board.setCamera(true);
 };
 $("menu-new").addEventListener("click", askNewGame);
@@ -887,8 +1156,12 @@ let pendingView = null;   // stan z serwera, który przyszedł w trakcie animacj
 let joinMode = "join";    // "join" | "create"
 let joinColor = "r";
 
-/** Czy ta przeglądarka może teraz ruszyć figurą (jeden ekran – zawsze; sieć – tylko swoim kolorem, gdy partia trwa). */
+/**
+ * Czy ta przeglądarka może teraz ruszyć figurą (jeden ekran – zawsze; sieć – tylko swoim kolorem, gdy partia trwa).
+ * Z zegarem: dopiero gdy płynie czas strony na ruchu, czyli przeciwnik nacisnął swój przycisk.
+ */
 function canMove() {
+  if (clock && (clock.running !== game.turn() || clock.paused || clock.result)) return false;
   if (!net) return true;
   return !!net.color && net.view.status === "playing" && !net.view.result && game.turn() === net.color && !net.broken;
 }
@@ -926,6 +1199,10 @@ function showJoin(mode, code = "", error = "") {
   $("join-colors").hidden = !create;
   $("join-go").textContent = create ? "Załóż partię" : "Dołącz";
   $("join-watch").hidden = create;
+  $("join-tempo").hidden = !create;
+  if (create) { joinTempo.reset(); loadClockDefaults().then(() => { if (joinMode === "create") joinTempo.reset(); }); }
+  $("join-preview").hidden = true;
+  if (!create) previewGame();
   $("join-error").textContent = error;
   showScreen("screen-join");
   (create || code ? $("join-name") : $("join-code")).focus();
@@ -940,7 +1217,27 @@ $("join-back").addEventListener("click", () => {
   history.replaceState(null, "", location.pathname);
   if (joinMode === "create" && set) showCredits(); else showSets();
 });
-$("join-code").addEventListener("input", () => { $("join-code").value = $("join-code").value.toUpperCase().replace(/[^A-Z0-9]/g, ""); });
+$("join-code").addEventListener("input", () => {
+  $("join-code").value = $("join-code").value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  previewGame();
+});
+
+/** Po wpisaniu kodu: zestaw i tempo partii – uczeń wie, na co się zgadza, zanim dołączy. */
+async function previewGame() {
+  const code = $("join-code").value.trim();
+  const box = $("join-preview");
+  if (code.length !== 4) { box.hidden = true; return; }
+  let text = "Nie ma partii o takim kodzie.", found = null;
+  try {
+    const res = await fetch(`api/chess/games/${encodeURIComponent(code)}`);
+    if (res.ok) found = await res.json(); else if (res.status !== 404) return;
+  } catch { return; }
+  if ($("join-code").value.trim() !== code || joinMode !== "join") return; // w międzyczasie wpisano inny kod
+  if (found) text = `Zestaw „${found.setName}” · zegar: ${found.tempo ? Clock.tempoText(found.tempo) : "bez zegara"}`;
+  box.textContent = text;
+  box.classList.toggle("error", !found);
+  box.hidden = false;
+}
 $("join-form").addEventListener("submit", async ev => {
   ev.preventDefault();
   const name = $("join-name").value.trim();
@@ -1008,8 +1305,10 @@ async function call(method, ...args) {
 }
 
 async function createGame(name) {
+  const choice = joinTempo.value();
+  if (!choice.ok) { $("join-error").textContent = choice.error; return; }
   loading(true);
-  const res = await call("Create", browserId, set.id, name, joinColor === "r" ? null : joinColor);
+  const res = await call("Create", browserId, set.id, name, joinColor === "r" ? null : joinColor, choice.tempo);
   loading(false);
   if (!res.ok) { $("join-error").textContent = res.error; return; }
   await startNet(res);
@@ -1056,6 +1355,7 @@ async function startNet(res) {
   history.replaceState(null, "", `?${res.color ? "partia" : "ogladaj"}=${view.code}`);
   document.title = `Szachy 3D – partia ${view.code}`;
   game = new Chess();
+  clock = Clock.fromServer(view.clock, view.receivedAt ??= performance.now());
   selected = null;
   legal = [];
   enterGame();
@@ -1070,8 +1370,11 @@ const moveKey = m => `${m.from}${m.to}${m.promotion ?? ""}`;
  * (cofnięcie, powrót po przerwie) – odtworzenie od początku. Nielegalny ruch: zgłoszenie dla nauczyciela.
  */
 function applyServer(view) {
-  if (animating) { pendingView = view; return; }
+  view.receivedAt ??= performance.now();
+  if (view.version < net.view.version) return; // spóźniona wiadomość – mamy już nowszy stan
+  if (animating) { if (!pendingView || view.version >= pendingView.version) pendingView = view; return; }
   net.view = view;
+  applyServerClock(view);
   const mine = game.history({ verbose: true }).map(moveKey);
   const theirs = view.moves.map(moveKey);
   let same = 0;
@@ -1103,6 +1406,36 @@ function applyServer(view) {
   netCamera();
 }
 
+function applyServerClock(view) {
+  // Nasze naciśnięcie jest jeszcze w drodze – nie cofamy zegara do stanu sprzed niego.
+  if (net.pressing === view.moves.length && view.clock?.running !== Clock.other(net.color) && !view.result) return;
+  const before = clock;
+  clock = Clock.fromServer(view.clock, view.receivedAt);
+  if (clock && before && clock.running !== before.running && settings.sound) Sound.play("clock"); // nacisnął przeciwnik
+  runTicker();
+}
+
+/** Naciśnięcie własnego zegara w partii przez sieć: od razu na ekranie, a rozstrzyga serwer. */
+function pressNetClock() {
+  if (!net.color || net.view.status !== "playing") return;
+  const ply = game.history().length;
+  if (!clock.running) {
+    if (net.color !== "b") return;
+    Clock.run(clock, "w");
+  } else {
+    if (clock.running !== net.color) return;
+    if (game.turn() === net.color) { showNotice("Najpierw wykonaj ruch."); return; }
+    Clock.press(clock);
+  }
+  net.pressing = ply;
+  clockPressed();
+  call("Press", browserId, net.code, ply).then(res => {
+    net.pressing = null;
+    if (res.game) applyServer(res.game);
+    if (!res.ok && !res.game?.result) info(res.error);
+  });
+}
+
 /** Widz z obrotem po ruchu: kamera do strony, która ma ruch. Gracz patrzy zawsze od swojej strony. */
 function netCamera() {
   if (!net.color && settings.autoRotate) board.setCamera(true);
@@ -1115,17 +1448,22 @@ function flagMove(ply, m) {
 }
 
 function sendMove(ply, move) {
-  call("Move", browserId, net.code, ply, move.from, move.to, move.promotion ?? null).then(res => {
+  call("Move", browserId, net.code, ply, move.from, move.to, move.promotion ?? null, endKind()).then(res => {
     // Serwer odrzucił (np. partia zmieniła się w międzyczasie) – wracamy do jego stanu.
-    if (!res.ok) { if (res.game) applyServer(res.game); info(res.error); }
+    if (!res.ok) { if (res.game) applyServer(res.game); if (!res.game?.result) info(res.error); }
   });
 }
 
-/** Koniec z zasad (mat, pat, remisy) zgłaszają przeglądarki graczy – serwer zapisuje wynik. */
+/** Koniec partii z zasad (klucz dla serwera) albo null, gdy partia trwa. */
+function endKind() {
+  return game.isCheckmate() ? "checkmate" : game.isStalemate() ? "stalemate" : game.isInsufficientMaterial() ? "insufficient"
+    : game.isThreefoldRepetition() ? "threefold" : game.isDrawByFiftyMoves() ? "fifty" : null;
+}
+
+/** Koniec z zasad idzie razem z ruchem; druga przeglądarka potwierdza go tutaj, gdyby serwer jeszcze o nim nie wiedział. */
 function reportEnd() {
   if (!net?.color || net.view.result || !game.isGameOver()) return;
-  const kind = game.isCheckmate() ? "checkmate" : game.isStalemate() ? "stalemate" : game.isInsufficientMaterial() ? "insufficient"
-    : game.isThreefoldRepetition() ? "threefold" : game.isDrawByFiftyMoves() ? "fifty" : null;
+  const kind = endKind();
   if (kind) call("ReportEnd", browserId, net.code, game.history().length, kind);
 }
 
@@ -1165,7 +1503,10 @@ function netUi() {
 
   const over = !!v.result;
   const playing = !!net.color && !over;
-  $("btn-undo").hidden = $("btn-draw").hidden = $("btn-resign").hidden = !playing;
+  $("btn-draw").hidden = $("btn-resign").hidden = !playing;
+  $("btn-undo").hidden = !playing || !!clock;
+  $("btn-pause").hidden = !playing || !clock;
+  $("btn-pause").disabled = v.status !== "playing" || !!v.offer || !clock?.running || !!clock.paused;
   $("btn-undo").querySelector(".lbl").textContent = "Poproś o cofnięcie";
   $("btn-undo").title = "Poproś przeciwnika o cofnięcie twojego ostatniego ruchu";
   const myMoves = Math.floor((game.history().length + (net.color === "w" ? 1 : 0)) / 2);
@@ -1178,7 +1519,7 @@ function netUi() {
 
   if (over) $("turn-text").textContent = "Koniec partii";
   else if (v.status === "waiting") $("turn-text").textContent = "Czekamy na drugiego gracza";
-  else if (net.color) $("turn-text").textContent = game.turn() === net.color ? "Twój ruch" : "Ruch przeciwnika";
+  else if (net.color) $("turn-text").textContent = turnSide() === net.color ? "Twój ruch" : "Ruch przeciwnika";
   if (over) $("status-text").textContent = v.result;
 
   // Okienko na środku / u dołu: kod do przekazania, prośba czekająca na odpowiedź.
@@ -1190,24 +1531,35 @@ function netUi() {
       el("div", { className: "code", textContent: v.code }), el("p", { className: "link", textContent: link }));
     note.hidden = false;
   } else if (!over && v.offer) {
-    const what = v.offer.kind === "undo" ? "cofnięcie ruchu" : "remis";
+    const [what, about] = { undo: ["cofnięcie ruchu", "cofnięcie ruchu"], draw: ["remis", "remis"], pause: ["przerwa", "przerwę"],
+      resume: ["wznowienie gry", "wznowienie gry"] }[v.offer.kind];
     if (v.offer.by === net.color) {
       const cancel = el("button", { type: "button", textContent: "Wycofaj prośbę" });
       cancel.addEventListener("click", () => call("CancelOffer", browserId, net.code));
       note.replaceChildren(el("p", { textContent: `Czekasz na odpowiedź przeciwnika: ${what}.` }), cancel);
-    } else note.replaceChildren(el("p", { textContent: `${COLOR_NAMES[v.offer.by] === "białe" ? "Białe" : "Czarne"} proszą o ${what}.` }));
+    } else note.replaceChildren(el("p", { textContent: `${COLOR_NAMES[v.offer.by] === "białe" ? "Białe" : "Czarne"} proszą o ${about}.` }));
     note.classList.add("bottom");
     note.hidden = false;
-  } else note.hidden = true;
+  } else {
+    const stopped = clockNote();
+    note.classList.add("bottom");
+    note.hidden = !stopped;
+    if (stopped) note.replaceChildren(...stopped);
+  }
 
   // Prośba przeciwnika – okno z odpowiedzią (tylko u gracza, który odpowiada).
   const ask = !over && v.offer && net.color && v.offer.by !== net.color;
-  if (ask) $("offer-text").textContent = v.offer.kind === "undo"
-    ? `${v[v.offer.by === "w" ? "white" : "black"].name} prosi o cofnięcie ostatniego ruchu. Zgadzasz się?`
-    : `${v[v.offer.by === "w" ? "white" : "black"].name} proponuje remis. Zgadzasz się?`;
+  if (ask) $("offer-text").textContent = `${v[v.offer.by === "w" ? "white" : "black"].name} ${{
+    undo: "prosi o cofnięcie ostatniego ruchu", draw: "proponuje remis",
+    pause: "prosi o przerwę – zegar stanie", resume: "chce grać dalej – zegar ruszy" }[v.offer.kind]}. Zgadzasz się?`;
   $("dlg-offer").hidden = !ask;
 
-  if (over && !net.endShown) { net.endShown = true; showNetEnd(); }
+  if (over && !net.endShown) {
+    net.endShown = true;
+    closeGameDialogs();
+    if (clock && /^Koniec czasu/.test(v.result) && settings.sound) Sound.play("flag");
+    showNetEnd();
+  }
   if (!over) { net.endShown = false; }
 }
 

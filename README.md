@@ -445,19 +445,33 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   cała scena to ok. 16 wywołań rysowania, a mapa cieni (drugie tyle) liczy się od nowa tylko wtedy, gdy ruszają się figury.
   Stan partii na jednym ekranie zapisuje się w `localStorage` osobno dla każdego zestawu. Biblioteki (three.js, chess.js)
   są w `wwwroot/lib/`.
+- Zegar szachowy (opcjonalny, wybór przy każdej nowej partii: 5 min + 3 s, 10 + 5, 15 + 10, własne tempo albo bez zegara): elektroniczny,
+  na blacie obok planszy, w widoku 3D i 2D (`chess-clock-3d.js`; liczenie czasu – `chess-clock.js`). Działa jak na turnieju:
+  partię uruchamiają czarne, po ruchu trzeba dotknąć swojego przycisku (do tego momentu płynie własny czas, a przeciwnik nie
+  może odpowiedzieć), dodatek za ruch dolicza się przy naciśnięciu. Mat i pat kończą partię od razu. Koniec czasu to
+  przegrana, a jeśli przeciwnikowi został sam król – remis. W partii z zegarem nie ma cofania ruchów.
+- Przerwa w partii z zegarem: za zgodą obu graczy, tak samo wznowienie. Na jednym ekranie zamknięcie albo odświeżenie strony
+  też zatrzymuje zegar; plansza obraca się dopiero po naciśnięciu zegara, a obrót nie zabiera czasu przeciwnikowi.
+- Domyślne tempo ustawia nauczyciel w panelu (`#szachy` → „Zegar szachowy”, wspólne dla wszystkich zestawów, plik
+  `zapisy/szachy/zegar.json`; na początku 10 min + 5 s). „Zablokuj wybór uczniom” – wszyscy grają tak samo; w partiach przez
+  sieć pilnuje tego serwer, na jednym ekranie wybór jest tylko ukryty.
 - Partia przez sieć (dwa urządzenia, para uczniów; kilkanaście partii naraz): uczeń wybiera zestaw → „Zagraj przez sieć”,
   wpisuje imię i kolor (białe, czarne, losowo) i dostaje 4-znakowy kod (bez I, L, O, 0, 1). Drugi uczeń: „Dołącz do partii
   z kodem” albo adres `/szachy?partia=KOD`. Plansza stoi od strony gracza, rusza się tylko swoimi figurami; jest prośba
-  o cofnięcie (przeciwnik się zgadza), propozycja remisu i poddanie, bez zegara. Widz (np. tablica): `/szachy?ogladaj=KOD`.
+  o cofnięcie (przeciwnik się zgadza, tylko bez zegara), propozycja remisu i poddanie. Widz (np. tablica): `/szachy?ogladaj=KOD`.
 - Serwer (`ChessGameService`, hub `/hubs/chess`) pilnuje kolejności: ruch przyjmuje tylko od gracza na ruchu i z aktualnym
   numerem półruchu. Legalność sprawdza `chess.js` w obu przeglądarkach – nielegalny ruch przeciwnika przeglądarka zgłasza,
   a partia dostaje ostrzeżenie w panelu. Mat, pat i remisy z zasad zgłaszają przeglądarki, tekst wyniku układa serwer.
+- Czas w partii przez sieć liczy serwer: rozłączenie gracza nie zatrzymuje zegara (partia kończy się po czasie, nawet gdy obaj
+  zamknęli stronę), a restart serwera zatrzymuje go do wznowienia. Gdy zegar chodzi, gracz może wysłać jedną prośbę (remis,
+  przerwa) na każdy swój ruch – okno z prośbą zasłania przeciwnikowi planszę, więc inaczej dałoby się nią zabierać mu czas.
 - Gracz jest rozpoznawany po losowym identyfikatorze przeglądarki (`localStorage`), więc po odświeżeniu albo na następnej
   lekcji wraca na swoje miejsce (na stronie gry są przyciski „Wróć do partii …”). Dwie karty jednej przeglądarki to ten sam gracz.
 - Zapis: `zapisy/szachy-partie/<KOD>.json` (partie przetrwają restart serwera). Przy starcie serwer usuwa partie zakończone
   ponad 14 dni temu i nieruszane od 30 dni; limit 300 partii.
 - Panel (`#szachy`, sekcja „Partie przez sieć”, na żywo przez `/hubs/chess-teacher`): gracze z oznaczeniem połączenia, stan,
-  ostrzeżenia; „Pokaż na tablicy” (tryb widza), „Odłącz” (zwalnia miejsce, ruchy zostają – ktoś może dołączyć z kodem)
+  ostrzeżenia i czasy na zegarach; „Zatrzymaj zegar” w jednej partii albo „Zatrzymaj wszystkie zegary” (dzwonek, awaria sieci) – taką
+  przerwę kończy tylko nauczyciel, a umówioną przez graczy tylko oni; „Pokaż na tablicy” (tryb widza), „Odłącz” (zwalnia miejsce, ruchy zostają – ktoś może dołączyć z kodem)
   i „Usuń”. Kafelek pokazuje liczbę partii w toku.
 
 **Zamek szyfrowy (tablet przy drzwiach + pilot nauczyciela)**
