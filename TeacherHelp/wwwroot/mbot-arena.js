@@ -77,7 +77,7 @@ export function createArena({ canvas, props, tools, colorSelect, onChange }) {
   let tool = "select";
   let sel = null;               // { type: "robot" | "obstacle" | "line" | "zone", i }
   let drag = null;
-  let draft = null;             // rysowana linia: { points, cursor }
+  let draft = null;             // rysowana linia: { points: [początek], cursor }
   let locked = false;
   let taskMode = false;         // pokazujemy planszę zadania (tylko podgląd), własna czeka w ownArena
   let ownArena = null;
@@ -462,7 +462,8 @@ export function createArena({ canvas, props, tools, colorSelect, onChange }) {
     return d.mode === "zone" ? { zone: { ...rect, color } } : { obstacle: { kind: "rect", ...rect, color } };
   }
 
-  // Linia: kolejne kliknięcia dodają punkty; dwuklik, Enter albo kliknięcie w pierwszy punkt kończy, Esc przerywa.
+  // Linia: jeden prosty odcinek – pierwsze kliknięcie to początek, drugie koniec.
+  // Narzędzie zostaje włączone: trzecie kliknięcie zaczyna nową, osobną linię. Esc przerywa, a bez zaczętej linii wyłącza narzędzie.
   function lineClick(x, y) {
     if (!draft) {
       draft = { points: [[x, y]], cursor: null };
@@ -470,37 +471,22 @@ export function createArena({ canvas, props, tools, colorSelect, onChange }) {
       draw();
       return;
     }
-    const first = draft.points[0], last = draft.points.at(-1);
-    if (draft.points.length >= 2 && Math.hypot(x - first[0], y - first[1]) <= 2) {
-      draft.points.push([...first]);
-      finishLine();
-    } else if (x !== last[0] || y !== last[1]) {
-      draft.points.push([x, y]);
-      draw();
-    }
-  }
-
-  function finishLine() {
-    const pts = draft?.points ?? [];
+    const [start] = draft.points;
+    if (x === start[0] && y === start[1]) return;      // dwuklik w miejscu – czekamy na koniec odcinka
     draft = null;
-    if (pts.length >= 2) {
-      arena.lines.push({ points: pts, width: 2, color: colorSelect.value });
-      sel = { type: "line", i: arena.lines.length - 1 };
-      setTool("select");
-      edited();
-    } else {
-      renderProps();
-      draw();
-    }
+    arena.lines.push({ points: [start, [x, y]], width: 2, color: colorSelect.value });
+    edited();
   }
-
-  canvas.addEventListener("dblclick", () => { if (draft) finishLine(); });
 
   canvas.addEventListener("keydown", e => {
     if (locked || taskMode) return;
     if (draft) {
-      if (e.key === "Enter") { e.preventDefault(); finishLine(); }
       if (e.key === "Escape") { e.preventDefault(); draft = null; renderProps(); draw(); }
+      return;
+    }
+    if (tool === "line" && e.key === "Escape") {
+      e.preventDefault();
+      setTool("select");
       return;
     }
     if (!sel) return;
@@ -527,7 +513,7 @@ export function createArena({ canvas, props, tools, colorSelect, onChange }) {
   // ---------- narzędzia i panel właściwości ----------
 
   function setTool(name) {
-    if (draft && name !== "line") finishLine();
+    if (name !== "line") draft = null;
     tool = name;
     if (name !== "select") sel = null;      // kolor z listy dotyczy wtedy nowego elementu, nie zaznaczonego
     if (name === "line" && colorSelect.value === "red") colorSelect.value = "black";   // taśma zwykle czarna
@@ -589,8 +575,8 @@ export function createArena({ canvas, props, tools, colorSelect, onChange }) {
     if (tool === "line") {
       title.textContent = "Nowa linia:";
       props.append(title, hint(draft
-        ? `punktów: ${draft.points.length}. Klikaj dalej; dwuklik albo Enter kończy, kliknięcie w pierwszy punkt zamyka pętlę, Esc przerywa.`
-        : "kliknij na planszy, gdzie zaczyna się taśma, a potem kolejne punkty zakrętów."));
+        ? "kliknij, gdzie linia się kończy (Esc przerywa)."
+        : "kliknij początek, a potem koniec; następne kliknięcie zaczyna nową linię (Esc kończy rysowanie)."));
     } else if (tool === "rect" || tool === "circle" || tool === "zone") {
       title.textContent = { rect: "Nowa przeszkoda:", circle: "Nowy walec:", zone: "Nowe pole na podłodze:" }[tool];
       props.append(title, hint(tool === "circle" ? "kliknij środek i przeciągnij, żeby ustawić promień."

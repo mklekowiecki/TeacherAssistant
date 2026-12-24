@@ -264,8 +264,8 @@ Protokół z gotowymi programami do wgrania, wyniki wpisywane w formularz:
 
 - Plansza ma też `"lines": [{"points": [[x, y], …], "width": 2, "color": "black"}]` (taśma, łamana),
   `"zones": [{"x", "y", "w", "h", "color"}]` (kolorowe pola na podłodze) i `"quadMount": "bottom" | "front"`.
-- Edytor: „+ Linia” (klikanie kolejnych punktów; dwuklik / Enter kończy, klik w pierwszy punkt zamyka pętlę,
-  Esc przerywa), „+ Pole”, montaż czujnika w ustawieniach robota (klik w robota). Nowe gotowe plansze:
+- Edytor: „+ Linia” (dwa kliknięcia: początek i koniec; zawsze jeden prosty odcinek,
+  trzecie kliknięcie zaczyna nową, osobną linię; Esc przerywa / wyłącza narzędzie), „+ Pole”, montaż czujnika w ustawieniach robota (klik w robota). Nowe gotowe plansze:
   owal do jazdy po linii, kolorowe pola, kolor przeszkody z czujnikiem z przodu. Przykład w edytorze
   proponuje pasującą planszę.
 - **Pod spodem**: sondy 6 cm przed osią kół, w bok +2,4 / +0,8 / −0,8 / −2,4 cm (L2, L1, R1, R2) **[kalibracja]**.
