@@ -423,7 +423,7 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 - Gra `/szachy` (pliki `szachy.html`, `szachy.js`, `szachy.css`, wspólny `chess-models.js`) na jednym ekranie dla dwóch graczy:
   wybór zestawu → ekran „Twórcy zestawu” (figury z autorami) → partia. Dotknij figurę, potem pole (podświetlone dozwolone ruchy);
   dotknięcie figury pokazuje jej autorów. Zasady z `chess.js` (roszada, bicie w przelocie, promocja z wyborem figury, mat, pat,
-  remisy), cofanie ruchu, notacja po polsku, widok od strony gracza z obrotem po ruchu, z góry, swobodny albo 2D (plansza z góry, figury
+  remisy), cofanie ruchu, notacja po polsku, widok od strony gracza z obrotem po ruchu (także w widoku swobodnym: przybliżenie i pochylenie zostają), z góry, swobodny albo 2D (plansza z góry, figury
   z modeli uczniów położone profilem do góry – jak na diagramie szachowym).
 - Wygląd (Menu → „Wygląd planszy i figur”, okno z próbkami): sześć gotowych stylów – dąb, orzech, klon i heban, marmur zielony,
   marmur czarno-biały, granit. Wzory generowane w przeglądarce (`chess-board.js`, tablica `BOARD_STYLES` – nowy styl to nowy
@@ -446,7 +446,8 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   Stan partii na jednym ekranie zapisuje się w `localStorage` osobno dla każdego zestawu. Biblioteki (three.js, chess.js)
   są w `wwwroot/lib/`.
 - Zegar szachowy (opcjonalny, wybór przy każdej nowej partii: 5 min + 3 s, 10 + 5, 15 + 10, własne tempo albo bez zegara): elektroniczny,
-  na blacie obok planszy, w widoku 3D i 2D (`chess-clock-3d.js`; liczenie czasu – `chess-clock.js`). Działa jak na turnieju:
+  na blacie obok planszy, w widoku 3D i 2D (`chess-clock-3d.js`; liczenie czasu – `chess-clock.js`). W 3D cyfry każdego gracza są
+  zwrócone do niego (przeciwnik widzi je do góry nogami), w 2D oba czasy czyta się od strony patrzącego. Działa jak na turnieju:
   partię uruchamiają czarne, po ruchu trzeba dotknąć swojego przycisku (do tego momentu płynie własny czas, a przeciwnik nie
   może odpowiedzieć), dodatek za ruch dolicza się przy naciśnięciu. Mat i pat kończą partię od razu. Koniec czasu to
   przegrana, a jeśli przeciwnikowi został sam król – remis. W partii z zegarem nie ma cofania ruchów.

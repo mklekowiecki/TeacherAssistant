@@ -569,6 +569,7 @@ function createBoard() {
   /** Obiektyw: zwykły (3D) albo prawie prostokątny (2D); bliska i daleka płaszczyzna ciasno – bez migotania znaczników. */
   function setLens() {
     const on = settings.flat && !controls;
+    chessClock.setFlat(on);
     const fov = on ? FLAT_FOV : 40;
     if (camera.fov === fov) return false;
     camera.fov = fov;
@@ -578,13 +579,14 @@ function createBoard() {
     return true;
   }
   function setCamera(animate = true) {
-    if (controls && animate) return; // swobodny widok – kamerą steruje użytkownik
+    if (controls && animate) { turnFreeCamera(); return; }
     if (setLens()) animate = false; // przejście 2D ↔ 3D bez animacji – figury i tak zmieniają ułożenie
     const p = presetFor();
     const id = ++camTween.id;
     if (!animate) {
       camTween.active = false;
       camera.position.copy(p.pos); camera.up.copy(p.up); target.copy(p.target); camera.lookAt(target);
+      if (controls) { controls.enabled = true; controls.target.copy(target); }
       view.requestRender();
       return;
     }
@@ -611,6 +613,38 @@ function createBoard() {
       view.requestRender();
       if (t < 1) requestAnimationFrame(step);
       else camTween.active = false;
+    };
+    requestAnimationFrame(step);
+  }
+  /**
+   * Swobodny widok z obrotem po ruchu: kamera okrąża planszę o pół obrotu, a przybliżenie i pochylenie zostają takie,
+   * jak ustawił je użytkownik. Gdy kamera jest już po stronie gracza na ruchu (ktoś obrócił planszę palcem) – stoi.
+   */
+  let endFreeTurn = () => {};
+  function turnFreeCamera() {
+    if (!settings.autoRotate || net?.color) return;
+    if (camTween.active) endFreeTurn(); // np. szybkie cofnięcie w trakcie obrotu – nie zatrzymujemy się w pół drogi
+    const s = turnSide() === "w" ? 1 : -1;
+    if ((camera.position.z - target.z) * s > 0) return;
+    const from = { pos: camera.position.clone(), target: target.clone() };
+    const turnTo = angle => {
+      camera.position.copy(from.pos).applyAxisAngle(Y_AXIS, angle);
+      target.copy(from.target).applyAxisAngle(Y_AXIS, angle);
+      controls.target.copy(target);
+      camera.lookAt(target);
+      view.requestRender();
+    };
+    const id = ++camTween.id;
+    const start = performance.now();
+    camTween.active = true;
+    controls.enabled = false; // palec na planszy nie walczy z obrotem
+    endFreeTurn = () => { turnTo(Math.PI); camTween.active = false; controls.enabled = true; };
+    const step = now => {
+      if (id !== camTween.id || !camTween.active) return;
+      const t = Math.min(1, Math.max(0, now - start) / TURN_MS);
+      if (t >= 1) { endFreeTurn(); return; }
+      turnTo(Math.PI * (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2));
+      requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
   }
@@ -825,7 +859,7 @@ function pressClock(side) {
   } else {
     if (side !== clock.running) return;
     if (game.turn() === side) { showNotice("Najpierw wykonaj ruch."); return; }
-    Clock.press(clock, settings.autoRotate && !settings.free ? TURN_MS : 0);
+    Clock.press(clock, settings.autoRotate ? TURN_MS : 0);
   }
   clockPressed();
   saveGame();

@@ -1,6 +1,8 @@
 // Szachy 3D – elektroniczny zegar szachowy na blacie obok planszy: dwa wyświetlacze i dwa przyciski, każdy przy swoim
 // graczu (białe z przodu, czarne z tyłu). Przycisk gracza, którego czas płynie, jest podniesiony i świeci – jego trzeba
-// nacisnąć. W widoku 2D i z góry ten sam zegar wygląda płasko. Czas liczy chess-clock.js.
+// nacisnąć. Cyfry i napisy są zwrócone do swojego gracza, więc przeciwnik widzi je do góry nogami – jak na prawdziwym
+// zegarze leżącym na stole. Tylko w widoku 2D (diagram) oba wyświetlacze czyta się od strony patrzącego.
+// Czas liczy chess-clock.js.
 import { THREE } from "./chess-models.js";
 import { BOARD_HEIGHT } from "./chess-board.js";
 import { left, timeText } from "./chess-clock.js";
@@ -110,6 +112,7 @@ export function createClock() {
 
   const buttonShape = slab(BUTTON.w, BUTTON.h, 0.3, 0.14, 0.04);
   const halves = {};
+  let flat = false;
   for (const [side, dir] of [["w", 1], ["b", -1]]) {
     const canvas = Object.assign(document.createElement("canvas"), { width: DISPLAY.w * PX, height: DISPLAY.h * PX });
     const texture = new THREE.CanvasTexture(canvas);
@@ -118,9 +121,8 @@ export function createClock() {
     const display = new THREE.Mesh(new THREE.PlaneGeometry(DISPLAY.w, DISPLAY.h).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({ map: texture, toneMapped: false }));
     display.position.set(0, HEIGHT + 0.004, dir * DISPLAY.z);
-    // Napisy zawsze „do góry” dla patrzącego – plansza obraca się do gracza, a zegar leży w miejscu.
     display.onBeforeRender = (renderer, scene, camera) => {
-      const turn = camera.position.z < 0 ? Math.PI : 0;
+      const turn = (flat ? camera.position.z < 0 : side === "b") ? Math.PI : 0;
       if (display.rotation.y === turn) return;
       display.rotation.y = turn;
       display.updateMatrixWorld();
@@ -135,6 +137,8 @@ export function createClock() {
 
   return {
     group,
+    /** Widok 2D: napisy obu graczy „do góry” dla patrzącego; w 3D każdy wyświetlacz jest zwrócony do swojego gracza. */
+    setFlat(on) { flat = on; },
     show(clock, over = false) {
       if (!clock) {
         const was = group.visible;
