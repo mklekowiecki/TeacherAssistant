@@ -161,6 +161,14 @@
       "ikona": "puzzle",
       "kolor": "violet",
       "uwagi": "Tworzenie ćwiczeń wymaga konta (darmowe: do 5 ćwiczeń)"
+    },
+    {
+      "nazwa": "EdTool",
+      "adres": "https://app.edtool.com/",
+      "opis": "Edytor interaktywnych lekcji: strony z treścią i zadania, podgląd oraz eksport do SCORM",
+      "grupa": "materialy",
+      "ikona": "edit",
+      "kolor": "blue"
     }
   ]
 }
