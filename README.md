@@ -36,6 +36,7 @@ nauczyciela z podstroną (np. `/lekcja`).
 | Gra „Wyścig do 60” (projektor) | `http://localhost/wyscig`                |
 | Gra „Bitwa na Ćwiartkach” (tablica) | `http://localhost/statki`          |
 | Gra „Mieszamy barwy” (tablica) | `http://localhost/barwy`                 |
+| Pokaz „Cztery środki trójkąta” (tablica) | `http://localhost/srodki`      |
 | Gra „Szachy 3D” (tablica)    | `http://localhost/szachy`                    |
 | Uczniowie – Szachy 3D przez sieć | `http://<IP-komputera-nauczyciela>/szachy` (`?partia=KOD`, widz `?ogladaj=KOD`) |
 | Zamek szyfrowy – tablet przy drzwiach | `http://<IP-komputera-nauczyciela>/zamek` |
@@ -396,6 +397,15 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 - 2 graczy odpowiada na zmianę, 1 punkt za dobrą odpowiedź; gra trwa, aż nauczyciel naciśnie „Zakończ grę” (wynik, „dobrze X z Y”, można wrócić do gry).
 - Losowo pytania „złóż” (czerwony + żółty = ? – wybór spośród 3 barw pochodnych) i „rozłóż” (? + ? = zielony – wybór 2 z 3 barw podstawowych).
   Po każdej odpowiedzi animacja mieszania pokazuje, co naprawdę powstaje z wybranych barw. Wszystkie barwy mają podpisy (także dla uczniów z zaburzeniami widzenia barw).
+
+**Pokaz „Cztery środki trójkąta” (animacja 3D na tablicę, matematyka kl. 7–8)**
+- Pliki `wwwroot/srodki.html` i `srodki.js` (adres `/srodki`), three.js z `lib/`, bez internetu i bez sesji.
+- Sceny: płyta na szpilce (środek ciężkości), fale i maszt (okrąg opisany), usypany piasek (okrąg wpisany), pion z wierzchołka
+  (ortocentrum), finał z prostą Eulera. Po każdym kroku pokaz czeka na dotknięcie ekranu – żółty tekst to pytanie do klasy.
+- „Dalej”/spacja/→/PageDown (pilot) – następny krok albo pominięcie animacji, ←/PageUp – wstecz, 0–5 – scena, F – pełny ekran.
+  Adres `/srodki#3.1` otwiera scenę 3 od kroku 1 (liczone od zera). Teksty kroków: pola `now` (w trakcie) i `end` (po zatrzymaniu).
+- Podstawa programowa: rodzaje trójkątów i pole (wysokość) – kl. IV–VI; symetralna i dwusieczna – kl. VII–VIII.
+  Środkowe, punkty szczególne i prosta Eulera wykraczają poza szkołę podstawową – to ciekawostka.
 
 **Gra „Szachy 3D” (figury z modeli STL uczniów)**
 - Konfigurator w panelu (kafelek „Szachy 3D”, `#szachy`): zestawy figur z dowolną nazwą. Zestaw to 6 modeli STL (pion, wieża,

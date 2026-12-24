@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Cztery środki trójkąta</title>
+<!--
+  Pokaz 3D na tablicę multimedialną (adres /srodki): środek ciężkości, okręgu opisanego, okręgu wpisanego,
+  ortocentrum i prosta Eulera. Bez serwera i internetu; three.js z lib/. Sceny i teksty są w srodki.js.
+-->
+<script type="importmap">{ "imports": { "three": "./lib/three/three.module.js" } }</script>
+<style>
+:root{--u:min(1vw,1.7778vh);--ink:#f4f7ff;--muted:#a9b6d6;--ask:#ffd84d;--font:"Segoe UI","Trebuchet MS",system-ui,sans-serif}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;background:#070b1c;color:var(--ink);font-family:var(--font);
+  user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation;overscroll-behavior:none}
+[hidden]{display:none!important}
+#view{position:absolute;inset:0;width:100%;height:100%;display:block}
+#tags{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.tag{position:absolute;left:0;top:0;white-space:nowrap;font-weight:800;font-size:calc(var(--u)*1.75);color:var(--c);
+  text-shadow:0 0 6px #070b1c,0 0 6px #070b1c,0 0 14px #070b1c}
+.tag.vertex{font-size:calc(var(--u)*2.3)}
+#top{position:absolute;left:0;right:0;top:0;padding:calc(var(--u)*1.2) calc(var(--u)*1.8);display:flex;justify-content:space-between;
+  align-items:flex-start;pointer-events:none}
+#title{font-size:calc(var(--u)*2.7);font-weight:800;line-height:1.15;text-shadow:0 2px 12px #070b1c}
+#top nav{display:flex;gap:calc(var(--u)*.7);pointer-events:auto}
+button{font:800 calc(var(--u)*1.6)/1 var(--font);color:var(--ink);background:rgba(28,38,78,.88);border:2px solid #5a6ba6;cursor:pointer;
+  border-radius:calc(var(--u)*1);min-width:max(44px,calc(var(--u)*3.8));height:max(44px,calc(var(--u)*3.8))}
+button:focus-visible{outline:4px solid #fff;outline-offset:3px}
+#top nav button{--c:var(--ink);color:var(--c)}
+#top nav button[aria-current=true]{background:var(--c);color:#0a1026;border-color:#fff}
+#bottom{position:absolute;left:0;right:0;bottom:0;padding:calc(var(--u)*3) calc(var(--u)*1.8) calc(var(--u)*1.5);display:flex;gap:calc(var(--u)*1.6);
+  align-items:flex-end;background:linear-gradient(transparent,rgba(5,8,22,.92) 45%);pointer-events:none}
+#bottom button{pointer-events:auto;flex:none;height:max(56px,calc(var(--u)*5.2));padding:0 calc(var(--u)*2);font-size:calc(var(--u)*2.1)}
+#text{flex:1;min-height:calc(var(--u)*6);display:flex;align-items:center;justify-content:center;text-align:center;font-size:calc(var(--u)*2.35);
+  font-weight:600;line-height:1.3;text-wrap:balance}
+#text.ask{color:var(--ask);font-weight:800;font-size:calc(var(--u)*2.8)}
+#next{background:#ffd84d;color:#161b33;border-color:#fff}
+#next:disabled{opacity:.25}
+#info{position:absolute;right:calc(var(--u)*1.8);top:calc(var(--u)*7);padding:calc(var(--u)*1) calc(var(--u)*1.6);border-radius:calc(var(--u)*1);
+  background:rgba(14,20,48,.85);border:2px solid #5a6ba6;font-size:calc(var(--u)*1.8);line-height:1.5;font-weight:700;font-variant-numeric:tabular-nums}
+#info hr{border:0;border-top:2px solid #5a6ba6;margin:calc(var(--u)*.6) 0}
+#fade{position:absolute;inset:0;background:#070b1c;opacity:0;pointer-events:none}
+#error{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;font-size:28px;padding:40px;background:#070b1c}
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="Animacja 3D"></canvas>
+<div id="tags" aria-hidden="true"></div>
+<div id="fade"></div>
+<div id="top">
+  <div id="title"></div>
+  <nav id="nav" aria-label="Sceny"></nav>
+</div>
+<div id="info" hidden></div>
+<div id="bottom">
+  <button id="prev" type="button" aria-label="Wstecz">◀</button>
+  <div id="text" aria-live="polite"></div>
+  <button id="next" type="button">Dalej ▶</button>
+</div>
+<div id="error" hidden>Ta przeglądarka nie potrafi wyświetlić grafiki 3D (WebGL).<br>Otwórz stronę w aktualnym Chrome lub Edge.</div>
+<script type="module" src="srodki.js"></script>
+</body>
+</html>

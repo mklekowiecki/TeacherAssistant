@@ -88,6 +88,16 @@
       "uwagi": "Działa bez sesji – wystarczy podać adres"
     },
     {
+      "nazwa": "Cztery środki trójkąta",
+      "adres": "srodki",
+      "opis": "Pokaz 3D na tablicę: szpilka, fale, piasek i pion wyznaczają cztery środki, a na koniec prosta Eulera – kl. 7–8",
+      "grupa": "cwiczenia",
+      "przedmioty": ["matematyka"],
+      "ikona": "srodki",
+      "kolor": "blue",
+      "uwagi": "Otwiera się w nowej karcie · działa bez sesji i bez internetu"
+    },
+    {
       "nazwa": "Budżet domowy",
       "adres": "#budzet",
       "opis": "Gra: losowanie sytuacji rodziny i wydarzeń przez 3 miesiące – obliczenia w arkuszu kalkulacyjnym",
