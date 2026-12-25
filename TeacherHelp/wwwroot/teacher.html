@@ -611,10 +611,14 @@
         <div class="mbot-view">
           <div>
             <div id="mbot-view" class="arena-tools arena-view" role="group" aria-label="Widok planszy">
+              <button type="button" class="secondary" data-dim="2d" aria-pressed="true" title="Widok z góry – w nim zmienia się planszę">2D</button>
+              <button type="button" class="secondary" data-dim="3d" aria-pressed="false" title="Plansza i robot w 3D">3D</button>
+              <span class="arena-sep"></span>
               <button type="button" class="secondary" data-view="all" aria-pressed="true">Cała plansza</button>
               <button type="button" class="secondary" data-view="out" aria-label="Oddal" title="Oddal (Ctrl i kółko myszy)">−</button>
               <button type="button" class="secondary" data-view="in" aria-label="Przybliż" title="Przybliż (Ctrl i kółko myszy)">+</button>
-              <span class="muted">po przybliżeniu przeciągnij za puste miejsce</span>
+              <label class="arena-effects" hidden title="Wyłącz, gdy obraz się zacina"><input type="checkbox" data-effects> Cienie i połysk</label>
+              <span class="muted" data-hint>po przybliżeniu przeciągnij za puste miejsce</span>
             </div>
             <div class="arena-wrap"><canvas id="mbot-canvas" tabindex="0" aria-label="Wspólna plansza z robotami uczniów (widok z góry)"></canvas></div>
             <div id="mbot-props" class="arena-props"></div>

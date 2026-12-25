@@ -161,7 +161,10 @@ nie dodał jeszcze planszy, `/mbot` czeka na nią i proponuje pracę w wersji dl
 - **Widok** (`mbot-arena.js`, pasek `viewBar`): „Mój robot” pokazuje ok. 200 × 150 cm wokół robota, czyli tyle, ile ma plansza w wersji dla jednej
   osoby. Przy krawędzi widok zatrzymuje się na ścianie. Przeciągnięcie planszy, −/+ albo Ctrl i kółko myszy pokazują inne miejsce; samo kółko
   przewija stronę. „Uruchom” wraca do robota. Początek pokazu przełącza na całą planszę, powrót do ćwiczeń na robota, a w trakcie wybiera uczeń.
-  W panelu po przybliżeniu widok przesuwa się za puste miejsce, a edycja działa tak samo. `/mbot-solo` zostało bez zmian.
+  W panelu po przybliżeniu widok przesuwa się za puste miejsce, a edycja działa tak samo.
+- **Widok 3D** (od 2026-12-25): przełącznik „2D | 3D” w tym samym pasku, u ucznia i w panelu; opis w `mbot2-symulator.md`. Zmienia się planszę
+  tylko w 2D. „Mój robot” i „Cała plansza” przechodzą między widokami, a miejsce wybrane przeciąganiem nie. Podpisy robotów szukają
+  miejsca tak samo jak w 2D. `/mbot-solo` ma teraz ten sam pasek, ale w 2D pokazuje zawsze całą planszę.
 - Ruch robota liczy przeglądarka jego ucznia (`mbot-run.py`), z szybkością ×1. Serwer (`Hubs/MbotHubs.cs`) pamięta pozycje
   i rozsyła je wszystkim najwyżej 20 razy na sekundę, w jednej wiadomości. Program ucznia nie opuszcza przeglądarki.
 - Cudze roboty trafiają do symulatora przez `sim_others()`: widzi je czujnik odległości i można w nie uderzyć.

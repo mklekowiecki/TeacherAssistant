@@ -66,7 +66,7 @@ const ring = f => smoothstep(0, 0.8, f) * (1 - smoothstep(0.88, 1, f));
 
 // Kafelek materiału: drewno – słoje wzdłuż osi X; marmur – rzadkie, przerywane żyłki; granit – drobne ziarno.
 // Wzór tylko lekko zmienia jasność: kolor pola ma być widoczny pierwszy, rysunek materiału dopiero z bliska.
-function materialTile(style, base, seed, width = TILE, height = width) {
+export function materialTile(style, base, seed, width = TILE, height = width) {
   const canvas = Object.assign(document.createElement("canvas"), { width, height });
   const ctx = canvas.getContext("2d");
   const img = ctx.createImageData(width, height);

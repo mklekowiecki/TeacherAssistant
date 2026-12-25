@@ -72,7 +72,7 @@ const CREASE_ANGLE = 40;
  * Uśredniamy normalne ścian schodzących się w wierzchołku (z wagą kąta), ale tylko prawie równoległych – krawędzie
  * sześcianów i podstaw zostają ostre. Kształt modelu się nie zmienia. Liczone raz, przy wczytaniu.
  */
-function smoothNormals(geometry) {
+export function smoothNormals(geometry) {
   const pos = geometry.attributes.position.array;
   const corners = pos.length / 3;
   const faces = corners / 3;
@@ -290,11 +290,17 @@ export function createView(canvas, { background = null, onResize = null, effects
   });
   const setPixelRatio = () => renderer.setPixelRatio(Math.min(devicePixelRatio || 1, effects ? 1.5 : 1));
   const view = {
-    renderer, scene, camera,
+    renderer, scene, camera, sun,
+    /** Rysuje od razu – dla widoku z własną pętlą animacji (mBot2). casters – ruszyło się coś, co rzuca cień. */
+    render(casters = false) {
+      if (casters) renderer.shadowMap.needsUpdate = effects;
+      applyCoat();
+      renderer.render(scene, camera);
+    },
     requestRender() {
       if (pending) return;
       pending = true;
-      requestAnimationFrame(() => { pending = false; applyCoat(); renderer.render(scene, camera); });
+      requestAnimationFrame(() => { pending = false; view.render(); });
     },
     /** Zmieniło się coś, co rzuca cień – przelicz mapę cieni przy najbliższym rysowaniu. */
     castersMoved() {

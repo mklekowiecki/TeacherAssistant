@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>mBot2 – Python</title>
   <script src="theme.js"></script>
+  <!-- three.js (widok 3D planszy) wczytuje się dopiero po włączeniu 3D. -->
+  <script type="importmap">{ "imports": { "three": "./lib/three/three.module.js" } }</script>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="lib/codemirror/codemirror.css">
   <link rel="stylesheet" href="lib/codemirror/show-hint.css">
@@ -85,12 +87,16 @@
         <p id="board-pick-text" class="muted" role="status"></p>
         <div id="board-list" class="task-list"></div>
       </div>
-      <div id="arena-view" class="arena-tools arena-view" role="group" aria-label="Widok planszy" hidden>
+      <div id="arena-view" class="arena-tools arena-view" role="group" aria-label="Widok planszy">
+        <button type="button" class="secondary" data-dim="2d" aria-pressed="true" title="Widok z góry – w nim zmienia się planszę">2D</button>
+        <button type="button" class="secondary" data-dim="3d" aria-pressed="false" title="Plansza i robot w 3D">3D</button>
+        <span class="arena-sep"></span>
         <button type="button" class="secondary" data-view="me" aria-pressed="false" title="Zbliżenie, które jedzie za Twoim robotem">Mój robot</button>
         <button type="button" class="secondary" data-view="all" aria-pressed="true">Cała plansza</button>
         <button type="button" class="secondary" data-view="out" aria-label="Oddal" title="Oddal (Ctrl i kółko myszy)">−</button>
         <button type="button" class="secondary" data-view="in" aria-label="Przybliż" title="Przybliż (Ctrl i kółko myszy)">+</button>
-        <span class="muted">przeciągnij planszę, żeby zobaczyć inne miejsce</span>
+        <label class="arena-effects" hidden title="Wyłącz, gdy obraz się zacina"><input type="checkbox" data-effects> Cienie i połysk</label>
+        <span class="muted" data-hint>przeciągnij planszę, żeby zobaczyć inne miejsce</span>
       </div>
       <p id="show-banner" class="show-banner" role="timer" hidden></p>
       <p id="show-result" class="show-result" role="status" hidden></p>

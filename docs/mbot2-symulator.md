@@ -11,6 +11,7 @@ Etap 3 wdrożony (2026-12-11) – plansza z widokiem z góry i edytorem przeszk�
 ultradźwięki liczone z planszy.
 Etap 4 wdrożony (2026-12-11) – Quad RGB z planszy: linie z taśmy, kolorowe pola, montaż pod spodem / z przodu.
 Etap 5 wdrożony (2026-12-11) – zadania ze sprawdzaniem na kilku wariantach planszy (zakładka „Zadanie”).
+Widok 3D wdrożony (2026-12-25) – przełącznik „2D | 3D” nad planszą, także na wspólnej planszy i w panelu nauczyciela.
 
 ## Problem
 
@@ -30,7 +31,7 @@ Strona w Teacher Help, na której uczeń:
 
 ## Założenia
 
-- Bez „fajerwerków”: widok 2D z góry, prosta grafika. Liczy się poprawność, nie wygląd.
+- Liczy się poprawność, nie wygląd: podstawą jest prosty widok 2D z góry. Widok 3D pokazuje ten sam stan i niczego sam nie liczy.
 - **Tylko podstawowe funkcje** (lista niżej). Wywołanie funkcji spoza listy daje komunikat
   „ta funkcja nie jest obsługiwana w symulatorze”, a nie błąd programu.
 - Uczniowie pracują na **komputerach**. Pomijamy iPady.
@@ -310,6 +311,23 @@ Protokół z gotowymi programami do wgrania, wyniki wpisywane w formularz:
   we własnych zadaniach trzeba to dopisać.
 - Zadania z rozgałęzieniem: każdy wariant ma inną planszę (np. kolor przeszkody i położenie pól się zamieniają),
   więc program „zawsze w lewo” zalicza tylko część wariantów.
+
+## Widok 3D (stan wdrożenia, 2026-12-25)
+
+- Przełącznik „2D | 3D” w pasku nad planszą (`mbot-arena.js`). Otwiera się 2D, a wybór pamięta przeglądarka ucznia (`mbot.view`);
+  edytor nauczyciela zawsze zaczyna od 2D. **Planszę zmienia się tylko w 2D** – wybranie narzędzia w 3D przełącza na widok z góry.
+- `mbot-3d.js` (scena i kamera) i `mbot-robot-3d.js` (model robota) wczytują się dopiero przy pierwszym włączeniu 3D, razem z three.js.
+  Światło, cienie, odbicia i drewno są wspólne z Szachami 3D (`createView` z `chess-models.js`, `materialTile` z `chess-board.js`).
+- 1 jednostka sceny = 1 cm. Robot ma wymiary ze stałych symulatora, a wysokości (przeszkody 8 cm, ściany 6 cm) są tylko do oglądania –
+  symulator liczy na płaszczyźnie.
+- Na robocie widać to, co na prawdziwym: ekran CyberPi na żywo, diody, kręcące się koła, sondy Quad RGB w kolorze, który widzą (montaż pod
+  spodem albo z przodu), i wiązkę ultradźwięków. Zderzenie: czerwone nadwozie i znak ✕, tak jak w 2D.
+- Kamera: „Mój robot” jedzie za robotem, „Cała plansza” dobiera odległość tak, żeby plansza mieściła się w kadrze pod każdym kątem.
+  Przeciąganie obraca, prawy przycisk (albo Shift, albo dwa palce) przesuwa, −/+ oraz Ctrl i kółko przybliżają, działają też strzałki.
+- „Cienie i połysk” wyłącza efekty na słabszych komputerach (`mbot.effects`). Bez WebGL zostaje 2D z komunikatem.
+- Połysk przeszkód i taśmy jest celowo słaby, żeby odbicia nie zmieniały koloru, który program ma rozpoznać.
+- Zmierzone na zintegrowanej karcie Intel Iris Xe, plansza 5 × 5 m, obraz 935 × 620: jeden robot 7,8 ms na klatkę, 28 robotów 13,3 ms,
+  28 robotów bez efektów 8,2 ms (na 60 klatek/s wystarcza 16 ms). Na szkolnych komputerach jeszcze niesprawdzone.
 
 ## Wgrywanie na robota: USB i Bluetooth (prototyp, 2026-12-11)
 
