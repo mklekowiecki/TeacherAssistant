@@ -73,6 +73,14 @@ function segDist(x, y, [x1, y1], [x2, y2]) {
   return Math.hypot(x - x1 - t * dx, y - y1 - t * dy);
 }
 
+const VIEW_KEY = "mbot.view";             // ostatnio wybrany widok: "2d" albo "3d"
+const EFFECTS_KEY = "mbot.effects";       // "0" – 3D bez cieni i połysku, dla słabszych komputerów
+const HINT_3D = "przeciągnij, żeby obrócić (prawym przyciskiem – przesunąć); Ctrl i kółko przybliża";
+const memory = {
+  get(key) { try { return localStorage.getItem(key); } catch { return null; } },
+  set(key, value) { try { localStorage.setItem(key, value); } catch { /* tryb prywatny */ } },
+};
+
 const CLOSE_CM = { w: 200, h: 150 };      // tyle planszy widać z bliska – jak cała plansza w wersji dla jednej osoby
 const CLOSEST_CM = 40;                    // największe powiększenie: tyle widać w pionie
 
@@ -80,9 +88,11 @@ const CLOSEST_CM = 40;                    // największe powiększenie: tyle wid
  * Plansza na <canvas>: rysowanie, edycja myszą, panel właściwości zaznaczonego elementu.
  * shared – edytor wspólnej planszy w panelu nauczyciela: wiele miejsc startowych (arena.starts), roboty uczniów na żywo,
  * nic nie zapisuje się w przeglądarce. Zmiany idą do onChange(układ), a niemożliwe są cofane z powodem w onReject.
- * viewBar – pasek przycisków widoku (data-view: me, all, in, out): duża wspólna plansza daje się wtedy przesuwać i powiększać.
+ * viewBar – pasek przycisków widoku: data-dim (2d, 3d), data-view (me, all, in, out), [data-hint] i pole [data-effects].
+ * pan – widok z góry daje się przesuwać i powiększać (duża wspólna plansza); w 3D można zawsze.
+ * screen – płótno z ekranem CyberPi, które w 3D widać na robocie; po każdej zmianie trzeba zawołać screenDrawn().
  */
-export function createArena({ canvas, props, tools, colorSelect, onChange, onReject, shared = false, viewBar = null }) {
+export function createArena({ canvas, props, tools, colorSelect, onChange, onReject, viewBar, shared = false, pan: canPan = true, screen = null }) {
   let arena = load();
   let tool = "select";
   let sel = null;               // { type: "robot" | "start" | "obstacle" | "line" | "zone", i }
@@ -109,6 +119,8 @@ export function createArena({ canvas, props, tools, colorSelect, onChange, onRej
   let snapView = true;          // następne rysowanie bez płynnego dojazdu
   let viewRaf = 0;
   let accepted = null;          // shared: ostatni poprawny układ – do niego wracamy po niemożliwej zmianie
+  let dim = "2d";
+  let scene = null;             // widok 3D (mbot-3d.js) – powstaje przy pierwszym włączeniu
 
   for (const [v, label] of COLORS) colorSelect.add(new Option(label, v));
   colorSelect.value = "red";
@@ -187,14 +199,14 @@ export function createArena({ canvas, props, tools, colorSelect, onChange, onRej
   }
 
   // ---------- widok: cała plansza, nasz robot z bliska (jedzie za nim) albo miejsce wybrane przez przeciąganie ----------
-  // Tylko z paskiem viewBar (wspólna plansza). Płótno ma zawsze ten sam rozmiar, zmienia się skala i to, co na nim widać.
+  // Tylko przy pan (wspólna plansza). Płótno ma zawsze ten sam rozmiar, zmienia się skala i to, co na nim widać.
 
   const zoomed = () => scale > fit * 1.001;
   const inside = (v, span, size) => span >= size ? size / 2 : Math.min(size - span / 2, Math.max(span / 2, v));
 
   /** Dokąd ma patrzeć kamera: środek (cm) i skala; nigdy poza planszę. */
   function target() {
-    if (view.mode === "all") return { x: arena.w / 2, y: arena.h / 2, s: fit };
+    if (!canPan || view.mode === "all") return { x: arena.w / 2, y: arena.h / 2, s: fit };
     const close = Math.min(viewW / CLOSE_CM.w, viewH / CLOSE_CM.h);
     const s = Math.max(fit, Math.min(viewH / CLOSEST_CM, view.s ?? close));
     const at = view.mode === "me" ? run?.pose ?? arena.start : view;
@@ -217,18 +229,80 @@ export function createArena({ canvas, props, tools, colorSelect, onChange, onRej
 
   function setView(mode) {
     Object.assign(view, { mode, s: null });
+    scene?.setMode(mode);
     showView();
   }
 
+  // ---------- widok 3D: ten sam stan planszy, inny rysunek; zmienia się ją tylko w widoku z góry ----------
+
+  const hint2d = viewBar.querySelector("[data-hint]").textContent;
+
+  function showDim() {
+    const on = dim === "3d";
+    canvas.hidden = on;
+    if (scene) scene.el.hidden = !on;
+    for (const b of viewBar.querySelectorAll("[data-dim]")) b.setAttribute("aria-pressed", String(b.dataset.dim === dim));
+    for (const el of viewBar.querySelectorAll("[data-view], [data-hint]")) el.hidden = !on && !canPan;
+    viewBar.querySelector("[data-hint]").textContent = on ? HINT_3D : hint2d;
+    viewBar.querySelector("[data-effects]").parentElement.hidden = !on;
+  }
+
+  async function setDim(next) {
+    dim = next;
+    if (next === "3d" && !scene) {
+      try {
+        const { createArena3d } = await import("./mbot-3d.js");
+        scene ??= createArena3d({ parent: canvas.parentElement, colors: FILL, screen, effects: memory.get(EFFECTS_KEY) !== "0",
+          overlay: drawOverlay, onFree: () => { view.mode = "free"; showView(); } });
+        scene.setMode(view.mode);
+      } catch (e) {
+        console.error(e);
+        dim = "2d";
+        window.ui.toast("Ta przeglądarka nie pokazuje widoku 3D – zostaje widok z góry", "error");
+      }
+      if (dim !== "3d") return showDim();       // błąd albo w czasie wczytywania ktoś wrócił do 2D
+    }
+    if (next === "3d") {
+      sel = null; draft = null; drag = null;
+      if (tool !== "select") setTool("select");
+    }
+    if (view.mode === "free") setView("all");       // miejsce wybrane przeciąganiem należy do tamtego widoku
+    showDim();
+    renderProps();
+    resize();
+    showView();
+  }
+
+  const show3d = () => scene.show({ arena, run, me: shared ? null : run?.pose ?? arena.start, others,
+    starts: shared ? arena.starts : run ? [arena.start] : [], trail: showTrail && run ? run.trail : null });
+
+  /** Na wierzchu widoku 3D: miejsca zderzeń i podpisy robotów – tak samo jak w widoku z góry. */
+  function drawOverlay(ctx, spot, point, box) {
+    for (const b of run?.bumps ?? []) {
+      const p = point(b.x, b.y, 5);
+      if (p) drawBump(ctx, p.x, p.y);
+    }
+    if (hasTags()) drawTags(ctx, spot, box);
+  }
+
+  for (const b of viewBar.querySelectorAll("[data-dim]")) b.addEventListener("click", () => {
+    if (!shared) memory.set(VIEW_KEY, b.dataset.dim);         // edytor nauczyciela zawsze otwiera się w widoku z góry
+    setDim(b.dataset.dim);
+  });
+  const effects = viewBar.querySelector("[data-effects]");
+  effects.checked = memory.get(EFFECTS_KEY) !== "0";
+  effects.addEventListener("change", () => { memory.set(EFFECTS_KEY, effects.checked ? "1" : "0"); scene?.setEffects(effects.checked); });
+
   function showView() {
     if (view.mode === "free") [view.x, view.y] = [target().x, target().y];      // nie zbieramy przesunięć poza planszę
-    for (const b of viewBar?.querySelectorAll("[data-view]") ?? [])
+    for (const b of viewBar.querySelectorAll("[data-view]"))
       if (b.hasAttribute("aria-pressed")) b.setAttribute("aria-pressed", String(b.dataset.view === view.mode));
     draw();
   }
 
   /** Powiększa wokół punktu płótna (piksele); w widoku za robotem – wokół robota. */
   function zoomBy(factor, px = viewW / 2, py = viewH / 2) {
+    if (dim === "3d") return scene.zoom(factor);
     const before = target();
     const s = Math.min(Math.max(fit, viewH / CLOSEST_CM), before.s * factor);
     if (s <= fit * 1.001) return setView("all");
@@ -247,10 +321,10 @@ export function createArena({ canvas, props, tools, colorSelect, onChange, onRej
     showView();
   }
 
-  if (viewBar) {
-    const actions = { in: () => zoomBy(1.3), out: () => zoomBy(1 / 1.3) };
-    for (const b of viewBar.querySelectorAll("[data-view]"))
-      b.addEventListener("click", actions[b.dataset.view] ?? (() => setView(b.dataset.view)));
+  const actions = { in: () => zoomBy(1.3), out: () => zoomBy(1 / 1.3) };
+  for (const b of viewBar.querySelectorAll("[data-view]"))
+    b.addEventListener("click", actions[b.dataset.view] ?? (() => setView(b.dataset.view)));
+  if (canPan) {
     // Samo kółko przewija stronę; z Ctrl (i gest szczypania na gładziku) powiększa planszę zamiast całej strony.
     canvas.addEventListener("wheel", e => {
       if (!e.ctrlKey) return;
@@ -263,6 +337,7 @@ export function createArena({ canvas, props, tools, colorSelect, onChange, onRej
   // ---------- rysowanie ----------
 
   function draw() {
+    if (dim === "3d" && scene) return show3d();
     if (!viewW) return;
     const ctx = canvas.getContext("2d");
     const dpr = canvas.width / viewW || 1;
@@ -309,36 +384,44 @@ export function createArena({ canvas, props, tools, colorSelect, onChange, onRej
       drawRobot(ctx, arena.start, { ghost: true });
       if (run.us) drawBeam(ctx, run.us);
       drawRobot(ctx, run.pose, { bump: !!run.bumping, leds: run.leds, probes: run.probes });
-      for (const b of run.bumps) drawBump(ctx, b);
+      for (const b of run.bumps) drawBump(ctx, ...toPx(b.x, b.y));
     } else if (!shared) {
       drawRobot(ctx, arena.start, { selected: sel?.type === "robot" });
     }
-    if (shared || myId != null || others.length) drawTags(ctx);
+    if (hasTags()) drawTags(ctx, tagSpot, { x: offX, y: offY, w: viewW, h: viewH });
     ctx.strokeStyle = "#8a8f99";
     ctx.lineWidth = 2;
     ctx.strokeRect(1, 1, W - 2, H - 2);
   }
 
+  const hasTags = () => shared || myId != null || others.length > 0;
+
+  /** Środek robota na płótnie, jego promień i wysokość podpisu nad nim i pod nim. */
+  function tagSpot(pose) {
+    const [x, y] = toPx(pose.x, pose.y);
+    return { x, y, r: ROBOT.front * scale, above: y - 12 * scale, below: y + 12 * scale + 9 };
+  }
+
   /**
    * Podpisy robotów na wspólnej planszy. Przy całej klasie nie mieszczą się wszystkie w pełnej postaci, więc każdy szuka miejsca:
    * nad robotem, pod nim, potem to samo z krótszym tekstem. Podpis bez miejsca znika – robot pod spodem jest ważniejszy.
+   * spotOf(pozycja) – miejsce podpisu jak z tagSpot albo null (poza kadrem); view – widoczny kawałek płótna.
    */
-  function drawTags(ctx) {
-    const r = ROBOT.front * scale;
+  function drawTags(ctx, spotOf, view) {
     const me = myId == null ? null : run?.pose ?? arena.start;
-    const bodies = [...others, ...(me ? [me] : [])].map(p => { const [x, y] = toPx(p.x, p.y); return [x - r, y - r, x + r, y + r]; });
+    const bodies = [...others, ...(me ? [me] : [])].map(spotOf).filter(Boolean).map(({ x, y, r }) => [x - r, y - r, x + r, y + r]);
     const taken = [];
     const hits = (a, list, gap) => list.some(b => a[0] < b[2] + gap && a[2] > b[0] - gap && a[1] < b[3] + gap && a[3] > b[1] - gap);
     ctx.save();
     ctx.font = "600 12px system-ui, sans-serif";
     ctx.textAlign = "center";
     const put = (key, pose, texts, always = false) => {
-      const [rx, y] = toPx(pose.x, pose.y);
-      if (rx < offX - r || rx > offX + viewW + r || y < offY - r || y > offY + viewH + r) return;     // poza widokiem
+      const at = spotOf(pose);
+      if (!at || at.x < view.x - at.r || at.x > view.x + view.w + at.r || at.y < view.y - at.r || at.y > view.y + view.h + at.r) return;
       const spots = texts.flatMap(text => {
         const w = ctx.measureText(text).width + 10;
-        const x = Math.min(Math.max(rx, offX + w / 2 + 2), offX + viewW - w / 2 - 2);     // przy krawędzi podpis zostaje cały
-        const above = Math.max(offY + 18, y - 12 * scale), below = Math.min(offY + viewH - 6, y + 12 * scale + 9);
+        const x = Math.min(Math.max(at.x, view.x + w / 2 + 2), view.x + view.w - w / 2 - 2);     // przy krawędzi podpis zostaje cały
+        const above = Math.max(view.y + 18, at.above), below = Math.min(view.y + view.h - 6, at.below);
         return [above, below].map(base => ({ text, x, base, box: [x - w / 2, base - 13, x + w / 2, base + 4] }));
       });
       const last = tagSpots.get(key) ?? 0;
@@ -524,8 +607,7 @@ export function createArena({ canvas, props, tools, colorSelect, onChange, onRej
     ctx.restore();
   }
 
-  function drawBump(ctx, b) {
-    const [x, y] = toPx(b.x, b.y);
+  function drawBump(ctx, x, y) {
     ctx.save();
     ctx.strokeStyle = "#e53935";
     ctx.lineWidth = 2.5;
@@ -586,7 +668,7 @@ export function createArena({ canvas, props, tools, colorSelect, onChange, onRej
   }
 
   function startPan(e) {
-    if (!viewBar || !zoomed() || e.button) return;
+    if (!canPan || !zoomed() || e.button) return;
     try { canvas.setPointerCapture(e.pointerId); } catch { /* wskaźnik już nieaktywny */ }
     drag = { mode: "pan", x: e.clientX, y: e.clientY };
     canvas.style.cursor = "grabbing";
@@ -624,7 +706,7 @@ export function createArena({ canvas, props, tools, colorSelect, onChange, onRej
       return;
     }
     if (!drag) {
-      const empty = viewBar && zoomed() ? "grab" : "default";
+      const empty = canPan && zoomed() ? "grab" : "default";
       canvas.style.cursor = locked || taskMode ? empty : tool !== "select" ? "crosshair" : hitTest(x, y) ? "move" : empty;
       return;
     }
@@ -707,7 +789,7 @@ export function createArena({ canvas, props, tools, colorSelect, onChange, onRej
   canvas.addEventListener("keydown", e => {
     // Bez zaznaczonego elementu strzałki przesuwają widok; w trakcie jazdy to przyciski robota.
     const by = { ArrowLeft: [60, 0], ArrowRight: [-60, 0], ArrowUp: [0, 60], ArrowDown: [0, -60] }[e.key];
-    if (viewBar && by && !locked && !sel && !draft && zoomed()) {
+    if (canPan && by && !locked && !sel && !draft && zoomed()) {
       e.preventDefault();
       pan(...by);
       return;
@@ -767,7 +849,10 @@ export function createArena({ canvas, props, tools, colorSelect, onChange, onRej
     renderProps();
     draw();
   }
-  for (const b of tools.querySelectorAll("[data-tool]")) b.addEventListener("click", () => setTool(b.dataset.tool));
+  for (const b of tools.querySelectorAll("[data-tool]")) b.addEventListener("click", () => {
+    if (dim === "3d") setDim("2d");
+    setTool(b.dataset.tool);
+  });
 
   colorSelect.addEventListener("change", () => {
     const it = sel && sel.type !== "robot" && sel.type !== "start" ? item(sel) : null;
@@ -820,6 +905,11 @@ export function createArena({ canvas, props, tools, colorSelect, onChange, onRej
       title.textContent = "Plansza zadania";
       props.append(title, hint(`– tylko do podglądu (czujnik Quad RGB ${arena.quadMount === "front" ? "z przodu" : "pod spodem"}). ` +
         "Własna plansza wróci po zakończeniu zadania."));
+      return;
+    }
+    if (dim === "3d") {
+      title.textContent = "Widok 3D";
+      props.append(title, hint("jest do oglądania. Żeby zmienić planszę, wybierz narzędzie albo wróć do 2D."));
       return;
     }
     if (tool === "line") {
@@ -896,8 +986,10 @@ export function createArena({ canvas, props, tools, colorSelect, onChange, onRej
 
   window.addEventListener("resize", resize);
   new ResizeObserver(resize).observe(canvas.parentElement);
+  showDim();
   renderProps();
   resize();
+  if (!shared && memory.get(VIEW_KEY) === "3d") setDim("3d");
 
   return {
     get: () => clone(arena),
@@ -999,8 +1091,10 @@ export function createArena({ canvas, props, tools, colorSelect, onChange, onRej
       if (!run) return;
       const last = run.trail.at(-1);
       if (Math.hypot(st.pose.x - last[0], st.pose.y - last[1]) > 0.5) run.trail.push([st.pose.x, st.pose.y]);
-      Object.assign(run, { pose: st.pose, bumps: st.bumps, bumping: st.bumping, us: st.us, leds: st.leds, probes: st.probes });
+      Object.assign(run, { pose: st.pose, bumps: st.bumps, bumping: st.bumping, us: st.us, leds: st.leds, probes: st.probes, wheels: st.wheels, t: st.t });
       draw();
     },
+    /** Zmienił się ekran CyberPi (płótno screen). */
+    screenDrawn() { scene?.screenDrawn(); },
   };
 }

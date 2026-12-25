@@ -598,7 +598,7 @@ function setupPanel() {
 function setupArena() {
   arena = createArena({
     canvas: $("arena"), props: $("arena-props"), tools: $("arena-tools"), colorSelect: $("arena-color"),
-    viewBar: SHARED ? $("arena-view") : null,
+    viewBar: $("arena-view"), pan: SHARED, screen: $("cp-screen"),
   });
   const presets = $("arena-presets");
   ARENA_PRESETS.forEach((p, i) => presets.add(new Option(p.title, String(i))));
@@ -1109,6 +1109,11 @@ function renderQuad(probes) {
 }
 
 function drawScreen(screen) {
+  paintScreen(screen);
+  arena.screenDrawn();
+}
+
+function paintScreen(screen) {
   const canvas = $("cp-screen");
   const dpr = window.devicePixelRatio || 1;
   const px = 256 * dpr;

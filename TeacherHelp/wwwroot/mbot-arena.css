@@ -10,10 +10,22 @@
 }
 .arena-view { margin: 0 0 8px; }
 .arena-view .muted { font-size: .85rem; }
+.arena-view [hidden], .arena-wrap [hidden] { display: none; }
+.arena-sep { align-self: stretch; width: 1px; margin: 4px 4px; background: var(--border); }
+.arena-effects { display: inline-flex; gap: 6px; align-items: center; margin: 0 4px; font-size: .9rem; font-weight: 400; }
+.arena-effects input { width: auto; margin: 0; }
 .arena-color { display: flex; gap: 6px; align-items: center; margin-left: 6px; }
 .arena-wrap { display: flex; justify-content: center; }
 .arena-wrap canvas { display: block; border-radius: 6px; touch-action: none; }
 .arena-wrap canvas:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+/* Widok 3D (mbot-3d.js): scena, a na niej płótno z podpisami. Ciemne tło w obu motywach – jak w Szachach 3D. */
+.arena-3d {
+  position: relative; width: 100%; height: clamp(300px, 62vh, 760px); border-radius: 6px; cursor: grab;
+  background: radial-gradient(circle at 50% 35%, #3b404a, #1b1d22 80%);
+}
+.arena-3d.grabbed { cursor: grabbing; }
+.arena-3d canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.arena-3d canvas + canvas { pointer-events: none; }
 .arena-props { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin-top: 10px; min-height: 36px; font-size: .92rem; }
 .arena-field { display: inline-flex; gap: 4px; align-items: center; }
 .arena-field input {
