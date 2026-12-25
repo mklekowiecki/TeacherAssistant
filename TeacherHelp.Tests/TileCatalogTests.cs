@@ -23,6 +23,8 @@ public sealed class TileCatalogTests : IDisposable
         Assert.Contains(result.List.Tiles, t => t.Address == "https://pistacja.tv/");
         Assert.Contains(result.List.Tiles, t => t.Address == "https://wordwall.net/");
         Assert.Contains(result.List.Tiles, t => t.Address == "https://app.edtool.com/");
+        Assert.Contains(result.List.Tiles, t => t.Address == "https://whiteboard.fi/");
+        Assert.Contains(result.List.Tiles, t => t.Address == "https://learningapps.org/");
     }
 
     [Fact]

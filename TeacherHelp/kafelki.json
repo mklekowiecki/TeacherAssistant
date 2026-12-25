@@ -169,6 +169,22 @@
       "grupa": "materialy",
       "ikona": "edit",
       "kolor": "blue"
+    },
+    {
+      "nazwa": "Whiteboard.fi",
+      "adres": "https://whiteboard.fi/",
+      "opis": "Tablice online dla klasy: każdy uczeń pisze na swojej, a Ty widzisz wszystkie na żywo",
+      "grupa": "materialy",
+      "ikona": "edit",
+      "kolor": "teal"
+    },
+    {
+      "nazwa": "LearningApps",
+      "adres": "https://learningapps.org/",
+      "opis": "Bezpłatne ćwiczenia interaktywne, gotowe i własne: łączenie w pary, grupowanie, oś liczbowa, krzyżówki, quizy",
+      "grupa": "materialy",
+      "ikona": "puzzle",
+      "kolor": "green"
     }
   ]
 }
