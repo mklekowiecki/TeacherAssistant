@@ -1,5 +1,8 @@
 # Symulator mBot2 (Python) – specyfikacja
 
+**Od 2026-12-25 to wersja dla jednej osoby, pod adresem `/mbot-solo`.** Pod `/mbot` jest wspólna plansza (`mbot2-wspolna-plansza.md`),
+która używa tego samego edytora i symulatora.
+
 Status: etap 1 wdrożony (2026-12-10) – strona `/mbot` (`mbot.html`, `mbot.js`, `mbot.css`), sprawdzarka
 `mbot-check.py` (Pyodide), opis funkcji `mbot-api.json`, kafelek „mBot2 – Python” w panelu nauczyciela.
 Etap 2 wdrożony (2026-12-10) – uruchamianie programu w czasie wirtualnym (`mbot-run.py`) i panel CyberPi

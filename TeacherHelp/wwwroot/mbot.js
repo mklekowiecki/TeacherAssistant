@@ -2,8 +2,12 @@
 // i uruchamianie programu na symulowanym CyberPi (ekran, diody, przyciski, koła – etap 2).
 // Sprawdzanie robi mbot-check.py, uruchamianie mbot-run.py – oba w przeglądarce przez Pyodide (lib/pyodide, bez internetu).
 // Opis funkcji robota – jedno źródło: mbot-api.json (ściąga, podpowiedzi po kropce, pasek z opisem i analiza).
-// Program ucznia zapisuje się w przeglądarce (localStorage), więc odświeżenie strony go nie gubi.
+// Program ucznia zapisuje się w przeglądarce (localStorage), więc odświeżenie strony go nie gubi. Ten sam program widać
+// na wspólnej planszy (/mbot) i w wersji dla jednej osoby (/mbot-solo).
 import { createArena, PRESETS as ARENA_PRESETS } from "./mbot-arena.js";
+import { robotLabel } from "./mbot-layout.js";
+import { SHARED, backgroundTicker, connectBoards, session } from "./mbot-shared.js";
+import { fromServer, realScore, screenScore, showText } from "./mbot-show.js";
 import { CyberPiLink } from "./mbot-upload.js";
 
 const STORAGE_KEY = "mbot.code";
@@ -429,8 +433,10 @@ async function loadPython() {
     const ns = pyodide.globals.get("dict")();
     pyodide.runPython(runtime, { globals: ns });
     sim = { start: ns.get("sim_start"), runUntil: ns.get("sim_run_until"), input: ns.get("sim_input"), stop: ns.get("sim_stop"),
+      others: ns.get("sim_others"), arena: ns.get("sim_arena"),
       checkVariant: ns.get("sim_check_variant") };
-    $("run").disabled = false;
+    updateShowButtons();
+    if (submitted) board?.setReady(true);          // przed wczytaniem Pythona program i tak by nie ruszył
     $("check-task").disabled = $("task-check").disabled = false;
     status.textContent = "Python gotowy";
     status.className = "py-status ready";
@@ -592,6 +598,7 @@ function setupPanel() {
 function setupArena() {
   arena = createArena({
     canvas: $("arena"), props: $("arena-props"), tools: $("arena-tools"), colorSelect: $("arena-color"),
+    viewBar: SHARED ? $("arena-view") : null,
   });
   const presets = $("arena-presets");
   ARENA_PRESETS.forEach((p, i) => presets.add(new Option(p.title, String(i))));
@@ -640,15 +647,35 @@ function pressButton(name, down) {
   simInput({ button: name, down });
 }
 
-function startRun() {
-  if (!sim || run || checking) return;
+/** Sprawdza kod; przy błędach mówi, co poprawić, i zwraca false. */
+function codeIsClean() {
   runCheck();
   const errors = lastResults.filter(r => r.level === "error");
-  if (errors.length) {
-    window.ui.toast(`Najpierw popraw ${errors.length} ${plural(errors.length, "błąd", "błędy", "błędów")} w kodzie`, "error");
-    $("results").scrollIntoView({ behavior: "smooth", block: "nearest" });
-    return;
+  if (!errors.length) return true;
+  window.ui.toast(`Najpierw popraw ${errors.length} ${plural(errors.length, "błąd", "błędy", "błędów")} w kodzie`, "error");
+  $("results").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  return false;
+}
+
+function startRun() {
+  if (!sim || run || checking || show || !codeIsClean()) return;
+  if (SHARED) {
+    if (!board?.joined) {
+      window.ui.toast("Nie masz jeszcze miejsca na wspólnej planszy", "error");
+      return;
+    }
+    const blocker = board.blockedBy();
+    if (blocker) {
+      window.ui.toast(`Na Twoim starcie stoi ${robotLabel(blocker)} – poczekaj, aż odjedzie`, "error");
+      return;
+    }
+    clearTimeout(homeTimer);
   }
+  launch(editor.getValue());
+}
+
+/** Uruchamia program; inShow – pokaz: programu nie zatrzymuje uczeń, a robot zostaje tam, gdzie skończył. */
+function launch(code, inShow = false) {
   clearCrash();
   showTab("tab-sim");
   if (simSettings.sound) {
@@ -658,17 +685,21 @@ function startRun() {
     seed: Math.floor(Math.random() * 1e9),
     inputs: { brightness: simSettings.brightness, loudness: simSettings.loudness },
     arena: arena.get(),
+    countPoints: SHARED,
   };
-  const res = JSON.parse(sim.start(editor.getValue(), JSON.stringify(api), JSON.stringify(cfg)));
-  logLine({ t: 0, kind: "sys", text: "▶ Start programu" });
+  const res = JSON.parse(sim.start(code, JSON.stringify(api), JSON.stringify(cfg)));
+  logLine({ t: 0, kind: "sys", text: inShow ? "▶ Pokaz: start zgłoszonego programu" : "▶ Start programu" });
+  const inEditor = code === editor.getValue();    // w pokazie jedzie zgłoszona wersja – linie mogą się nie zgadzać z edytorem
   if (!res.ok) {
-    showCrash(res.error);
+    showCrash(res.error, inEditor);
     setState("error");
     return;
   }
-  run = { target: 0, last: performance.now(), raf: 0, usShown: 0 };
+  run = { target: 0, last: performance.now(), raf: 0, usShown: 0, inEditor, show: inShow ? show.number : null, resultAt: 0 };
+  othersChanged = SHARED;
   arena.setLocked(true);
   arena.startRun();
+  if (SHARED && !inShow && arena.viewMode === "free") arena.setView("me");     // uczeń oglądał inne miejsce, a teraz jedzie jego robot
   $("st-us").textContent = "–";
   document.querySelector(".mbot-arena").scrollIntoView({ behavior: "smooth", block: "nearest" });
   lastToneId = 0;
@@ -676,9 +707,10 @@ function startRun() {
   for (const b of document.querySelectorAll(".cyberpi button.down-now")) b.classList.remove("down-now");
   editor.setOption("readOnly", true);
   $("editor").classList.add("running");
-  $("run").hidden = true;
-  $("stop").hidden = false;
-  $("stop").focus({ preventScroll: true });
+  $("run").hidden = !inShow;
+  $("stop").hidden = inShow;
+  if (inShow) document.activeElement?.blur();     // klawisze A, B i strzałki dla robota, a nie dla edytora
+  else $("stop").focus({ preventScroll: true });
   run.raf = requestAnimationFrame(frame);
 }
 
@@ -687,9 +719,13 @@ function frame(now) {
   // Symulacja jest dokładna przy każdym kroku; limit 1 s tylko po powrocie z karty w tle (bez dużego skoku czasu).
   const real = Math.min((now - run.last) / 1000, 1);
   run.last = now;
-  run.target += real * simSettings.speed;
+  run.target += real * (SHARED ? 1 : simSettings.speed);     // na wspólnej planszy czas jest jeden dla wszystkich
   let st;
   try {
+    if (othersChanged) {
+      othersChanged = false;
+      sim.others(JSON.stringify(otherRobots.map(o => ({ name: o.name ?? `nr ${o.id}`, x: o.x, y: o.y, heading: o.heading }))));
+    }
     st = JSON.parse(sim.runUntil(run.target));
   } catch (e) {
     console.error(e);
@@ -698,9 +734,12 @@ function frame(now) {
     return;
   }
   render(st);
+  lastPose = st.pose;
+  board?.send(lastPose);
   const motorsOn = st.wheels[0] !== 0 || st.wheels[1] !== 0;
+  trackResult(st, st.status === "error" || st.status === "finished");
   if (st.status === "error") {
-    showCrash(st.error);
+    showCrash(st.error, run.inEditor);
     endRun();
   } else if (st.status === "finished" && !motorsOn) {
     const end = st.endT ?? st.t;
@@ -720,6 +759,7 @@ function stopRun(text) {
   sim.stop();
   const st = JSON.parse(sim.runUntil(run.target));
   render(st);
+  trackResult(st, true);
   setState("stopped");
   logLine({ t: st.t, kind: "sys", text: `■ ${text} po ${fmtTime(st.t)}` });
   endRun();
@@ -737,6 +777,277 @@ function endRun() {
   $("run").hidden = false;
   $("stop").hidden = true;
   $("run").focus({ preventScroll: true });
+  if (board?.joined && lastPose) {
+    board.send(lastPose, true);
+    if (!show) homeTimer = setTimeout(goHome, HOME_DELAY_MS);      // po pokazie roboty zostają, żeby obejrzeć wynik
+  }
+}
+
+// ---------- wspólna plansza (/mbot, mbot-shared.js) ----------
+
+const HOME_DELAY_MS = 2500;    // tyle robot stoi tam, gdzie skończył, zanim wróci na start
+let board = null;
+let otherRobots = [];
+let othersChanged = false;     // symulator nie zna jeszcze najnowszych pozycji
+let lastPose = null;           // null – robot stoi na starcie
+let homeTimer = 0;
+const READY_KEY = "mbot.ready";
+let submitted = null;          // program zgłoszony do pokazu { board, code, at } – tylko w tej karcie (sessionStorage)
+let show = null;               // pokaz (mbot-show.js) z polami program – co ma ruszyć, started
+const RESULT_KEY = "mbot.result";
+const RESULT_MS = 500;
+let result = null;             // wynik naszego robota w ostatnim pokazie { board, show – numer, robot, real }, też w sessionStorage
+
+function goHome() {
+  if (run || !board.joined) return;
+  if (board.blockedBy()) {     // ktoś stoi na naszym starcie – wrócimy, gdy odjedzie
+    homeTimer = setTimeout(goHome, 500);
+    return;
+  }
+  lastPose = null;
+  arena.goHome();
+  board.send(board.start, true);
+}
+
+// Pokaz: nauczyciel uruchamia naraz zgłoszone programy. Uczeń może dalej poprawiać kod, a pojedzie wersja, którą zgłosił.
+
+function setSubmitted(value) {
+  submitted = value;
+  session.set(READY_KEY, value);
+  renderReady();
+}
+
+function submitProgram() {
+  if (!sim || !board?.joined) return;
+  if (!editor.getValue().trim()) return window.ui.toast("Program jest pusty", "error");
+  if (!codeIsClean()) return;
+  setSubmitted({ board: board.code, code: editor.getValue(), at: new Date().toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" }) });
+  board.setReady(true);
+}
+
+function renderReady() {
+  if (!SHARED) return;
+  const changed = submitted && submitted.code !== editor.getValue();
+  $("ready").hidden = !board?.joined || (submitted && !changed);
+  $("ready").textContent = submitted ? "✓ Zgłoś nową wersję" : "✓ Gotowe do pokazu";
+  $("ready-note").hidden = !board?.joined || !submitted;
+  $("ready-note").classList.toggle("changed", !!changed);
+  $("ready-text").textContent = changed
+    ? `W pokazie pojedzie wersja zgłoszona o ${submitted.at}, a nie ta z edytora.`
+    : `Ten program jest zgłoszony do pokazu (${submitted?.at}).`;
+}
+
+function updateShowButtons() {
+  $("run").disabled = !sim || !!show;
+  $("run").title = show ? "W czasie pokazu programy uruchamia nauczyciel" : "Uruchom program w symulatorze (najpierw sprawdza kod)";
+  $("ready").disabled = !sim;
+}
+
+function renderShow() {
+  const banner = $("show-banner");
+  banner.hidden = !show;
+  if (!show) return;
+  const note = show.finished ? "Roboty stoją tam, gdzie skończyły – poczekaj na nauczyciela."
+    : !show.program ? "Twój robot stoi na starcie, bo program nie był zgłoszony."
+    : show.started && !run ? "Twój program już się skończył." : "";
+  const text = `${showText(show)}${note ? ` · ${note}` : ""}`;
+  if (banner.textContent !== text) banner.textContent = text;
+}
+
+function setResult(value) {
+  result = value;
+  session.set(RESULT_KEY, value);
+  renderResult();
+}
+
+/** W pokazie: co robot ma na ekranie i ile pól zaliczył naprawdę. Klasa zobaczy tylko to pierwsze, porównanie – uczeń i nauczyciel. */
+function trackResult(st, now = false) {
+  if (!run?.show || (!now && performance.now() - run.resultAt < RESULT_MS)) return;
+  run.resultAt = performance.now();
+  const robot = screenScore(st.screen);
+  const { quadMount, zones, lines } = arena.get();
+  const real = quadMount === "front" || !(zones.length + lines.length) ? null : realScore(st.points, robot);
+  if (result && result.show === run.show && result.robot === robot && result.real === real) return;
+  setResult({ board: board.code, show: run.show, robot, real });
+  board.setResult(result);
+}
+
+/** Porównanie po pokazie; zostaje także w ćwiczeniach, aż zacznie się następny pokaz – wtedy uczeń poprawia program. */
+function renderResult() {
+  const el = $("show-result");
+  const mine = result && board?.joined && result.board === board.code && (!show || (show.finished && show.number === result.show));
+  el.hidden = !mine || (result.robot === null && result.real === null);
+  if (el.hidden) return;
+  const { robot, real } = result;
+  el.classList.toggle("differs", real !== null && robot !== real);
+  el.textContent = (show ? "" : "Ostatni pokaz: ") + (
+    robot === null ? `na ekranie Twojego robota nie ma wyniku (np. „Punkty: 5” albo samej liczby), a aplikacja policzyła ${real} pkt.`
+    : real === null ? `Twój robot podał ${robot} pkt.`
+    : robot === real ? `Twój robot podał ${robot} pkt i aplikacja policzyła tyle samo.`
+    : `Twój robot podał ${robot} pkt, a aplikacja policzyła ${real}. Punkt należy się za wjazd na pole w innym kolorze niż ostatnio zaliczone.`)
+    + (real !== null && robot !== real ? " To porównanie widzicie tylko Ty i nauczyciel." : "");
+  if (show) el.textContent = el.textContent[0].toUpperCase() + el.textContent.slice(1);
+}
+
+/** Pokaz się zaczął, skończył (finished) albo wracamy do ćwiczeń (null). */
+function setShow(next) {
+  const inShow = !!show;
+  show = fromServer(next);
+  if (!inShow || !show) arena.setView(show ? "all" : "me");      // w pokazie patrzymy na całość; potem uczeń może zmienić
+  if (show?.finished) {
+    if (run) stopRun("Koniec pokazu – program zatrzymany");
+  } else {
+    if (run) stopRun(show ? "Zaczyna się pokaz – program zatrzymany" : "Pokaz odwołany – program zatrzymany");
+    clearTimeout(homeTimer);
+    lastPose = null;
+    arena.goHome();
+    board?.send(board.start, true);
+    if (show) {
+      setResult(null);
+      show.program = submitted?.code;
+      document.querySelector(".mbot-arena").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }
+  updateShowButtons();
+  renderShow();
+  renderResult();
+}
+
+/** Co 50 ms: start zgłoszonego programu po odliczaniu i napis z czasem. */
+function showTick() {
+  if (!show) return;
+  if (!show.finished && show.program && !show.started && sim && performance.now() >= show.startAt) {
+    show.started = true;
+    launch(show.program, true);
+  }
+  renderShow();
+}
+
+/** Zamiast planszy: tekst i przyciski [{ text, info, disabled, onClick }]; null – pokaż planszę. names – lista imion w kolumnach. */
+function showBoardPick(text, choices = [], names = false) {
+  const nowToChoose = choices.length > 0 && ($("board-pick").hidden || !$("board-list").children.length);
+  $("board-pick").hidden = text === null;
+  for (const el of [document.querySelector(".arena-wrap"), $("arena-view"), $("arena-props"), $("arena-trail").parentElement]) el.hidden = text !== null;
+  $("board-pick-text").textContent = text ?? "";
+  $("board-list").classList.toggle("board-names", names);
+  $("board-list").replaceChildren(...choices.map(c => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.disabled = !!c.disabled;
+    const label = document.createElement("span");
+    label.textContent = c.text;
+    btn.append(label);
+    if (c.info) {
+      const info = document.createElement("small");
+      info.textContent = c.info;
+      btn.append(info);
+    }
+    btn.addEventListener("click", c.onClick);
+    return btn;
+  }));
+  // Plansza jest pod edytorem – bez wyboru uczeń nie wejdzie, więc pokazujemy ją od razu (ale nie przy każdej zmianie listy).
+  if (nowToChoose) document.querySelector(".mbot-arena").scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+/** Bez planszy od nauczyciela można pracować na własnej (program jest ten sam). */
+const SOLO_CHOICE = { text: "Pracuj samodzielnie", info: "wersja dla jednej osoby: własna plansza i zadania", onClick: () => { location.href = "mbot-solo"; } };
+
+function setupSolo() {
+  document.querySelector("header h1").textContent = document.title = "mBot2 – Python dla jednej osoby";
+  setupTasks();
+}
+
+async function setupShared() {
+  $("tab-task").hidden = true;
+  $("arena-tools").hidden = true;        // planszę układa nauczyciel
+  $("arena-title").textContent = "Wspólna plansza";
+  $("speed").hidden = true;              // czas jest jeden dla wszystkich
+  submitted = session.get(READY_KEY);
+  result = session.get(RESULT_KEY);
+  $("ready").addEventListener("click", submitProgram);
+  $("unready").addEventListener("click", () => { setSubmitted(null); board.setReady(false); });
+  const chip = $("shared-status");
+  chip.hidden = false;
+  const status = (text, state) => { chip.textContent = text; chip.className = `py-status ${state}`; };
+  const halt = why => {
+    if (run) stopRun(why);
+    clearTimeout(homeTimer);
+    lastPose = null;
+  };
+  status("Łączę z serwerem…", "loading");
+  showBoardPick("Łączę z serwerem…");
+  $("board-change").addEventListener("click", () => board.change());
+  try {
+    board = await connectBoards({
+      onWait: text => showBoardPick(text, [SOLO_CHOICE]),
+      onPick: boards => showBoardPick("Wybierz planszę:", boards.map(b => {
+        const full = b.robots >= b.places;
+        return { text: b.name, info: full ? "brak wolnych miejsc" : `roboty: ${b.robots} z ${b.places}`, disabled: full, onClick: () => board.join(b.code) };
+      })),
+      onNames: (b, students) => showBoardPick(`${b.name} – wybierz siebie z listy:`, [
+        ...students.map(s => ({ text: s.label, info: s.taken ? "już na planszy" : "", disabled: s.taken, onClick: () => board.pickName(s.id) })),
+        { text: "Nie ma mnie na liście", info: "robot będzie miał sam numer", onClick: () => board.pickName() },
+      ], true),
+      onJoin: a => {
+        halt("Nowe wejście na planszę – program zatrzymany");
+        showBoardPick(null);
+        arena.showTaskArena(a);
+      },
+      onLayout: (a, reset) => {
+        if (reset && run) window.ui.toast("Nauczyciel przywrócił roboty na start");
+        if (reset) halt("Nauczyciel przywrócił roboty na start – program zatrzymany");
+        arena.changeArena(a);
+        if (run) sim.arena(JSON.stringify(a));
+        else if (!lastPose) {          // robot czeka na starcie – jedzie za nim na nowe miejsce
+          arena.goHome();
+          board.send(board.start, true);
+        }
+      },
+      isReady: code => {
+        if (submitted && submitted.board !== code) setSubmitted(null);      // zgłoszenie dotyczy tamtej planszy
+        return !!submitted && !!sim;
+      },
+      lastResult: code => result?.board === code ? result : null,
+      onShow: setShow,
+      onLeave: (why, removed) => {
+        halt("Plansza zamknięta – program zatrzymany");
+        if (removed) { setSubmitted(null); setResult(null); }
+        show = null;
+        renderShow();
+        updateShowButtons();
+        renderResult();
+        otherRobots = [];
+        arena.setOthers(null, []);
+        if (why) window.ui.toast(why, "error");
+      },
+      onRobots: (id, list, name, points) => {
+        otherRobots = list;
+        othersChanged = true;
+        arena.setOthers(id, list, name, points);
+      },
+      onReset: () => {
+        window.ui.toast("Nauczyciel przywrócił Twojego robota na start");
+        halt("Nauczyciel przywrócił robota na start – program zatrzymany");
+        arena.goHome();
+        board.send(board.start, true);
+      },
+      onStatus: (text, state) => { status(text, state); renderReady(); },
+      onList: canChange => { $("board-change").hidden = !canChange; },
+    });
+  } catch (e) {
+    console.error(e);
+    status("Brak połączenia z serwerem – odśwież stronę", "failed");
+    showBoardPick("Nie udało się połączyć z serwerem. Odśwież stronę.", [SOLO_CHOICE]);
+    return;
+  }
+  renderReady();
+  renderResult();
+  backgroundTicker(() => {
+    showTick();
+    if (!run || performance.now() - run.last < 100) return;
+    cancelAnimationFrame(run.raf);
+    frame(performance.now());
+  });
 }
 
 function fmtTime(t) {
@@ -779,7 +1090,7 @@ function render(st) {
     lastToneId = st.tone.id;
     playTone(st.tone);
   }
-  setRunLines(st.status === "running" ? st.lines : []);
+  setRunLines(st.status === "running" && run?.inEditor !== false ? st.lines : []);
 }
 
 function renderQuad(probes) {
@@ -852,8 +1163,12 @@ function setRunLines(lines) {
   runLineMarks.key = key;
 }
 
-function showCrash(error) {
+function showCrash(error, inEditor = true) {
   if (!error) return;
+  if (!inEditor) {
+    window.ui.toast(error.line ? `Błąd w zgłoszonym programie, linia ${error.line} – szczegóły w „Komunikatach programu”` : error.text, "error");
+    return;
+  }
   if (error.line) {
     crashLine = error.line - 1;
     editor.addLineClass(crashLine, "background", "mbot-line-crash");
@@ -916,6 +1231,7 @@ async function init() {
     clearCrash();
     try { localStorage.setItem(STORAGE_KEY, editor.getValue()); } catch { /* tryb prywatny */ }
     scheduleCheck();
+    renderReady();
   });
   editor.on("cursorActivity", updateSignature);
 
@@ -925,7 +1241,7 @@ async function init() {
     const ex = EXAMPLES[Number(sel.value)];
     sel.value = "";
     if (!ex || !(await replaceCode(ex.code, `przykład „${ex.title}”`))) return;
-    if (task) return;     // w trakcie zadania plansza należy do zadania
+    if (task || SHARED) return;     // plansza należy do zadania albo do całej klasy
     const preset = ARENA_PRESETS.find(p => p.title === ex.arena);
     if (preset && await window.ui.confirm(`Do tego przykładu pasuje plansza „${preset.title}”.\nWczytać ją? Obecna plansza zniknie.`,
       { yes: "Wczytaj planszę", no: "Zostaw moją" })) arena.set(preset.arena);
@@ -945,7 +1261,8 @@ async function init() {
 
   renderHelp();
   setupPanel();
-  setupTasks();
+  if (SHARED) setupShared();
+  else setupSolo();
   updateSignature();
   loadPython();
 }

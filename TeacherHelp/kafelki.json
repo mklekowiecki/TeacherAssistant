@@ -60,12 +60,12 @@
     {
       "nazwa": "mBot2 – Python",
       "adres": "#mbot",
-      "opis": "Edytor Pythona dla mBot2: sprawdzanie kodu, symulator robota na planszy z przeszkodami, podpowiedzi i ściąga funkcji",
+      "opis": "Roboty całej klasy na wspólnej planszy: każdy uczeń programuje swojego w Pythonie i widzi ruchy innych; jest też wersja dla jednej osoby",
       "grupa": "cwiczenia",
       "przedmioty": ["informatyka"],
       "ikona": "mbot",
       "kolor": "teal",
-      "uwagi": "Działa bez sesji – wystarczy podać adres"
+      "uwagi": "Najpierw dodaj planszę dla klasy"
     },
     {
       "nazwa": "Stała Kaprekara",

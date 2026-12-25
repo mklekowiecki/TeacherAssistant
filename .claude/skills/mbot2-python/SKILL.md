@@ -101,7 +101,7 @@ i uwagi. Dobierz sytuację do zadania:
 | `--zone green@50` | kolorowe pole na podłodze, środek 50 cm przed czujnikiem pod spodem |
 | `--line` | owalna czarna linia, robot stoi na niej |
 | `--front` | czujnik Quad RGB zamontowany z przodu |
-| `--arena plansza.json` | plansza zapisana na stronie `/mbot` |
+| `--arena plansza.json` | plansza zapisana na stronie `/mbot-solo` |
 | `--task linia` | gotowe zadanie z oceną, samo naciska A po 0,5 s (`--list-tasks` wypisuje nazwy) |
 | `--time 30` | ile sekund symulować |
 
