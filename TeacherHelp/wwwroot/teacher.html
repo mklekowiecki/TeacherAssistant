@@ -9,6 +9,7 @@
   <script type="importmap">{ "imports": { "three": "./lib/three/three.module.js" } }</script>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="zamek-komunikat.css">
+  <link rel="stylesheet" href="mbot-arena.css">
 </head>
 <body>
   <!-- Ikony kafelków (kształty wg Lucide, licencja ISC). Użycie: <svg><use href="#i-..."/></svg> -->
@@ -539,18 +540,114 @@
 
     <!-- Aplikacja: mBot2 – Python -->
     <section id="app-mbot" class="hidden">
+      <div id="mbot-list">
+      <div class="card mbot-boards-card">
+        <h2>Wspólne plansze</h2>
+        <p class="muted">Uczniowie wchodzą na <code id="mbot-address"></code>, piszą program w Pythonie i każdy steruje swoim robotem,
+          a pozostałe widzi na planszy i czujnikiem odległości. Strona sprawdza kod po polsku i podpowiada funkcje, a program zostaje
+          w przeglądarce ucznia. Przy jednej planszy uczniowie wchodzą bez pytania, przy kilku wybierają; link z kodem prowadzi prosto
+          na daną planszę. Każda plansza ma własny układ, który zmieniasz także w trakcie jazdy.</p>
+        <div id="mbot-boards-error" class="error"></div>
+        <p id="mbot-boards-empty" class="muted hidden">Nie ma jeszcze żadnej planszy – dodaj pierwszą poniżej.</p>
+        <div class="room-tiles">
+          <div id="mbot-boards" class="room-tiles-list"></div>
+          <form id="mbot-board-form" class="room-tile room-tile-new">
+            <span class="app-icon" aria-hidden="true"><svg><use href="#i-plus"/></svg></span>
+            <label for="mbot-board-name" class="room-tile-name">Nowa plansza</label>
+            <input id="mbot-board-name" maxlength="60" placeholder="np. 7b – grupa A" required autocomplete="off">
+            <select id="mbot-board-class" aria-label="Lista klasy dla nowej planszy"></select>
+            <select id="mbot-board-scenario" aria-label="Scenariusz nowej planszy"></select>
+            <button type="submit">Dodaj planszę</button>
+          </form>
+        </div>
+        <div id="mbot-all" class="mbot-row hidden">
+          <label for="mbot-all-scenario">Ten sam scenariusz na wszystkich planszach:</label>
+          <select id="mbot-all-scenario"></select>
+          <button id="mbot-all-load" type="button" class="secondary">Wczytaj wszędzie</button>
+        </div>
+      </div>
       <div class="card circuit-info">
-        <p>Edytor działa w całości w przeglądarce ucznia – nie trzeba rozpoczynać sesji ani mieć robota.
-          Uczeń pisze program w Pythonie, a strona na bieżąco pokazuje błędy po polsku (literówki w nazwach funkcji,
-          brakujące importy, złe argumenty, wcięcia) i podpowiada funkcje mBot2, CyberPi i czujników.
-          Przycisk „Uruchom” wykonuje program na symulowanym CyberPi
-          (ekran, diody, przyciski A/B i joystick) i pokazuje jazdę robota na planszy z przeszkodami, które
-          można rysować myszą (także kolorowe), razem z liniami z taśmy i kolorowymi polami; ultradźwięki i czujnik
-          Quad RGB (pod spodem albo z przodu) czytają z planszy, zderzenia są zaznaczane. Zadania ze sprawdzaniem: program
-          jest uruchamiany na kilku wariantach planszy, uczeń dostaje ✅/❌ z powodem; własne zadania – plik .json
-          (opis w docs/mbot2-symulator.md). Gotowy kod kopiuje do mBlocka.</p>
-        <p class="muted">Program zapisuje się w przeglądarce ucznia. Pierwsze otwarcie wczytuje Pythona (ok. 13 MB z tego serwera), potem idzie szybciej.</p>
-        <a href="mbot" target="_blank" rel="noopener" class="button-link">Otwórz edytor</a>
+        <h2>Wersja dla jednej osoby</h2>
+        <p>Pod adresem <code id="mbot-solo-address"></code> uczeń pracuje sam, bez planszy od nauczyciela: rysuje własną planszę
+          (przeszkody, linie z taśmy, kolorowe pola), zmienia szybkość symulacji i rozwiązuje zadania ze sprawdzaniem na kilku
+          wariantach planszy (własne zadania – plik .json, opis w docs/mbot2-symulator.md). Program jest ten sam co na wspólnej planszy,
+          jeśli to ta sama przeglądarka.</p>
+        <a href="mbot-solo" target="_blank" rel="noopener" class="button-link secondary-link">Otwórz wersję dla jednej osoby</a>
+      </div>
+      </div>
+      <div id="mbot-editor" class="card hidden">
+        <div class="mbot-row">
+          <button id="mbot-editor-back" type="button" class="secondary">← Plansze</button>
+          <h2 id="mbot-editor-name"></h2>
+          <span id="mbot-editor-robots" class="muted" role="status"></span>
+          <span class="spacer"></span>
+          <button id="mbot-reset" type="button" title="Zatrzymuje programy i odstawia wszystkie roboty na miejsca startowe">Wszyscy na start</button>
+        </div>
+        <div class="mbot-row mbot-show">
+          <strong id="mbot-show-state" role="timer"></strong>
+          <span class="spacer"></span>
+          <label id="mbot-show-time-label">Czas <select id="mbot-show-time">
+            <option value="30">30 s</option>
+            <option value="60">1 min</option>
+            <option value="120" selected>2 min</option>
+            <option value="180">3 min</option>
+            <option value="300">5 min</option>
+            <option value="600">10 min</option>
+          </select></label>
+          <button id="mbot-show-start" type="button" title="Uruchamia naraz wszystkie zgłoszone programy">▶ Zacznij pokaz</button>
+          <button id="mbot-show-stop" type="button" class="danger solid hidden" title="Programy stają, a roboty zostają tam, gdzie są">■ Zakończ pokaz</button>
+        </div>
+        <div class="arena-head">
+          <div id="mbot-tools" class="arena-tools" role="toolbar" aria-label="Narzędzia planszy">
+            <button type="button" class="secondary" data-tool="select" aria-pressed="true" title="Kliknij i przeciągnij przeszkodę, pole albo miejsce startowe">Zaznacz / przesuń</button>
+            <button type="button" class="secondary" data-tool="rect" aria-pressed="false" title="Przeciągnij na planszy, żeby narysować prostokąt">+ Ściana / pudełko</button>
+            <button type="button" class="secondary" data-tool="circle" aria-pressed="false" title="Kliknij środek i przeciągnij, żeby ustawić promień">+ Walec</button>
+            <button type="button" class="secondary" data-tool="zone" aria-pressed="false" title="Kolorowe pole na podłodze, np. za punkty">+ Pole</button>
+            <button type="button" class="secondary" data-tool="line" aria-pressed="false" title="Linia z taśmy na podłodze: kliknij początek, a potem koniec">+ Linia</button>
+            <button type="button" class="secondary" data-tool="start" aria-pressed="false" title="Kliknij na planszy, gdzie ma startować następny robot">+ Miejsce robota</button>
+            <label class="arena-color">Kolor <select id="mbot-color" aria-label="Kolor elementu"></select></label>
+          </div>
+        </div>
+        <div class="mbot-view">
+          <div>
+            <div id="mbot-view" class="arena-tools arena-view" role="group" aria-label="Widok planszy">
+              <button type="button" class="secondary" data-view="all" aria-pressed="true">Cała plansza</button>
+              <button type="button" class="secondary" data-view="out" aria-label="Oddal" title="Oddal (Ctrl i kółko myszy)">−</button>
+              <button type="button" class="secondary" data-view="in" aria-label="Przybliż" title="Przybliż (Ctrl i kółko myszy)">+</button>
+              <span class="muted">po przybliżeniu przeciągnij za puste miejsce</span>
+            </div>
+            <div class="arena-wrap"><canvas id="mbot-canvas" tabindex="0" aria-label="Wspólna plansza z robotami uczniów (widok z góry)"></canvas></div>
+            <div id="mbot-props" class="arena-props"></div>
+          </div>
+          <section class="mbot-people" aria-labelledby="mbot-people-title">
+            <h3 id="mbot-people-title">Uczniowie</h3>
+            <label class="mbot-class">Lista klasy <select id="mbot-class"></select></label>
+            <p id="mbot-class-hint" class="muted hidden">Nie ma jeszcze żadnej klasy. <a href="#zamek/klasa/nowa">Dodaj klasę</a> w Zamku szyfrowym – lista jest wspólna.</p>
+            <div class="mbot-people-actions">
+              <button id="mbot-people-reset" type="button" title="Zatrzymuje programy zaznaczonych i odstawia ich roboty na start">Na start</button>
+              <button id="mbot-people-remove" type="button" class="secondary" title="Robot znika, a uczeń wybiera siebie od nowa – np. gdy ktoś kliknął cudze imię">Zdejmij z planszy</button>
+            </div>
+            <label id="mbot-compare-label" class="mbot-compare hidden" title="Obok wyniku z ekranu robota pokazuje, ile pól zaliczył według symulatora">
+              <input id="mbot-compare" type="checkbox"> <span>Porównaj z liczeniem aplikacji <small>nie włączaj na projektorze</small></span></label>
+            <p id="mbot-compare-sum" class="muted hidden" role="status"></p>
+            <ul id="mbot-people"></ul>
+          </section>
+        </div>
+        <form id="mbot-arrange" class="mbot-row">
+          <label for="mbot-arrange-kind">Rozstaw roboty:</label>
+          <select id="mbot-arrange-kind"></select>
+          <label>miejsc <input id="mbot-arrange-count" type="number" min="1" max="40" required></label>
+          <button type="submit" class="secondary">Rozstaw</button>
+        </form>
+        <div class="mbot-row">
+          <label for="mbot-scenario">Scenariusz:</label>
+          <select id="mbot-scenario"></select>
+          <button id="mbot-scenario-load" type="button" class="secondary">Wczytaj na tę planszę</button>
+          <button id="mbot-scenario-save" type="button" class="secondary">Zapisz obecny układ jako…</button>
+          <button id="mbot-scenario-delete" type="button" class="danger">Usuń scenariusz</button>
+        </div>
+        <p class="muted">Niebieskie miejsca startowe należą do tej planszy, pomarańczowe roboty to uczniowie na żywo. Zmiana układu od razu
+          trafia do uczniów na tej planszy; roboty w trakcie jazdy jadą dalej.</p>
       </div>
     </section>
 

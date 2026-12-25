@@ -64,6 +64,11 @@ builder.Services.AddHostedService<ChessGameNotifier>();
 // Zegar szachowy: domyślne tempo od nauczyciela (szachy/zegar.json) i pilnowanie końca czasu.
 builder.Services.AddSingleton(new ChessClockStore(Path.Combine(savesPath, "szachy")));
 builder.Services.AddHostedService<ChessClockWatcher>();
+// mBot2 – wspólne plansze (/mbot): lista w mbot/plansze.json, pozycje robotów tylko w pamięci, rozsyłane 20 razy na sekundę.
+builder.Services.AddSingleton(sp => new MbotBoards(Path.Combine(savesPath, "mbot"), sp.GetRequiredService<TimeProvider>(),
+    sp.GetRequiredService<DoorLockService>().GetClass));
+builder.Services.AddSingleton(new MbotScenarios(Path.Combine(savesPath, "mbot")));
+builder.Services.AddHostedService<MbotBroadcaster>();
 // Zamek szyfrowy: klasy, panele przy drzwiach i obecność w zamek/*.json – przetrwają restart serwera.
 builder.Services.AddSingleton(sp => new DoorLockService(Path.Combine(savesPath, "zamek"), sp.GetRequiredService<TimeProvider>(),
     sp.GetRequiredService<BellScheduleStore>().Schedule));
@@ -136,7 +141,8 @@ var pages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     ["/samoocena"] = "/samoocena.html",
     ["/zamek-nauczyciel"] = "/zamek-nauczyciel.html",
     ["/dzwonek"] = "/dzwonek.html",
-    ["/mbot"] = "/mbot.html",
+    ["/mbot"] = "/mbot.html",      // mBot2 na wspólnej planszy
+    ["/mbot-solo"] = "/mbot.html", // wersja dla jednej osoby – mbot-shared.js rozróżnia je po adresie
     ["/kaprekar"] = "/kaprekar.html",
     ["/liczymy/"] = "/liczymy/index.html",
     ["/nauczyciel"] = "/teacher.html",
@@ -183,6 +189,8 @@ app.MapHub<BudgetStudentHub>("/hubs/budget");
 app.MapHub<BudgetTeacherHub>("/hubs/budget-teacher");
 app.MapHub<ChessHub>("/hubs/chess");
 app.MapHub<ChessTeacherHub>("/hubs/chess-teacher");
+app.MapHub<MbotHub>("/hubs/mbot");
+app.MapHub<MbotTeacherHub>("/hubs/mbot-teacher");
 app.MapHub<DoorPanelHub>("/hubs/door");
 app.MapHub<DoorTeacherHub>("/hubs/door-teacher");
 app.MapHub<SelfAssessmentHub>("/hubs/self-assessment");
@@ -200,6 +208,7 @@ secured.MapRoomEndpoints().MapGroup("/{room:room}").MapLessonEndpoints();
 secured.MapSurveyEndpoints();
 secured.MapBudgetEndpoints();
 secured.MapChessTeacherEndpoints();
+secured.MapMbotEndpoints();
 secured.MapDoorEndpoints();
 secured.MapDoorMonitorEndpoints();
 secured.MapSelfAssessmentEndpoints();

@@ -29,7 +29,8 @@ nauczyciela z podstroną (np. `/lekcja`).
 | Uczniowie – lekcja (zadania) | `http://<IP-komputera-nauczyciela>/lekcja`  |
 | Uczniowie – ankieta         | `http://<IP-komputera-nauczyciela>/ankieta`  |
 | Uczniowie – symulator       | `http://<IP-komputera-nauczyciela>/obwod`    |
-| Uczniowie – mBot2 Python (edytor i symulator) | `http://<IP-komputera-nauczyciela>/mbot` |
+| Uczniowie – mBot2 Python na wspólnej planszy (planszę układa nauczyciel w panelu) | `http://<IP-komputera-nauczyciela>/mbot` (`?kod=KOD`) |
+| Uczniowie – mBot2 Python dla jednej osoby (własna plansza, zadania) | `http://<IP-komputera-nauczyciela>/mbot-solo` |
 | Uczniowie – Stała Kaprekara | `http://<IP-komputera-nauczyciela>/kaprekar` |
 | Uczniowie – Liczymy z gwiazdkami (kl. 2) | `http://<IP-komputera-nauczyciela>/liczymy` |
 | Uczniowie – budżet domowy   | `http://<IP-komputera-nauczyciela>/budzet`   |

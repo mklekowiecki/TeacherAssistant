@@ -1,9 +1,17 @@
+using TeacherHelp.Session;
+
 namespace TeacherHelp.Endpoints;
 
 // Treści żądań JSON z panelu nauczyciela.
 
 internal sealed record LoginRequest(string? Password);
 internal sealed record RoomRequest(string? Name);
+internal sealed record MbotBoardRequest(string? Name, string? Scenario = null, string? ClassId = null);
+internal sealed record MbotClassRequest(string? ClassId);
+internal sealed record MbotRobotsRequest(int[]? Ids);
+internal sealed record MbotShowRequest(int Seconds);
+internal sealed record MbotLayoutRequest(MbotLayout? Layout, bool Reset = false);
+internal sealed record MbotScenarioRequest(string? Name, MbotLayout? Layout);
 internal sealed record StartRequest(int TaskCount, string? ClassName, string? Topic, bool Overwrite, bool HelpVisible = true,
     int PointsPerTask = 1, int PointsPerHelp = 1);
 internal sealed record TemplateRequest(string? ClassName, string? Topic, bool Overwrite);

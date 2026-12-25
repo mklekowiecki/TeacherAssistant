@@ -12,7 +12,8 @@ Moduły cyberpi, mbot2, mbuild, event i time są podmienione na symulowane. Funk
 nie przerywają programu: dają uwagę „nie obsługiwane w symulatorze” i zwracają None.
 Opis funkcji (zakresy, dozwolone wartości) – mbot-api.json, ten sam co dla sprawdzarki.
 
-Funkcje dla JavaScriptu: sim_start(code, api_json, cfg_json), sim_run_until(t), sim_input(json), sim_stop().
+Funkcje dla JavaScriptu: sim_start(code, api_json, cfg_json), sim_run_until(t), sim_input(json), sim_stop(),
+sim_others(json) – pozycje robotów innych uczniów na wspólnej planszy (docs/mbot2-wspolna-plansza.md).
 Każda zwraca tekst JSON.
 """
 import ast
@@ -51,6 +52,7 @@ DEFAULT_CFG = {
     "seed": None,
     "inputs": {},
     "arena": None,
+    "countPoints": False,     # wspólna plansza: licz zaliczone kolorowe pola (do porównania z wynikiem programu)
     # Obrys robota względem osi kół (cm) i ultradźwięki [kalibracja]
     "bodyFrontCm": 9.0,       # od osi kół do przodu (czujnik ultradźwiękowy)
     "bodyBackCm": 6.0,        # od osi kół do tyłu
@@ -66,6 +68,8 @@ DEFAULT_CFG = {
 
 # Plansza domyślna (gdy strona jej nie poda): 200 × 150 cm, robot na środku, przodem w prawo.
 DEFAULT_ARENA = {"w": 200, "h": 150, "start": {"x": 100, "y": 75, "heading": 0}, "obstacles": []}
+
+ROBOT_HIT = "w innego robota"   # początek opisu zderzenia z robotem innego ucznia
 
 SIM = None   # bieżąca symulacja (jedna naraz)
 
@@ -453,7 +457,13 @@ class Sim:
         self.theta = math.radians(float(start.get("heading", 0)))
         self.front, self.back = c["bodyFrontCm"], c["bodyBackCm"]
         self.half_w = c["bodyWidthCm"] / 2
+        self.reach = 2 * math.hypot(max(self.front, self.back), self.half_w)   # dalej dwa roboty się nie dotkną
+        self.others = []            # roboty innych uczniów (wspólna plansza) – patrz set_others()
+        self.others_rev = 0         # rośnie przy każdej zmianie ich pozycji
+        self.under = []             # przeszkody postawione na naszym robocie – patrz set_arena()
+        self._robot_bump_t = {}     # opis robota → kiedy ostatnio go uderzyliśmy
         self.bumping = None         # w co robot właśnie się wbija (None = nie stoi na przeszkodzie)
+        self._contact = (0.0, 0.0, 0.0)   # gdzie robot stał, gdy zaczęło się zderzenie (x, y, theta)
         self._stuck = None          # obroty kół, przy których robot stoi wbity (pomijamy wtedy liczenie ruchu)
         self.bumps = []             # zderzenia: {t, x, y, what}
         self.us_beam = None         # ostatni pomiar ultradźwięków (do narysowania wiązki)
@@ -483,6 +493,20 @@ class Sim:
         self.brightness = float(inp.get("brightness", 50))
         self.loudness = float(inp.get("loudness", 0))
         self.rng = random.Random(c["seed"])
+        # Punkty liczone przez symulator, osobno dla każdej sondy – program ucznia może czytać dowolną z nich.
+        self.points = dict.fromkeys(PROBES, 0) if c["countPoints"] else None
+        self._last_field = dict.fromkeys(PROBES)
+        self._count_fields()
+
+    def _count_fields(self):
+        """Punkt za wjazd na kolor inny niż ostatnio zaliczony; biała podłoga się nie liczy."""
+        if self.points is None or self.quad_mount == "front":
+            return
+        for p in PROBES:
+            color = self.probe_color(p)
+            if color != "white" and color != self._last_field[p]:
+                self._last_field[p] = color
+                self.points[p] += 1
 
     # --- komunikaty
     def emit(self, kind, text):
@@ -533,7 +557,13 @@ class Sim:
             self.x, self.y, self.theta = x, y, th
             self.odometer += dist
             self.yaw += dyaw
-            self.bumping = None
+            self._count_fields()
+            # Drgnięcie w miejscu styku to dalej to samo zderzenie, a nie nowe.
+            if self.bumping and (abs(x - self._contact[0]) + abs(y - self._contact[1]) > 0.05 or abs(th - self._contact[2]) > 0.005):
+                self.bumping = None
+            if self.under:
+                pts = self.corners(x, y, th)
+                self.under = [ob for ob in self.under if _robot_touches(pts, x, y, th, ob, self)]
             return
         # Zderzenie: dojeżdżamy do miejsca styku (bisekcja), dalej koła „buksują” – robot stoi.
         lo, hi = 0.0, 1.0
@@ -552,6 +582,13 @@ class Sim:
             self._stuck = tuple(self.wheels)
         if self.bumping != hit:
             self.bumping = hit
+            self._contact = (self.x, self.y, self.theta)
+            if hit.startswith(ROBOT_HIT):
+                # Popychany robot odjeżdża i znów go dotykamy – to jedno zderzenie, a nie kilkanaście na sekundę.
+                last = self._robot_bump_t.get(hit, -math.inf)
+                self._robot_bump_t[hit] = self.now
+                if self.now - last < 1.0:
+                    return
             fx, fy = math.cos(self.theta), math.sin(self.theta)
             px, py = self.x + fx * self.front, self.y + fy * self.front
             self.bumps.append({"t": round(self.now, 2), "x": round(px, 1), "y": round(py, 1), "what": hit})
@@ -573,17 +610,52 @@ class Sim:
             return "w ścianę planszy"
         fx, fy = math.cos(th), math.sin(th)
         for ob in self.arena.get("obstacles", []):
-            if ob.get("kind") == "circle":
-                dx, dy = ob["x"] - x, ob["y"] - y
-                lf = max(-self.back, min(self.front, dx * fx + dy * fy))
-                ll = max(-self.half_w, min(self.half_w, -dx * fy + dy * fx))
-                cx, cy = x + fx * lf - fy * ll, y + fy * lf + fx * ll
-                if (ob["x"] - cx) ** 2 + (ob["y"] - cy) ** 2 < ob["r"] ** 2:
-                    return _obstacle_name(ob)
-            else:
-                if _rect_overlaps(pts, ob, fx, fy):
-                    return _obstacle_name(ob)
+            if _robot_touches(pts, x, y, th, ob, self) and not (self.under and any(ob is u for u in self.under)):
+                return _obstacle_name(ob)
+        for o in self.others:
+            if (o["x"] - x) ** 2 + (o["y"] - y) ** 2 >= self.reach ** 2:
+                continue
+            depth = _overlap_depth(pts, (fx, fy), o)
+            # Pozycje z sieci są o ułamek sekundy spóźnione, więc roboty mogą już na siebie nachodzić.
+            # Wtedy wolno odjechać (nachodzić płycej), a nie wolno wjechać głębiej – inaczej oba by utknęły.
+            if depth > 0 and depth > _overlap_depth(self.corners(self.x, self.y, self.theta),
+                                                    (math.cos(self.theta), math.sin(self.theta)), o) + 1e-9:
+                return o["what"]
         return None
+
+    def set_arena(self, arena):
+        """Nauczyciel zmienił wspólną planszę w trakcie jazdy; robot jedzie dalej z miejsca, w którym jest."""
+        self.arena = arena
+        self.quad_mount = arena.get("quadMount", "bottom")
+        self.floor_segs = _floor_segments(arena)
+        # Przeszkoda, która wylądowała na robocie, przepuszcza go, dopóki z niej nie wyjedzie – inaczej by utknął.
+        pts = self.corners(self.x, self.y, self.theta)
+        self.under = [ob for ob in arena.get("obstacles", []) if _robot_touches(pts, self.x, self.y, self.theta, ob, self)]
+        self.others_rev += 1        # ultradźwięki liczymy od nowa
+        self._stuck = None
+        self._count_fields()        # pole mogło pojawić się pod stojącym robotem
+
+    def set_others(self, robots):
+        """Roboty innych uczniów: [{"name", "x", "y", "heading"}] – ten sam układ i obrys co nasz robot."""
+        self.others = []
+        for r in robots:
+            x, y, th = float(r["x"]), float(r["y"]), math.radians(float(r.get("heading", 0)))
+            name = str(r.get("name") or "").strip()
+            self.others.append({"x": x, "y": y, "dir": (math.cos(th), math.sin(th)), "pts": self.corners(x, y, th),
+                                "what": ROBOT_HIT + (f" ({name})" if name else "")})
+        self.others_rev += 1
+        self._stuck = None          # robot, na którym stoimy, mógł odjechać
+
+    def _robots_in_beam(self, ox, oy, fx, fy, half):
+        """Roboty, które w ogóle mogą być w stożku czujnika – żeby nie liczyć promieni do całej klasy."""
+        r, tan = self.reach / 2, math.tan(half)
+        out = []
+        for o in self.others:
+            dx, dy = o["x"] - ox, o["y"] - oy
+            ahead = dx * fx + dy * fy
+            if -r <= ahead <= self.cfg["usMaxCm"] + r and abs(dy * fx - dx * fy) <= (ahead + r) * tan + r:
+                out.append(o)
+        return out
 
     def probe_point(self, ch):
         """Punkt planszy, który widzi sonda (montaż pod spodem) albo początek jej promienia (z przodu)."""
@@ -612,7 +684,7 @@ class Sim:
 
     def ultrasonic(self):
         """Odległość (cm) z wiązki ultradźwięków: kilka promieni w stożku, najbliższe trafienie."""
-        key = (self.x, self.y, self.theta)
+        key = (self.x, self.y, self.theta, self.others_rev)
         if self._us_cache and self._us_cache[0] == key:      # robot stoi – ten sam wynik (pętle czekające)
             self.us_beam = dict(self.us_beam, t=self.now)
             return self._us_cache[1]
@@ -626,10 +698,13 @@ class Sim:
         ox, oy = self.x + fx * self.front, self.y + fy * self.front
         half = math.radians(c["usHalfAngleDeg"])
         best, best_dir = math.inf, (fx, fy)
+        robots = self._robots_in_beam(ox, oy, fx, fy, half) if self.others else ()
         for i in range(7):
             a = self.theta - half + 2 * half * i / 6
             dx, dy = math.cos(a), math.sin(a)
             d = _ray_distance(ox, oy, dx, dy, self.arena)
+            for o in robots:
+                d = min(d, _ray_robot(ox, oy, dx, dy, o, self.front, self.back, self.half_w))
             if d < best:
                 best, best_dir = d, (dx, dy)
         hit = best <= c["usMaxCm"]
@@ -777,6 +852,7 @@ class Sim:
             "tone": tone and {"id": tone["id"], "freq": tone["freq"], "dur": tone["dur"], "vol": self.volume},
             "sensorLed": self.sensor_led,
             "probes": {p: self.probe_color(p) for p in PROBES},
+            "points": self.points,
         }
 
 
@@ -814,6 +890,48 @@ def _rect_overlaps(pts, ob, fx, fy):
         if max(a) <= min(b) or max(b) <= min(a):
             return False
     return True
+
+
+def _robot_touches(pts, x, y, th, ob, sim):
+    """Czy robot o rogach pts, ustawiony w (x, y, th), nachodzi na przeszkodę."""
+    fx, fy = math.cos(th), math.sin(th)
+    if ob.get("kind") != "circle":
+        return _rect_overlaps(pts, ob, fx, fy)
+    dx, dy = ob["x"] - x, ob["y"] - y
+    lf = max(-sim.back, min(sim.front, dx * fx + dy * fy))
+    ll = max(-sim.half_w, min(sim.half_w, -dx * fy + dy * fx))
+    cx, cy = x + fx * lf - fy * ll, y + fy * lf + fx * ll
+    return (ob["x"] - cx) ** 2 + (ob["y"] - cy) ** 2 < ob["r"] ** 2
+
+
+def _overlap_depth(pts, direction, other):
+    """Jak głęboko (cm) robot o rogach pts i kierunku direction nachodzi na innego robota; 0 = nie nachodzi (SAT)."""
+    depth = math.inf
+    for cx, cy in (direction, other["dir"]):
+        for ax, ay in ((cx, cy), (-cy, cx)):
+            a = [px * ax + py * ay for px, py in pts]
+            b = [px * ax + py * ay for px, py in other["pts"]]
+            depth = min(depth, max(a) - min(b), max(b) - min(a))
+            if depth <= 0:
+                return 0.0
+    return depth
+
+
+def _ray_robot(ox, oy, dx, dy, other, front, back, half_w):
+    """Odległość wzdłuż promienia do obrysu innego robota (inf = promień go mija)."""
+    c, s = other["dir"]
+    rx, ry = ox - other["x"], oy - other["y"]
+    tmin, tmax = 0.0, math.inf
+    # w układzie tamtego robota: oś x = jego przód, więc obrys to zwykły prostokąt
+    for o, d, lo, hi in ((rx * c + ry * s, dx * c + dy * s, -back, front),
+                         (ry * c - rx * s, dy * c - dx * s, -half_w, half_w)):
+        if abs(d) < 1e-12:
+            if o < lo or o > hi:
+                return math.inf
+        else:
+            t1, t2 = (lo - o) / d, (hi - o) / d
+            tmin, tmax = max(tmin, min(t1, t2)), min(tmax, max(t1, t2))
+    return tmin if tmin <= tmax else math.inf
 
 
 def _floor_segments(arena):
@@ -1411,6 +1529,20 @@ def sim_input(data_json):
         SIM.brightness = float(d["brightness"])
     if "loudness" in d:
         SIM.loudness = float(d["loudness"])
+    return "{}"
+
+
+def sim_others(data_json):
+    """Pozycje robotów innych uczniów na wspólnej planszy: [{"name": "nr 2", "x": 80, "y": 40, "heading": 90}]."""
+    if SIM is not None:
+        SIM.set_others(json.loads(data_json))
+    return "{}"
+
+
+def sim_arena(data_json):
+    """Nowy układ wspólnej planszy w trakcie jazdy (ten sam format co plansza w sim_start)."""
+    if SIM is not None:
+        SIM.set_arena(json.loads(data_json))
     return "{}"
 
 

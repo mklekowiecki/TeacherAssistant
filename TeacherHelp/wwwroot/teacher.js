@@ -10,12 +10,13 @@ import * as budget from "./teacher-budget.js";
 import * as chess from "./teacher-chess.js";
 import * as door from "./teacher-door.js";
 import * as self from "./teacher-self.js";
+import * as mbot from "./teacher-mbot.js";
 
 const APPS = {
   lekcja: { section: "app-lesson", title: "Lekcja", path: "/lekcja", module: lesson },
   ankieta: { section: "app-survey", title: "Co kumam?", path: "/ankieta", module: survey },
   obwod: { section: "app-circuit", title: "Obwód elektryczny", path: "/obwod" },
-  mbot: { section: "app-mbot", title: "mBot2 – Python", path: "/mbot" },
+  mbot: { section: "app-mbot", title: "mBot2 – Python", path: "/mbot", module: mbot },
   kaprekar: { section: "app-kaprekar", title: "Stała Kaprekara", path: "/kaprekar" },
   liczymy: { section: "app-liczymy", title: "Liczymy z gwiazdkami", path: "/liczymy" },
   budzet: { section: "app-budget", title: "Budżet domowy", path: "/budzet", module: budget },
@@ -72,12 +73,12 @@ async function enter() {
   route();
   // Najpierw adresy dla uczniów – tabele bez uczniów pokazują je w stanie pustym – i kafelki, na których aplikacje piszą swój stan.
   await Promise.all([loadAddresses(), loadTiles(Object.keys(APPS))]);
-  await Promise.all([lesson.start(), survey.start(), budget.start(), chess.start(), door.start(), self.start()]).catch(e => setStatusError(e.message));
+  await Promise.all([lesson.start(), survey.start(), budget.start(), chess.start(), door.start(), self.start(), mbot.start()]).catch(e => setStatusError(e.message));
 }
 
 async function leave() {
   loggedIn = false;
-  await Promise.all([lesson.stop(), survey.stop(), budget.stop(), chess.stop(), door.stop(), self.stop()]);
+  await Promise.all([lesson.stop(), survey.stop(), budget.stop(), chess.stop(), door.stop(), self.stop(), mbot.stop()]);
   resetStatus();
   route();
 }

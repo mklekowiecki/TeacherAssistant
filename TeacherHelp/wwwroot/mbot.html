@@ -8,18 +8,21 @@
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="lib/codemirror/codemirror.css">
   <link rel="stylesheet" href="lib/codemirror/show-hint.css">
+  <link rel="stylesheet" href="mbot-arena.css">
   <link rel="stylesheet" href="mbot.css">
   <script src="ui.js"></script>
   <script src="lib/codemirror/codemirror.js"></script>
   <script src="lib/codemirror/python.js"></script>
   <script src="lib/codemirror/show-hint.js"></script>
   <script src="lib/pyodide/pyodide.js"></script>
+  <script src="lib/signalr.min.js"></script>
   <script type="module" src="mbot.js"></script>
 </head>
 <body>
   <header>
     <h1>mBot2 – Python</h1>
     <div class="header-right">
+      <span id="shared-status" class="py-status loading" role="status" hidden></span>
       <span id="py-status" class="py-status loading" role="status">Wczytuję Pythona…</span>
     </div>
   </header>
@@ -28,6 +31,7 @@
       <div class="mbot-toolbar">
         <button id="run" type="button" disabled title="Uruchom program w symulatorze (najpierw sprawdza kod)">▶ Uruchom</button>
         <button id="stop" type="button" class="danger solid" hidden>■ Stop</button>
+        <button id="ready" type="button" class="task-btn" hidden disabled title="Zgłoś ten program do pokazu – ruszy, gdy nauczyciel uruchomi wszystkie naraz">✓ Gotowe do pokazu</button>
         <select id="speed" aria-label="Szybkość symulacji" title="Szybkość symulacji">
           <option value="0.5">×0,5</option>
           <option value="1" selected>×1</option>
@@ -50,6 +54,7 @@
         <button id="open" type="button" class="secondary" title="Wczytaj program z pliku .py">Wczytaj .py</button>
         <input id="open-file" type="file" accept=".py,text/x-python,text/plain" hidden>
       </div>
+      <p id="ready-note" class="mbot-ready" hidden><span id="ready-text" role="status"></span> <button id="unready" type="button" class="link-button">Wycofaj</button></p>
       <div id="editor" class="mbot-code"></div>
       <div id="signature" class="mbot-signature" aria-live="polite"></div>
       <div class="mbot-results-head">
@@ -61,6 +66,7 @@
     <section class="card mbot-arena" aria-labelledby="arena-title">
       <div class="arena-head">
         <h2 id="arena-title">Plansza</h2>
+        <button id="board-change" type="button" class="secondary" hidden>Zmień planszę</button>
         <div id="arena-tools" class="arena-tools" role="toolbar" aria-label="Narzędzia planszy">
           <button type="button" class="secondary" data-tool="select" aria-pressed="true" title="Kliknij i przeciągnij robota albo przeszkodę">Zaznacz / przesuń</button>
           <button type="button" class="secondary" data-tool="rect" aria-pressed="false" title="Przeciągnij na planszy, żeby narysować prostokąt">+ Prostokąt</button>
@@ -75,6 +81,19 @@
           <input id="arena-file" type="file" accept=".json,application/json" hidden>
         </div>
       </div>
+      <div id="board-pick" hidden>
+        <p id="board-pick-text" class="muted" role="status"></p>
+        <div id="board-list" class="task-list"></div>
+      </div>
+      <div id="arena-view" class="arena-tools arena-view" role="group" aria-label="Widok planszy" hidden>
+        <button type="button" class="secondary" data-view="me" aria-pressed="false" title="Zbliżenie, które jedzie za Twoim robotem">Mój robot</button>
+        <button type="button" class="secondary" data-view="all" aria-pressed="true">Cała plansza</button>
+        <button type="button" class="secondary" data-view="out" aria-label="Oddal" title="Oddal (Ctrl i kółko myszy)">−</button>
+        <button type="button" class="secondary" data-view="in" aria-label="Przybliż" title="Przybliż (Ctrl i kółko myszy)">+</button>
+        <span class="muted">przeciągnij planszę, żeby zobaczyć inne miejsce</span>
+      </div>
+      <p id="show-banner" class="show-banner" role="timer" hidden></p>
+      <p id="show-result" class="show-result" role="status" hidden></p>
       <div class="arena-wrap"><canvas id="arena" tabindex="0" aria-label="Plansza z robotem i przeszkodami (widok z góry)"></canvas></div>
       <div id="arena-props" class="arena-props"></div>
       <label class="cp-check"><input id="arena-trail" type="checkbox" checked> Pokazuj ślad przejazdu</label>
