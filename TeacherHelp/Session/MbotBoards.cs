@@ -63,6 +63,8 @@ public sealed class MbotBoards
     private readonly Lock _lock = new();
     private readonly List<Open> _boards = [];
     private readonly Dictionary<string, Open> _byConnection = [];
+    private readonly Dictionary<string, string> _peeks = [];       // połączenie nauczyciela → połączenie oglądanego ucznia
+    private HashSet<string> _peeked = [];                          // uczniowie, których strony wiedzą, że mają przysyłać podgląd
     private readonly string _file;
     private readonly TimeProvider _clock;
     private readonly Func<string, DoorClass?> _getClass;
@@ -207,6 +209,56 @@ public sealed class MbotBoards
     {
         lock (_lock)
             return [.. _boards.Select(b => (b.Code, Results: b.Board.TakeResults())).Where(r => r.Results is not null).Select(r => (r.Code, r.Results!))];
+    }
+
+    /// <summary>
+    /// Nauczyciel ogląda program i ekran tego robota (naraz jednego w każdym oknie panelu). Podgląd dotyczy ucznia, a nie numeru:
+    /// gdy uczeń wyjdzie i wróci albo numer dostanie ktoś inny, panel prosi od nowa. false = nie ma tu takiego robota.
+    /// </summary>
+    public bool Peek(string teacher, string? code, int robot)
+    {
+        lock (_lock)
+        {
+            var student = Find(code)?.Board.Visitors().Where(v => v.Id == robot).Select(v => v.Connection).FirstOrDefault();
+            if (student is null)
+            {
+                _peeks.Remove(teacher);
+                return false;
+            }
+            if (_peeks.GetValueOrDefault(teacher) == student) return true;
+            _peeks[teacher] = student;
+            _peeked.Remove(student);        // przyśle całość od nowa, choćby już oglądało go inne okno
+            return true;
+        }
+    }
+
+    public void Unpeek(string teacher)
+    {
+        lock (_lock) _peeks.Remove(teacher);
+    }
+
+    /// <summary>Uczniowie, których strony mają od teraz przysyłać podgląd (On) albo przestać.</summary>
+    public IReadOnlyList<(string Connection, bool On)> TakePeekChanges()
+    {
+        lock (_lock)
+        {
+            if (_peeks.Count == 0 && _peeked.Count == 0) return [];
+            var wanted = _peeks.Values.ToHashSet();
+            List<(string, bool)> changes = [.. wanted.Except(_peeked).Select(c => (c, true)), .. _peeked.Except(wanted).Select(c => (c, false))];
+            _peeked = wanted;
+            return changes;
+        }
+    }
+
+    /// <summary>Kto ogląda tego ucznia i gdzie jest jego robot; null = nikt albo ucznia nie ma na żadnej planszy.</summary>
+    public (string Code, int Robot, IReadOnlyList<string> Teachers)? PeekedBy(string connection)
+    {
+        lock (_lock)
+        {
+            var teachers = _peeks.Where(p => p.Value == connection).Select(p => p.Key).ToList();
+            if (teachers.Count == 0 || _byConnection.GetValueOrDefault(connection) is not { } open) return null;
+            return (open.Code, open.Board.Visitors().First(v => v.Connection == connection).Id, teachers);
+        }
     }
 
     /// <summary>Uruchamia naraz zgłoszone programy na tej planszy; patrz <see cref="MbotBoard.StartShow"/>.</summary>

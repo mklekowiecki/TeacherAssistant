@@ -7,6 +7,8 @@
 export const SHARED = !/\/mbot-solo$/i.test(location.pathname);
 
 const SEND_MS = 50;
+const PEEK_MS = 250;
+const PEEK_MAX = 300_000;             // znaków; większej wiadomości serwer nie przyjmie i zerwałby połączenie
 const ROBOT_SPAN_CM = 22;             // bliżej niż tyle dwa roboty mogą się dotykać
 // sessionStorage (do zamknięcia karty, więc następna klasa przy tym komputerze zaczyna od nowa):
 const LAST_KEY = "mbot.board";        // po odświeżeniu strony wracamy na tę samą planszę { code, who }
@@ -55,6 +57,7 @@ export async function connectBoards({ onWait, onPick, onNames, onJoin, onLeave, 
   let picking = false;                // uczeń sam poprosił o zmianę planszy – nie wchodzimy za niego
   let sentAt = 0;
   let sentKey = "";
+  let peek = null;                    // nauczyciel ogląda nasz program: { at – kiedy ostatnio wysłany, key – co wysłane }
 
   function status() {
     onStatus(me ? `${me.name} · ${me.label ?? `robot nr ${me.id}`} · na planszy: ${others.length + 1}` : "Bez planszy", me ? "ready" : "loading");
@@ -183,7 +186,8 @@ export async function connectBoards({ onWait, onPick, onNames, onJoin, onLeave, 
     choose();
   });
   hub.on("boards", setList);
-  hub.onreconnecting(() => { connected = false; onStatus("Brak połączenia – łączę ponownie…", "failed"); });
+  hub.on("peek", on => { peek = on ? { at: -Infinity, key: "" } : null; });
+  hub.onreconnecting(() => { connected = false; peek = null; onStatus("Brak połączenia – łączę ponownie…", "failed"); });
   hub.onreconnected(enter);
   await hub.start();
   await enter();
@@ -213,7 +217,19 @@ export async function connectBoards({ onWait, onPick, onNames, onJoin, onLeave, 
       sentAt = t;
       hub.send("Move", pose.x, pose.y, pose.heading).catch(() => { sentKey = ""; });
     },
-    /** Zgłoszenie programu do pokazu (sam kod zostaje w przeglądarce). */
+    /** Podgląd dla nauczyciela, tylko gdy ogląda właśnie nas: 4 razy na sekundę i jeśli coś się zmieniło. build() – co pokazać. */
+    sharePeek(build) {
+      const t = performance.now();
+      if (!peek || !me || !connected || t - peek.at < PEEK_MS) return;
+      const sent = peek;
+      sent.at = t;
+      const view = build();
+      const key = JSON.stringify(view);
+      if (key === sent.key || key.length > PEEK_MAX) return;
+      sent.key = key;
+      hub.send("SendPeek", view).catch(() => { sent.key = ""; });
+    },
+    /** Zgłoszenie programu do pokazu (serwer dostaje samą informację, bez kodu). */
     setReady(ready) { if (me && connected) hub.send("SetReady", ready); },
     /** Wynik robota w pokazie: { show – numer pokazu, robot – liczba z ekranu, real – policzone przez symulator }. */
     setResult({ show, robot, real }) { if (me && connected) hub.send("SetResult", show, robot, real).catch(() => { /* wyśle się po powrocie */ }); },

@@ -1,0 +1,51 @@
+/* mBot2 – program i ekran CyberPi: wspólne dla strony ucznia i podglądu w panelu nauczyciela. */
+/* Edytor */
+.mbot-code .CodeMirror {
+  height: 44vh; min-height: 280px; border: 1px solid var(--border); border-radius: 8px;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 15px; line-height: 1.5;
+  background: var(--surface); color: var(--text);
+}
+.mbot-code .CodeMirror-focused { border-color: var(--accent); }
+.mbot-code .CodeMirror-gutters { background: var(--bg); border-right: 1px solid var(--border); }
+.mbot-code .CodeMirror-linenumber { color: var(--muted); }
+.mbot-code .CodeMirror-cursor { border-left-color: var(--text); }
+.mbot-code .CodeMirror-selected { background: color-mix(in srgb, var(--accent) 18%, transparent) !important; }
+.mbot-code .CodeMirror-matchingbracket { color: var(--done) !important; font-weight: 700; }
+.mbot-gutter { width: 18px; }
+.mbot-mark { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin: 4px 0 0 3px; cursor: help; }
+.mbot-mark.error { background: var(--danger); }
+.mbot-mark.warning { background: var(--warn); }
+.mbot-mark.info { background: var(--accent); }
+.mbot-err { text-decoration: wavy underline var(--danger); text-decoration-skip-ink: none; text-underline-offset: 3px; }
+.mbot-warn { text-decoration: wavy underline var(--warn); text-decoration-skip-ink: none; text-underline-offset: 3px; }
+.mbot-line-error { background: color-mix(in srgb, var(--danger) 8%, transparent); }
+
+/* Kolory składni w ciemnym motywie (domyślny motyw CodeMirror jest jasny). */
+:root[data-theme="dark"] .cm-s-default .cm-keyword { color: #c792ea; }
+:root[data-theme="dark"] .cm-s-default .cm-string { color: #c3e88d; }
+:root[data-theme="dark"] .cm-s-default .cm-number { color: #f78c6c; }
+:root[data-theme="dark"] .cm-s-default .cm-comment { color: #7f8aa0; }
+:root[data-theme="dark"] .cm-s-default .cm-builtin { color: #82aaff; }
+:root[data-theme="dark"] .cm-s-default .cm-def { color: #82aaff; }
+:root[data-theme="dark"] .cm-s-default .cm-variable { color: var(--text); }
+:root[data-theme="dark"] .cm-s-default .cm-variable-2 { color: #89ddff; }
+:root[data-theme="dark"] .cm-s-default .cm-property { color: #ffcb6b; }
+:root[data-theme="dark"] .cm-s-default .cm-operator { color: #89ddff; }
+:root[data-theme="dark"] .cm-s-default .cm-meta { color: #ffcb6b; }
+
+/* Uruchamianie */
+.mbot-code.running .CodeMirror { border-color: var(--done); }
+.mbot-line-run { background: color-mix(in srgb, var(--done) 20%, transparent); }
+.mbot-line-crash { background: color-mix(in srgb, var(--danger) 22%, transparent); }
+
+/* Ekran i diody CyberPi */
+.cyberpi {
+  display: grid; grid-template-columns: auto 1fr; gap: 10px 14px; align-items: center;
+  padding: 12px; border-radius: 14px; background: #2b2f36; color: #e8eaee;
+}
+.cyberpi canvas {
+  grid-column: 1 / -1; justify-self: center; width: 256px; height: 256px; border-radius: 6px;
+  background: #000; border: 6px solid #15171b; image-rendering: auto;
+}
+.cp-leds { grid-column: 1 / -1; display: flex; justify-content: center; gap: 14px; }
+.cp-leds span { width: 22px; height: 22px; border-radius: 50%; background: #3d424b; border: 2px solid #1b1e23; }

@@ -80,6 +80,7 @@ builder.Services.AddSingleton(new BellScheduleStore(savesPath));
 builder.Services.AddSingleton(new TileCatalog(Path.Combine(AppContext.BaseDirectory, TileCatalog.FileName),
     Path.Combine(savesPath, TileCatalog.FileName)));
 builder.Services.AddSignalR()
+    .AddHubOptions<MbotHub>(o => o.MaximumReceiveMessageSize = 512 * 1024)   // podgląd ucznia to cały jego program, domyślnie jest 32 KB
     .AddJsonProtocol(o => o.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services
     .AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)

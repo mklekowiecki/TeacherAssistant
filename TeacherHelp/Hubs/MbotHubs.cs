@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using TeacherHelp.Session;
@@ -8,9 +9,9 @@ namespace TeacherHelp.Hubs;
 /// Hub wspólnych plansz mBot2 (strona /mbot): uczeń wybiera planszę i podaje, gdzie jest jego robot.
 /// Każda plansza to grupa SignalR o nazwie kodu. Wiadomości: "robots" – pozycje na planszy, "layout" – nauczyciel zmienił układ
 /// albo zresetował wszystkie roboty, "reset" – zresetował tego robota, "removed" – robot zdjęty z planszy, "show" – pokaz się zaczął
-/// albo skończył, "boards" – lista plansz.
+/// albo skończył, "boards" – lista plansz, "peek" – nauczyciel zaczął (true) albo skończył oglądać tego ucznia.
 /// </summary>
-public sealed class MbotHub(MbotBoards boards) : Hub
+public sealed class MbotHub(MbotBoards boards, IHubContext<MbotTeacherHub> teachers) : Hub
 {
     public IReadOnlyList<MbotBoardSummary> GetBoards() => boards.List();
 
@@ -46,6 +47,14 @@ public sealed class MbotHub(MbotBoards boards) : Hub
     /// <summary>Wynik w pokazie nr show: liczba z ekranu robota (widzą wszyscy) i ile pól naliczył symulator (widzi nauczyciel).</summary>
     public void SetResult(int show, int? robot, int? real) => boards.SetResult(Context.ConnectionId, show, new MbotResult(robot, real));
 
+    /// <summary>
+    /// Program i ekran robota dla nauczyciela, który właśnie ogląda tego ucznia. Serwer tylko przekazuje, niczego nie zapamiętuje;
+    /// postać podglądu znają strony (peekView w mbot.js, teacher-mbot-peek.js).
+    /// </summary>
+    public Task SendPeek(JsonElement view) => boards.PeekedBy(Context.ConnectionId) is var (code, robot, watching)
+        ? teachers.Clients.Clients(watching).SendAsync("peek", code, robot, view)
+        : Task.CompletedTask;
+
     public override Task OnDisconnectedAsync(Exception? exception)
     {
         boards.Leave(Context.ConnectionId);
@@ -54,7 +63,8 @@ public sealed class MbotHub(MbotBoards boards) : Hub
 }
 
 /// <summary>
-/// Hub nauczyciela: lista plansz na żywo i podgląd jednej planszy w edytorze ("robots", "layout", "show" i "results" z kodem planszy).
+/// Hub nauczyciela: lista plansz na żywo, podgląd jednej planszy w edytorze ("robots", "layout", "show" i "results" z kodem planszy)
+/// i jednego ucznia ("peek": kod planszy, numer robota, program z ekranem).
 /// Zmiany idą przez /api/teacher/mbot.
 /// </summary>
 [Authorize]
@@ -73,6 +83,17 @@ public sealed class MbotTeacherHub(MbotBoards boards) : Hub
     }
 
     public Task Unwatch(string code) => Groups.RemoveFromGroupAsync(Context.ConnectionId, code);
+
+    /// <summary>Podgląd programu i ekranu tego robota zamiast poprzedniego; false = nie ma go na planszy.</summary>
+    public bool Peek(string code, int robot) => boards.Peek(Context.ConnectionId, code, robot);
+
+    public void Unpeek() => boards.Unpeek(Context.ConnectionId);
+
+    public override Task OnDisconnectedAsync(Exception? exception)
+    {
+        boards.Unpeek(Context.ConnectionId);
+        return base.OnDisconnectedAsync(exception);
+    }
 }
 
 /// <summary>
@@ -108,6 +129,8 @@ public sealed class MbotBroadcaster(MbotBoards boards, IHubContext<MbotHub> stud
                     }
                     foreach (var (code, results) in boards.TakeResults())
                         await teachers.Clients.Group(code).SendAsync("results", code, results, stoppingToken);
+                    foreach (var (student, on) in boards.TakePeekChanges())
+                        await students.Clients.Client(student).SendAsync("peek", on, stoppingToken);
                     if (boards.TakeListChange() is not { } list) continue;
                     await students.Clients.All.SendAsync("boards", list, stoppingToken);
                     await teachers.Clients.All.SendAsync("dashboard", list, stoppingToken);

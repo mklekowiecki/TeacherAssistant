@@ -1,4 +1,4 @@
-/* mBot2 – Python: edytor, wyniki sprawdzenia i ściąga. Kolory z style.css (motyw jasny/ciemny). */
+/* mBot2 – Python: wyniki sprawdzenia, ściąga i panel robota (edytor i ekran CyberPi – mbot-screen.css). Kolory z style.css (motyw jasny/ciemny). */
 .mbot {
   display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; padding: 16px 20px;
   max-width: 1500px; margin: 0 auto; align-items: start;
@@ -23,39 +23,6 @@
 .py-status.ready { color: var(--done); border-color: var(--done); background: var(--done-bg); }
 .py-status.failed { color: var(--danger); border-color: var(--danger); }
 
-/* Edytor */
-.mbot-code .CodeMirror {
-  height: 44vh; min-height: 280px; border: 1px solid var(--border); border-radius: 8px;
-  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 15px; line-height: 1.5;
-  background: var(--surface); color: var(--text);
-}
-.mbot-code .CodeMirror-focused { border-color: var(--accent); }
-.mbot-code .CodeMirror-gutters { background: var(--bg); border-right: 1px solid var(--border); }
-.mbot-code .CodeMirror-linenumber { color: var(--muted); }
-.mbot-code .CodeMirror-cursor { border-left-color: var(--text); }
-.mbot-code .CodeMirror-selected { background: color-mix(in srgb, var(--accent) 18%, transparent) !important; }
-.mbot-code .CodeMirror-matchingbracket { color: var(--done) !important; font-weight: 700; }
-.mbot-gutter { width: 18px; }
-.mbot-mark { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin: 4px 0 0 3px; cursor: help; }
-.mbot-mark.error { background: var(--danger); }
-.mbot-mark.warning { background: var(--warn); }
-.mbot-mark.info { background: var(--accent); }
-.mbot-err { text-decoration: wavy underline var(--danger); text-decoration-skip-ink: none; text-underline-offset: 3px; }
-.mbot-warn { text-decoration: wavy underline var(--warn); text-decoration-skip-ink: none; text-underline-offset: 3px; }
-.mbot-line-error { background: color-mix(in srgb, var(--danger) 8%, transparent); }
-
-/* Kolory składni w ciemnym motywie (domyślny motyw CodeMirror jest jasny). */
-:root[data-theme="dark"] .cm-s-default .cm-keyword { color: #c792ea; }
-:root[data-theme="dark"] .cm-s-default .cm-string { color: #c3e88d; }
-:root[data-theme="dark"] .cm-s-default .cm-number { color: #f78c6c; }
-:root[data-theme="dark"] .cm-s-default .cm-comment { color: #7f8aa0; }
-:root[data-theme="dark"] .cm-s-default .cm-builtin { color: #82aaff; }
-:root[data-theme="dark"] .cm-s-default .cm-def { color: #82aaff; }
-:root[data-theme="dark"] .cm-s-default .cm-variable { color: var(--text); }
-:root[data-theme="dark"] .cm-s-default .cm-variable-2 { color: #89ddff; }
-:root[data-theme="dark"] .cm-s-default .cm-property { color: #ffcb6b; }
-:root[data-theme="dark"] .cm-s-default .cm-operator { color: #89ddff; }
-:root[data-theme="dark"] .cm-s-default .cm-meta { color: #ffcb6b; }
 :root[data-theme="dark"] .CodeMirror-hints { background: var(--surface); border-color: var(--border); color: var(--text); }
 
 /* Podpowiedzi po kropce */
@@ -64,6 +31,8 @@
 .mbot-hint-name { font-family: ui-monospace, Consolas, monospace; font-weight: 600; }
 .mbot-hint-desc { display: block; font-family: system-ui, "Segoe UI", sans-serif; font-size: .8rem; color: var(--muted); white-space: normal; }
 li.CodeMirror-hint-active .mbot-hint-desc { color: inherit; opacity: .85; }
+
+.mbot-peek-note { margin: 6px 0 0; font-size: .82rem; }
 
 /* Pasek z opisem funkcji pod kursorem */
 .mbot-signature {
@@ -106,22 +75,7 @@ li.CodeMirror-hint-active .mbot-hint-desc { color: inherit; opacity: .85; }
 .mbot-pane { overflow-y: auto; min-height: 0; padding-right: 4px; }
 .mbot-pane[hidden] { display: none; }
 
-/* Uruchamianie */
-.mbot-code.running .CodeMirror { border-color: var(--done); }
-.mbot-line-run { background: color-mix(in srgb, var(--done) 20%, transparent); }
-.mbot-line-crash { background: color-mix(in srgb, var(--danger) 22%, transparent); }
-
-/* CyberPi */
-.cyberpi {
-  display: grid; grid-template-columns: auto 1fr; gap: 10px 14px; align-items: center;
-  padding: 12px; border-radius: 14px; background: #2b2f36; color: #e8eaee;
-}
-.cyberpi canvas {
-  grid-column: 1 / -1; justify-self: center; width: 256px; height: 256px; border-radius: 6px;
-  background: #000; border: 6px solid #15171b; image-rendering: auto;
-}
-.cp-leds { grid-column: 1 / -1; display: flex; justify-content: center; gap: 14px; }
-.cp-leds span { width: 22px; height: 22px; border-radius: 50%; background: #3d424b; border: 2px solid #1b1e23; }
+/* CyberPi – przyciski (ekran i diody w mbot-screen.css) */
 .cp-controls { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; padding: 0 8px; }
 .cp-ab { display: flex; gap: 10px; }
 .cyberpi button {

@@ -10,6 +10,8 @@
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="zamek-komunikat.css">
   <link rel="stylesheet" href="mbot-arena.css">
+  <link rel="stylesheet" href="lib/codemirror/codemirror.css">
+  <link rel="stylesheet" href="mbot-screen.css">
 </head>
 <body>
   <!-- Ikony kafelków (kształty wg Lucide, licencja ISC). Użycie: <svg><use href="#i-..."/></svg> -->
@@ -544,8 +546,8 @@
       <div class="card mbot-boards-card">
         <h2>Wspólne plansze</h2>
         <p class="muted">Uczniowie wchodzą na <code id="mbot-address"></code>, piszą program w Pythonie i każdy steruje swoim robotem,
-          a pozostałe widzi na planszy i czujnikiem odległości. Strona sprawdza kod po polsku i podpowiada funkcje, a program zostaje
-          w przeglądarce ucznia. Przy jednej planszy uczniowie wchodzą bez pytania, przy kilku wybierają; link z kodem prowadzi prosto
+          a pozostałe widzi na planszy i czujnikiem odległości. Strona sprawdza kod po polsku i podpowiada funkcje, a program zapisuje się
+          w przeglądarce ucznia; możesz go podejrzeć na żywo razem z ekranem robota. Przy jednej planszy uczniowie wchodzą bez pytania, przy kilku wybierają; link z kodem prowadzi prosto
           na daną planszę. Każda plansza ma własny układ, który zmieniasz także w trakcie jazdy.</p>
         <div id="mbot-boards-error" class="error"></div>
         <p id="mbot-boards-empty" class="muted hidden">Nie ma jeszcze żadnej planszy – dodaj pierwszą poniżej.</p>
@@ -610,6 +612,24 @@
         </div>
         <div class="mbot-view">
           <div>
+            <section id="mbot-peek" class="mbot-peek hidden" aria-labelledby="mbot-peek-name">
+              <div class="mbot-peek-head">
+                <h3 id="mbot-peek-name"></h3>
+                <span id="mbot-peek-robot" class="muted"></span>
+                <span id="mbot-peek-state" role="status"></span>
+                <span class="spacer"></span>
+                <button id="mbot-peek-close" type="button" class="secondary">Zamknij podgląd</button>
+              </div>
+              <p id="mbot-peek-note" class="muted"></p>
+              <ul id="mbot-peek-problems" class="mbot-peek-problems" aria-label="Błędy w programie"></ul>
+              <div class="mbot-peek-body">
+                <div id="mbot-peek-code" class="mbot-code"></div>
+                <div class="cyberpi">
+                  <canvas id="mbot-peek-screen" width="256" height="256" role="img" aria-label="Ekran CyberPi ucznia"></canvas>
+                  <div id="mbot-peek-leds" class="cp-leds" aria-label="Diody CyberPi ucznia"></div>
+                </div>
+              </div>
+            </section>
             <div id="mbot-view" class="arena-tools arena-view" role="group" aria-label="Widok planszy">
               <button type="button" class="secondary" data-dim="2d" aria-pressed="true" title="Widok z góry – w nim zmienia się planszę">2D</button>
               <button type="button" class="secondary" data-dim="3d" aria-pressed="false" title="Plansza i robot w 3D">3D</button>
@@ -978,6 +998,8 @@
   <script src="ui.js"></script>
   <script src="lib/signalr.min.js"></script>
   <script src="rich-text.js"></script>
+  <script src="lib/codemirror/codemirror.js"></script>
+  <script src="lib/codemirror/python.js"></script>
   <script type="module" src="teacher.js"></script>
 </body>
 </html>

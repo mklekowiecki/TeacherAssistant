@@ -30,6 +30,7 @@ Przeszkody są fizyczne (ściany, pudełka, inne roboty). Kolory na podłodze s�
 - Wybiera gotowy układ startowy albo przesuwa roboty ręcznie.
 - Dodaje i przesuwa przeszkody także w trakcie jazdy. Zmiana dotyczy **tylko jednej planszy**, a nie wszystkich naraz.
 - Resetuje jednego, kilku albo wszystkich uczniów: roboty wracają na pozycje wyjściowe.
+- Podgląda na żywo program i ekran robota wybranego ucznia.
 
 ### Uczeń
 - Wybiera siebie **z listy klasy**. Imię jest podpisem robota na czas lekcji, nie powstaje konto ucznia.
@@ -144,6 +145,13 @@ nie dodał jeszcze planszy, `/mbot` czeka na nią i proponuje pracę w wersji dl
   a następna klasa zaczyna od nowa. Bez hasła: kto kliknie cudze imię, tego nauczyciel zdejmuje z planszy.
 - **Lista „Uczniowie”** w panelu pokazuje całą klasę z nieobecnymi. Zaznaczonych można odstawić na start (program staje tylko im)
   albo zdjąć z planszy (imię się zwalnia, kod zostaje u ucznia).
+- **Podgląd ucznia** (przycisk z okiem na liście „Uczniowie”, `teacher-mbot-peek.js`): nad planszą widać na żywo program z edytora ucznia
+  z zaznaczoną wykonywaną linią, ekran i diody CyberPi, stan programu oraz błędy – ze sprawdzarki i z uruchomienia. Podgląd jest tylko
+  do czytania. Kolejne kliknięcie na liście przełącza ucznia, a po jego wyjściu podgląd czeka, aż wróci (także na innym numerze).
+  Gdy w pokazie jedzie zgłoszona wersja, a w edytorze jest już inna, widać tę, która jedzie.
+  Strona ucznia przysyła dane tylko przy otwartym podglądzie, najwyżej 4 razy na sekundę i po zmianie. Serwer przekazuje je do panelu
+  i niczego nie zapisuje; do innych uczniów nie trafiają. Pod edytorem uczeń ma stałą informację, że nauczyciel może podejrzeć jego
+  program, ale nie widzi, kiedy to robi. Panel bywa na projektorze, więc po wejściu na planszę podgląd jest zawsze zamknięty.
 - **Pokaz:** uczeń klika „Gotowe do pokazu”. Strona sprawdza kod (z błędem nie przyjmie) i zapamiętuje tę wersję w karcie przeglądarki,
   a serwer dostaje tylko informację, że jest gotowa. Kod można dalej poprawiać: pojedzie wersja zgłoszona, aż uczeń zgłosi nową.
   Nauczyciel widzi „Gotowe do pokazu: 22 z 25” i kto jeszcze się nie zgłosił, wybiera czas i zaczyna. Roboty wracają na start,
@@ -166,7 +174,8 @@ nie dodał jeszcze planszy, `/mbot` czeka na nią i proponuje pracę w wersji dl
   tylko w 2D. „Mój robot” i „Cała plansza” przechodzą między widokami, a miejsce wybrane przeciąganiem nie. Podpisy robotów szukają
   miejsca tak samo jak w 2D. `/mbot-solo` ma teraz ten sam pasek, ale w 2D pokazuje zawsze całą planszę.
 - Ruch robota liczy przeglądarka jego ucznia (`mbot-run.py`), z szybkością ×1. Serwer (`Hubs/MbotHubs.cs`) pamięta pozycje
-  i rozsyła je wszystkim najwyżej 20 razy na sekundę, w jednej wiadomości. Program ucznia nie opuszcza przeglądarki.
+  i rozsyła je wszystkim najwyżej 20 razy na sekundę, w jednej wiadomości. Program ucznia
+  opuszcza przeglądarkę tylko w czasie podglądu przez nauczyciela.
 - Cudze roboty trafiają do symulatora przez `sim_others()`: widzi je czujnik odległości i można w nie uderzyć.
   Zderzenie zapisuje się temu, kto wjechał; przy czołowym obu. Quad RGB z przodu jeszcze ich nie widzi.
 - Pozycje są spóźnione, więc przy czołówce roboty mogą nachodzić na siebie. Wolno wtedy odjechać, nie wolno wjechać głębiej.
@@ -205,7 +214,7 @@ Niesprawdzone: osobne komputery w szkolnej sieci i cała klasa naraz.
 - **Porównanie wyników na oczach klasy:** uczeń następnym razem mógłby nie zgłosić programu.
 - **Wpisywanie imienia przez ucznia:** nauczyciel wybrał listę klasy.
 - **Pokaz z tego, co jest akurat w edytorze:** niedokończona poprawka psułaby działający program.
-- **Programy uczniów na serwerze:** uczeń zapisuje je u siebie.
+- **Programy uczniów zapisane na serwerze:** uczeń zapisuje je u siebie. Podgląd tylko je przekazuje.
 - **Zadanie w krokach albo cel wyświetlany na planszy:** nauczyciel podaje zadanie poza aplikacją, więc dodatkowa treść i logika są zbędne.
 
 ## Scenariusze na później

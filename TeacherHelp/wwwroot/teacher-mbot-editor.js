@@ -4,6 +4,8 @@ import { $, api, el } from "./teacher-common.js";
 import { fromServer, showText } from "./mbot-show.js";
 import { createArena } from "./mbot-arena.js";
 import { ARRANGEMENTS, arrange } from "./mbot-layout.js";
+import { icon } from "./lesson-ui.js";
+import * as peek from "./teacher-mbot-peek.js";
 
 let hub = null;
 let scenarios = null;      // { list, changed(lista) } – wspólne z listą plansz (teacher-mbot.js)
@@ -28,6 +30,7 @@ export const boardUrl = code => `api/teacher/mbot/boards/${encodeURIComponent(co
 export function setup(teacherHub, sharedScenarios) {
   hub = teacherHub;
   scenarios = sharedScenarios;
+  peek.setup(teacherHub, renderPeekButtons);
 }
 
 export const isOpen = () => !!board;
@@ -54,6 +57,7 @@ export async function close() {
   if (!board) return;
   const { code } = board;
   board = null;
+  peek.close();
   $("mbot-editor").classList.add("hidden");
   $("mbot-list").classList.remove("hidden");
   await hub.invoke("Unwatch", code);
@@ -111,12 +115,23 @@ async function showPeople() {
     box.addEventListener("change", () => { box.checked ? chosen.add(p.robot) : chosen.delete(p.robot); renderActions(); });
     p.line = el("small", { className: "mbot-result" });
     const where = p.robot ? `nr ${p.robot}` : p.otherBoard ?? "nie ma";
+    if (p.robot) {
+      p.eye = el("button", { type: "button", className: "icon-button", title: "Podejrzyj program i ekran robota" }, icon("i-eye"));
+      p.eye.setAttribute("aria-label", `Podejrzyj program i ekran robota: ${p.name}`);
+      p.eye.addEventListener("click", () => peek.isShown(p) ? peek.close() : peek.show(code, p));
+    }
     return el("li", { className: p.robot ? "" : "away" },
-      el("label", {}, box, el("span", {}, p.name, p.line), el("small", { textContent: p.ready ? `✓ gotowe · ${where}` : where, className: p.ready ? "ready" : "" })));
+      el("label", {}, box, el("span", {}, p.name, p.line), el("small", { textContent: p.ready ? `✓ gotowe · ${where}` : where, className: p.ready ? "ready" : "" })), p.eye ?? "");
   }));
+  peek.onPeople(code, people);
+  renderPeekButtons();
   renderActions();
   renderShow();
   renderResults();
+}
+
+function renderPeekButtons() {
+  for (const p of people) p.eye?.setAttribute("aria-pressed", String(peek.isShown(p)));
 }
 
 /** Wyniki pokazu: { numer robota: { robot, real } }. */

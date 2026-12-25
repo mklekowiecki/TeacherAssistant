@@ -6,6 +6,7 @@
 // na wspólnej planszy (/mbot) i w wersji dla jednej osoby (/mbot-solo).
 import { createArena, PRESETS as ARENA_PRESETS } from "./mbot-arena.js";
 import { robotLabel } from "./mbot-layout.js";
+import { BLANK_SCREEN, paintLeds, paintScreen } from "./mbot-screen.js";
 import { SHARED, backgroundTicker, connectBoards, session } from "./mbot-shared.js";
 import { fromServer, realScore, screenScore, showText } from "./mbot-show.js";
 import { CyberPiLink } from "./mbot-upload.js";
@@ -526,6 +527,9 @@ let crashLine = -1;
 let audioCtx = null;
 let lastToneId = 0;
 let lastScreenKey = "";
+let lastScreen = BLANK_SCREEN;
+let lastState = null;      // ostatni narysowany stan symulacji
+let crash = null;          // błąd, na którym stanął program: { line – w edytorze albo null, text }; znika po poprawce
 
 function loadSimSettings() {
   try { Object.assign(simSettings, JSON.parse(localStorage.getItem(SIM_KEY)) || {}); } catch { /* brak */ }
@@ -541,8 +545,7 @@ function simInput(data) {
 
 function setupPanel() {
   loadSimSettings();
-  const leds = $("cp-leds");
-  for (let i = 0; i < 5; i++) leds.append(document.createElement("span"));
+  paintLeds($("cp-leds"));
 
   const slider = (id, key, fmt) => {
     const input = $(`in-${id}`), out = $(`out-${id}`);
@@ -592,7 +595,7 @@ function setupPanel() {
   for (const tab of document.querySelectorAll(".mbot-tabs [role=tab]")) {
     tab.addEventListener("click", () => showTab(tab.id));
   }
-  drawScreen({ mode: "console", console: [""], labels: [] });
+  drawScreen(BLANK_SCREEN);
 }
 
 function setupArena() {
@@ -695,7 +698,7 @@ function launch(code, inShow = false) {
     setState("error");
     return;
   }
-  run = { target: 0, last: performance.now(), raf: 0, usShown: 0, inEditor, show: inShow ? show.number : null, resultAt: 0 };
+  run = { target: 0, last: performance.now(), raf: 0, usShown: 0, inEditor, show: inShow ? show.number : null, resultAt: 0, code };
   othersChanged = SHARED;
   arena.setLocked(true);
   arena.startRun();
@@ -781,6 +784,19 @@ function endRun() {
     board.send(lastPose, true);
     if (!show) homeTimer = setTimeout(goHome, HOME_DELAY_MS);      // po pokazie roboty zostają, żeby obejrzeć wynik
   }
+}
+
+/** To, co nauczyciel widzi w podglądzie ucznia (teacher-mbot-peek.js) – razem z tym, co robi teraz robot. */
+function peekView() {
+  const other = !!run && !run.inEditor;      // w pokazie jedzie zgłoszona wersja, a w edytorze jest już inna
+  const errors = other ? [] : lastResults.filter(r => r.level === "error").slice(0, 20);
+  return {
+    code: other ? run.code : editor.getValue(), submitted: other,
+    lines: run && lastState?.status === "running" ? lastState.lines : [],
+    state: $("st-state").textContent, tone: $("st-state").className,
+    crash, errors: errors.map(r => ({ line: r.line, text: `Linia ${r.line}: ${r.text}` })),
+    screen: lastScreen, leds: lastState?.leds ?? [],
+  };
 }
 
 // ---------- wspólna plansza (/mbot, mbot-shared.js) ----------
@@ -962,6 +978,7 @@ async function setupShared() {
   $("arena-tools").hidden = true;        // planszę układa nauczyciel
   $("arena-title").textContent = "Wspólna plansza";
   $("speed").hidden = true;              // czas jest jeden dla wszystkich
+  $("peek-note").hidden = false;
   submitted = session.get(READY_KEY);
   result = session.get(RESULT_KEY);
   $("ready").addEventListener("click", submitProgram);
@@ -1044,6 +1061,7 @@ async function setupShared() {
   renderResult();
   backgroundTicker(() => {
     showTick();
+    board.sharePeek(peekView);
     if (!run || performance.now() - run.last < 100) return;
     cancelAnimationFrame(run.raf);
     frame(performance.now());
@@ -1062,6 +1080,7 @@ function setState(status, extra = "") {
 }
 
 function render(st) {
+  lastState = st;
   const motorsOn = st.wheels[0] !== 0 || st.wheels[1] !== 0;
   setState(st.status, st.status === "finished" && motorsOn ? " – silniki pracują" : "");
   $("st-time").textContent = fmtTime(st.t);
@@ -1074,12 +1093,7 @@ function render(st) {
   $("st-bumps").className = st.bumping ? "bad" : "";
   renderQuad(st.probes);
   arena.update(st);
-  const leds = $("cp-leds").children;
-  st.leds.forEach(([r, g, b], i) => {
-    const on = r || g || b;
-    leds[i].style.background = on ? `rgb(${r},${g},${b})` : "";
-    leds[i].style.boxShadow = on ? `0 0 10px rgb(${r},${g},${b})` : "";
-  });
+  paintLeds($("cp-leds"), st.leds);
   const key = JSON.stringify(st.screen);
   if (key !== lastScreenKey) {
     lastScreenKey = key;
@@ -1109,41 +1123,9 @@ function renderQuad(probes) {
 }
 
 function drawScreen(screen) {
-  paintScreen(screen);
+  lastScreen = screen;
+  paintScreen($("cp-screen"), screen);
   arena.screenDrawn();
-}
-
-function paintScreen(screen) {
-  const canvas = $("cp-screen");
-  const dpr = window.devicePixelRatio || 1;
-  const px = 256 * dpr;
-  if (canvas.width !== px) { canvas.width = px; canvas.height = px; }
-  const ctx = canvas.getContext("2d");
-  ctx.setTransform(px / 128, 0, 0, px / 128, 0, 0);    // ekran CyberPi: 128 × 128 pikseli
-  ctx.fillStyle = "#000";
-  ctx.fillRect(0, 0, 128, 128);
-  ctx.fillStyle = "#fff";
-  ctx.textBaseline = "top";
-  if (screen.mode === "label") {
-    for (const l of screen.labels) {
-      ctx.font = `${l.size}px system-ui, "Segoe UI", sans-serif`;
-      ctx.fillText(l.text, l.x, l.y);
-    }
-    return;
-  }
-  ctx.font = `12px system-ui, "Segoe UI", sans-serif`;
-  const lines = [];
-  for (const raw of screen.console) {
-    let line = "";
-    for (const ch of raw) {
-      if (ctx.measureText(line + ch).width > 124) { lines.push(line); line = ""; }
-      line += ch;
-    }
-    lines.push(line);
-  }
-  if (lines.length > 1 && lines.at(-1) === "") lines.pop();
-  const visible = lines.slice(-9);                      // 9 linii po 14 px – starsze przewijają się w górę
-  visible.forEach((l, i) => ctx.fillText(l, 2, 2 + i * 14));
 }
 
 function logLine({ t, kind, text }) {
@@ -1170,6 +1152,8 @@ function setRunLines(lines) {
 
 function showCrash(error, inEditor = true) {
   if (!error) return;
+  const where = [!inEditor && "zgłoszony program", error.line && `linia ${error.line}`].filter(Boolean).join(", ");
+  crash = { line: inEditor ? error.line : null, text: where ? `${where[0].toUpperCase()}${where.slice(1)}: ${error.text}` : error.text };
   if (!inEditor) {
     window.ui.toast(error.line ? `Błąd w zgłoszonym programie, linia ${error.line} – szczegóły w „Komunikatach programu”` : error.text, "error");
     return;
@@ -1183,6 +1167,7 @@ function showCrash(error, inEditor = true) {
 }
 
 function clearCrash() {
+  crash = null;
   if (crashLine >= 0 && crashLine < editor.lineCount()) editor.removeLineClass(crashLine, "background", "mbot-line-crash");
   crashLine = -1;
 }

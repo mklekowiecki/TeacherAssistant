@@ -3,6 +3,7 @@
 import { $, el, api, dashboardHub, setTileInfo, studentBase } from "./teacher-common.js";
 import { icon, copyLink } from "./lesson-ui.js";
 import * as editor from "./teacher-mbot-editor.js";
+import { onView } from "./teacher-mbot-peek.js";
 
 let boards = [];
 
@@ -11,7 +12,7 @@ const hub = dashboardHub("hubs/mbot-teacher", list => {
   render();
   editor.onBoards(boards);
 }, {
-  handlers: { robots: editor.onRobots, layout: editor.onLayout, show: editor.onShow, results: editor.onResults },
+  handlers: { robots: editor.onRobots, layout: editor.onLayout, show: editor.onShow, results: editor.onResults, peek: onView },
   onConnected: editor.watch,          // po zerwanym połączeniu – znów podgląd otwartej planszy
 });
 
