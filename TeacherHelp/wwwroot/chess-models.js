@@ -260,8 +260,9 @@ export const FRONT_LIGHT = [-6, 9, 6.5];
  * (na ekranie 4K z daleka różnicy prawie nie widać, a pikseli do policzenia jest dużo mniej).
  * sunFrom – skąd świeci główna lampa. Domyślnie z boku, trochę zza planszy: cienie układają się w poprzek i pokazują
  * bryłę obu graczom; widoki oglądane tylko z przodu podają FRONT_LIGHT.
+ * loop – widok z własną pętlą animacji (mBot2): wołane zamiast rysowania na żądanie, a klatkę rysuje się przez render().
  */
-export function createView(canvas, { background = null, onResize = null, effects = true, sunFrom = [-6.5, 10, -2.5] } = {}) {
+export function createView(canvas, { background = null, onResize = null, effects = true, sunFrom = [-6.5, 10, -2.5], loop = null } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: background === null });
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.toneMappingExposure = 0.95;
@@ -291,13 +292,19 @@ export function createView(canvas, { background = null, onResize = null, effects
   const setPixelRatio = () => renderer.setPixelRatio(Math.min(devicePixelRatio || 1, effects ? 1.5 : 1));
   const view = {
     renderer, scene, camera, sun,
-    /** Rysuje od razu – dla widoku z własną pętlą animacji (mBot2). casters – ruszyło się coś, co rzuca cień. */
+    /** Przygotowuje w tle programy karty graficznej – bez tego robi to pierwsza klatka i na ten czas zatrzymuje stronę. */
+    compile() {
+      applyCoat();
+      return renderer.compileAsync(scene, camera);
+    },
+    /** Rysuje od razu – dla widoku z własną pętlą (loop). casters – ruszyło się coś, co rzuca cień. */
     render(casters = false) {
       if (casters) renderer.shadowMap.needsUpdate = effects;
       applyCoat();
       renderer.render(scene, camera);
     },
     requestRender() {
+      if (loop) return loop();
       if (pending) return;
       pending = true;
       requestAnimationFrame(() => { pending = false; view.render(); });

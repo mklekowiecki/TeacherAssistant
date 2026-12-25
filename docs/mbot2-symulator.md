@@ -317,6 +317,7 @@ Protokół z gotowymi programami do wgrania, wyniki wpisywane w formularz:
 - Przełącznik „2D | 3D” w pasku nad planszą (`mbot-arena.js`). Otwiera się 2D, a wybór pamięta przeglądarka ucznia (`mbot.view`);
   edytor nauczyciela zawsze zaczyna od 2D. **Planszę zmienia się tylko w 2D** – wybranie narzędzia w 3D przełącza na widok z góry.
 - `mbot-3d.js` (scena i kamera) i `mbot-robot-3d.js` (model robota) wczytują się dopiero przy pierwszym włączeniu 3D, razem z three.js.
+  W tym czasie widać „Wczytuję widok 3D…”. Programy karty graficznej przygotowują się w tle, więc strona się nie zatrzymuje.
   Światło, cienie, odbicia i drewno są wspólne z Szachami 3D (`createView` z `chess-models.js`, `materialTile` z `chess-board.js`).
 - 1 jednostka sceny = 1 cm. Robot ma wymiary ze stałych symulatora, a wysokości (przeszkody 8 cm, ściany 6 cm) są tylko do oglądania –
   symulator liczy na płaszczyźnie.

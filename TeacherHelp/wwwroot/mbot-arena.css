@@ -26,6 +26,20 @@
 .arena-3d.grabbed { cursor: grabbing; }
 .arena-3d canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .arena-3d canvas + canvas { pointer-events: none; }
+/* Ekran wczytywania: napis dopiero po chwili, żeby przy szybkim starcie nie mignął. */
+.arena-loading {
+  position: absolute; inset: 0; z-index: 1; display: grid; place-content: center; justify-items: center; gap: 14px;
+  border-radius: 6px; background: inherit; color: #e8eaee; cursor: progress; transition: opacity .25s;
+}
+.arena-loading.done { opacity: 0; pointer-events: none; }
+.arena-loading > * { animation: fade-in .2s .15s both; }
+.arena-loading .arena-spinner {
+  width: 40px; height: 40px; border: 4px solid rgb(255 255 255 / .2); border-top-color: #e8eaee; border-radius: 50%;
+  animation: fade-in .2s .15s both, spin 1s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .arena-loading .arena-spinner { animation: pulse 1.6s ease-in-out infinite; }
+}
 .arena-props { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin-top: 10px; min-height: 36px; font-size: .92rem; }
 .arena-field { display: inline-flex; gap: 4px; align-items: center; }
 .arena-field input {

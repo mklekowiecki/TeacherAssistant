@@ -306,22 +306,19 @@ function cylinder(r) {
 }
 
 /**
- * Widok 3D wewnątrz parent (element .arena-wrap). colors – kolory elementów, screen – płótno z ekranem CyberPi,
- * overlay(ctx, spot, point, box) – rysuje podpisy i znaczniki zderzeń na wierzchu; onFree() – użytkownik przesunął widok na bok.
+ * Widok 3D wewnątrz el (.arena-3d). colors – kolory elementów, screen – płótno z ekranem CyberPi,
+ * overlay(ctx, spot, point, box) – rysuje podpisy i znaczniki zderzeń na wierzchu; onFree() – użytkownik przesunął widok na bok;
+ * onReady() – narysowała się pierwsza klatka. Bez WebGL rzuca wyjątek.
  * show(stan): { arena, run, me – pozycja naszego robota albo null, others, starts, trail }.
  */
-export function createArena3d({ parent, colors, screen, overlay, onFree, effects = true }) {
-  const el = Object.assign(document.createElement("div"), { className: "arena-3d" });
+export function createArena3d({ el, colors, screen, overlay, onFree, onReady, effects = true }) {
   const canvas = Object.assign(document.createElement("canvas"), { tabIndex: 0 });
   canvas.setAttribute("aria-label", "Plansza z robotem w 3D. Strzałki obracają widok, plus i minus przybliżają i oddalają.");
   const top = document.createElement("canvas");
   top.setAttribute("aria-hidden", "true");
   el.append(canvas, top);
-  parent.append(el);
   let raf = 0, then = 0;
-  let view;
-  try { view = createView(canvas, { onResize: () => wake(), effects }); }
-  catch (e) { el.remove(); throw e; }                         // przeglądarka bez WebGL
+  const view = createView(canvas, { loop: () => wake(), effects });
   const { scene, camera, sun, renderer } = view;
   camera.fov = FOV;
   camera.near = 4;
@@ -487,6 +484,16 @@ export function createArena3d({ parent, colors, screen, overlay, onFree, effects
     overlay(ctx, spot, point, { x: 0, y: 0, w, h });
   }
 
+  // Programy karty graficznej powstają przed pierwszą klatką: za pierwszym razem trwa to od ułamka sekundy do kilku sekund.
+  // Robią się w tle, żeby ekran wczytywania się ruszał, a strona odpowiadała.
+  let prepared = "no";
+  async function prepare() {
+    if (prepared !== "no") return;
+    prepared = "working";
+    try { await view.compile(); }
+    finally { prepared = "yes"; wake(); }
+  }
+
   function step(now) {
     raf = 0;
     if (!state || !canvas.clientWidth) return;
@@ -496,9 +503,12 @@ export function createArena3d({ parent, colors, screen, overlay, onFree, effects
     const settled = moveCamera(dt);
     placeCamera();
     aimSun();
+    if (prepared !== "yes") { prepare(); return; }
     view.render(casters);
     casters = false;
     drawOverlay();
+    onReady?.();
+    onReady = null;
     if (!settled) wake();
   }
   function wake() {
@@ -580,7 +590,7 @@ export function createArena3d({ parent, colors, screen, overlay, onFree, effects
   });
 
   return {
-    el, zoom,
+    zoom,
     show(next) { state = next; fresh = true; wake(); },
     /** "all" – cała plansza, "me" – za naszym robotem; ponowne wybranie cofa obrót i przybliżenie. */
     setMode(next) {

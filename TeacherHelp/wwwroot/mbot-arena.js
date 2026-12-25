@@ -120,7 +120,8 @@ export function createArena({ canvas, props, tools, colorSelect, onChange, onRej
   let viewRaf = 0;
   let accepted = null;          // shared: ostatni poprawny układ – do niego wracamy po niemożliwej zmianie
   let dim = "2d";
-  let scene = null;             // widok 3D (mbot-3d.js) – powstaje przy pierwszym włączeniu
+  let box = null;               // miejsce na widok 3D – powstaje przy pierwszym włączeniu, od razu z ekranem wczytywania
+  let scene = null;             // widok 3D (mbot-3d.js) w tym miejscu; null – jeszcze się wczytuje
 
   for (const [v, label] of COLORS) colorSelect.add(new Option(label, v));
   colorSelect.value = "red";
@@ -240,37 +241,53 @@ export function createArena({ canvas, props, tools, colorSelect, onChange, onRej
   function showDim() {
     const on = dim === "3d";
     canvas.hidden = on;
-    if (scene) scene.el.hidden = !on;
+    if (box) box.hidden = !on;
     for (const b of viewBar.querySelectorAll("[data-dim]")) b.setAttribute("aria-pressed", String(b.dataset.dim === dim));
     for (const el of viewBar.querySelectorAll("[data-view], [data-hint]")) el.hidden = !on && !canPan;
     viewBar.querySelector("[data-hint]").textContent = on ? HINT_3D : hint2d;
     viewBar.querySelector("[data-effects]").parentElement.hidden = !on;
   }
 
-  async function setDim(next) {
+  function setDim(next) {
     dim = next;
-    if (next === "3d" && !scene) {
-      try {
-        const { createArena3d } = await import("./mbot-3d.js");
-        scene ??= createArena3d({ parent: canvas.parentElement, colors: FILL, screen, effects: memory.get(EFFECTS_KEY) !== "0",
-          overlay: drawOverlay, onFree: () => { view.mode = "free"; showView(); } });
-        scene.setMode(view.mode);
-      } catch (e) {
-        console.error(e);
-        dim = "2d";
-        window.ui.toast("Ta przeglądarka nie pokazuje widoku 3D – zostaje widok z góry", "error");
-      }
-      if (dim !== "3d") return showDim();       // błąd albo w czasie wczytywania ktoś wrócił do 2D
-    }
     if (next === "3d") {
       sel = null; draft = null; drag = null;
       if (tool !== "select") setTool("select");
+      if (!box) load3d();
     }
     if (view.mode === "free") setView("all");       // miejsce wybrane przeciąganiem należy do tamtego widoku
     showDim();
     renderProps();
     resize();
     showView();
+  }
+
+  /** Pierwsze włączenie 3D: ekran wczytywania widać od razu, a three.js, scena i programy karty graficznej dochodzą pod nim. */
+  async function load3d() {
+    const splash = Object.assign(document.createElement("div"), { className: "arena-loading" });
+    splash.setAttribute("role", "status");
+    const spinner = Object.assign(document.createElement("span"), { className: "arena-spinner" });
+    splash.append(spinner, Object.assign(document.createElement("span"), { textContent: "Wczytuję widok 3D…" }));
+    box = Object.assign(document.createElement("div"), { className: "arena-3d" });
+    box.append(splash);
+    canvas.parentElement.append(box);
+    try {
+      const { createArena3d } = await import("./mbot-3d.js");
+      // Tworzenie sceny na chwilę zajmuje stronę, więc najpierw musi się narysować ekran wczytywania.
+      await new Promise(done => requestAnimationFrame(() => setTimeout(done)));
+      scene = createArena3d({ el: box, colors: FILL, screen, effects: effects.checked,
+        overlay: drawOverlay, onFree: () => { view.mode = "free"; showView(); },
+        onReady() { splash.classList.add("done"); setTimeout(() => splash.remove(), 300); } });
+      scene.setMode(view.mode);
+      draw();
+    } catch (e) {
+      console.error(e);
+      box.remove();
+      box = null;
+      if (dim !== "3d") return;             // w czasie wczytywania ktoś wrócił do 2D
+      window.ui.toast("Ta przeglądarka nie pokazuje widoku 3D – zostaje widok z góry", "error");
+      setDim("2d");
+    }
   }
 
   const show3d = () => scene.show({ arena, run, me: shared ? null : run?.pose ?? arena.start, others,
@@ -302,7 +319,7 @@ export function createArena({ canvas, props, tools, colorSelect, onChange, onRej
 
   /** Powiększa wokół punktu płótna (piksele); w widoku za robotem – wokół robota. */
   function zoomBy(factor, px = viewW / 2, py = viewH / 2) {
-    if (dim === "3d") return scene.zoom(factor);
+    if (dim === "3d") return scene?.zoom(factor);
     const before = target();
     const s = Math.min(Math.max(fit, viewH / CLOSEST_CM), before.s * factor);
     if (s <= fit * 1.001) return setView("all");
