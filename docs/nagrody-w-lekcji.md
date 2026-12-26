@@ -24,7 +24,8 @@ coś, czego punkty nie widzą, a uczeń nie ma gdzie zobaczyć, co osiągnął w
 9. We wrześniu nauczyciel **zmienia nazwę klasy** w Zamku (7b → 8b), więc historia ucznia idzie dalej.
 10. Poza lekcją nagrody otwiera **osobny link dla każdej klasy**, z losowym kluczem. Kod pokoju by nie wystarczył: w czasie
     lekcji pokazuje go każdemu strona `/lekcja`, a kod nigdy się nie zmienia.
-11. **Same nagrody**, bez historii zadań i punktów z lekcji.
+11. **Same nagrody**, bez historii zadań i punktów z lekcji. Później doszło zestawienie punktów, ale tylko dla nauczyciela
+    (patrz „Punkty w okresie”).
 12. **Po poprawieniu literówki** w nazwisku nauczyciel przenosi nagrody jednym przyciskiem (patrz „Literówki i zmiany w klasie”).
 
 ## Katalog nagród
@@ -68,6 +69,16 @@ coś, czego punkty nie widzą, a uczeń nie ma gdzie zobaczyć, co osiągnął w
 - Link dla uczniów klasy tworzy nauczyciel przyciskiem; wcześniej nic nie jest dostępne poza lekcją. Potem ma „Kopiuj” i „Zmień link”.
   Po zmianie stary link przestaje działać.
 
+## Punkty w okresie
+
+- Strona „Nagrody” ma drugi widok, „Punkty”: cała klasa z punktami razem, za zadania i za pomoc z lekcji w wybranym okresie.
+  Można do niego wejść także z menu klasy na stronie „Klasy”. Kliknięcie ucznia otwiera jego nagrody, skąd można przyznać nową.
+- To tylko podgląd dla nauczyciela. Program nadal nie przyznaje nagród za punkty, a uczeń widzi punkty wyłącznie na lekcji.
+- Punkty są liczone z zapisów lekcji pokoju i z trwającej lekcji, więc usunięty zapis znika z zestawienia.
+- Uczniów rozpoznajemy po nazwisku. Po poprawieniu literówki dawne punkty są osobno, w „Spoza listy klasy” – inaczej niż nagród nie da
+  się ich przenieść, bo są częścią zapisu lekcji.
+- Lekcje sprzed wspólnej listy klasy nie wiedzą, z której są klasy, więc decyduje ta sama nazwa („7 B” = „7b”).
+
 ## Literówki i zmiany w klasie
 
 - Zmiana nazwy klasy w Zamku niczego nie zmienia w nagrodach.
@@ -90,7 +101,7 @@ coś, czego punkty nie widzą, a uczeń nie ma gdzie zobaczyć, co osiągnął w
 ## Poza zakresem
 
 - Przyznanie nagrody kilku uczniom naraz.
-- Historia zadań i punktów w ciągu roku.
+- Historia zadań i punktów dla ucznia.
 - Nagrody wspólne dla kilku pokoi.
 - Wydruk albo dyplom.
 - Hasła uczniów.
@@ -103,5 +114,7 @@ coś, czego punkty nie widzą, a uczeń nie ma gdzie zobaczyć, co osiągnął w
 - Uczeń lekcji nie ma id z Zamka. `SessionService.ClassMemberOf` i `StudentRow.MemberId` znajdują je po nazwisku w klasie lekcji.
 - `Endpoints/AwardEndpoints.cs`: nauczyciel – `/api/teacher/rooms/<kod>/awards`, uczeń z linku – `/api/awards/<klucz>` (bez logowania).
   W trwającej lekcji nagrody ucznia idą razem z jego widokiem (`StudentHub.GetView`), tylko do niego.
+- Punkty w okresie: `Session/ClassPoints.cs` (`ClassPointsTests`), adres `/api/teacher/rooms/<kod>/classes/<id>/points`,
+  panel `lesson-points.js` (`#lekcja/<kod>/nagrody/punkty`).
 - Panel: `lesson-awards.js`, adres `#lekcja/<kod>/nagrody`. Uczeń: `student.js` i `nagrody.html` / `nagrody.js`.
   Wspólny wygląd odznak: `awards-view.js` i `nagrody.css`. Animacja: `celebrate.js`.

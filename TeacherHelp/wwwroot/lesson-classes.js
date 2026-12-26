@@ -58,6 +58,7 @@ function classTile({ cls, text }) {
         { icon: "i-lekcja", label: "Zacznij lekcję z tą klasą", hint: busy ? "W tym pokoju trwa już lekcja" : "", disabled: busy, onClick: go("", pickStartClass) },
         { icon: "i-lock", label: "Otwórz wejście w Zamku", onClick: go("zamek", pickDoorClass) },
         { icon: "i-star", label: "Nagrody klasy", onClick: go("nagrody", pickAwardsClass) },
+        { icon: "i-chart", label: "Punkty klasy", onClick: go("nagrody/punkty", pickAwardsClass) },
         { icon: "i-edit", label: "Zmień listę uczniów", href: roomPage(`klasy/${cls.id}`) },
         "-",
         { icon: "i-trash", label: "Usuń klasę", hint: "Nagrody i historia obecności zostają", danger: true, onClick: () => removeClass(cls) },

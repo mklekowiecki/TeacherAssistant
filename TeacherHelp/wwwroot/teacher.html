@@ -38,6 +38,7 @@
     <symbol id="i-obwod" viewBox="0 0 24 24"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></symbol>
     <symbol id="i-door" viewBox="0 0 24 24"><path d="M3 21h18"/><path d="M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17"/><path d="M14 12v.01"/></symbol>
     <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 2 3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 21h18M7 17v-5M12 17V5M17 17V9"/></symbol>
     <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15 15 0 0 1 0 20 15 15 0 0 1 0-20z"/></symbol>
     <symbol id="i-film" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m10 8.5 5.5 3.5-5.5 3.5z"/></symbol>
     <symbol id="i-puzzle" viewBox="0 0 24 24"><path d="M15.39 4.39a1 1 0 0 0 1.68-.47 2.5 2.5 0 1 1 3.01 3.01 1 1 0 0 0-.47 1.68l1.68 1.68a2.4 2.4 0 0 1 0 3.42l-1.61 1.61a1 1 0 0 1-1.68-.47 2.5 2.5 0 1 0-3.01 3.01 1 1 0 0 1 .47 1.68l-1.61 1.61a2.4 2.4 0 0 1-3.42 0l-1.68-1.68a1 1 0 0 0-1.68.47 2.5 2.5 0 1 1-3.01-3.01 1 1 0 0 0 .47-1.68l-1.68-1.68a2.4 2.4 0 0 1 0-3.42L4.39 8.61a1 1 0 0 1 1.68.47 2.5 2.5 0 1 0 3.01-3.01 1 1 0 0 1-.47-1.68l1.68-1.68a2.4 2.4 0 0 1 3.42 0z"/></symbol>
@@ -246,23 +247,51 @@
       <!-- Nagrody w pokoju (#lekcja/<kod>/nagrody): działają też bez trwającej lekcji -->
       <section id="awards" class="hidden">
         <div class="room-head">
-          <h2>Nagrody</h2>
+          <h2>Nagrody i punkty</h2>
+          <nav id="awards-views" class="awards-views" aria-label="Widok"><a data-page="nagrody">Nagrody</a><a data-page="nagrody/punkty">Punkty</a></nav>
           <div id="awards-tools" class="hidden">
             <select id="awards-class" class="picker" aria-label="Klasa"></select>
-            <select id="awards-year" class="picker" aria-label="Rok szkolny"></select>
-            <button type="button" class="secondary" popovertarget="awards-link"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg>Link dla uczniów</button>
+            <select id="awards-year" class="picker awards-only" aria-label="Rok szkolny"></select>
+            <button type="button" class="secondary awards-only" popovertarget="awards-link"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg>Link dla uczniów</button>
             <div id="awards-link" class="pop awards-link" popover></div>
           </div>
-          <button id="awards-catalog" type="button" class="secondary">Katalog nagród</button>
+          <button id="awards-catalog" type="button" class="secondary awards-only">Katalog nagród</button>
         </div>
         <div id="awards-error" class="error" role="alert"></div>
         <div id="awards-body" class="awards-body hidden">
-          <p id="awards-no-class" class="card muted hidden">Nagrody dostają uczniowie z list klas. <a data-page="klasy/nowa">Dodaj klasę</a>.</p>
+          <p id="awards-no-class" class="card muted hidden">Nagrody i punkty zbierają uczniowie z list klas. <a data-page="klasy/nowa">Dodaj klasę</a>.</p>
           <div id="awards-class-box">
-            <p id="awards-summary" class="muted"></p>
-            <ul id="awards-students" class="card awards-rows"></ul>
+            <p id="awards-summary" class="muted awards-only"></p>
+            <ul id="awards-students" class="card awards-rows awards-only"></ul>
+            <!-- Punkty z lekcji w wybranym okresie (lesson-points.js) -->
+            <div class="points-only">
+              <div class="points-period">
+                <select id="points-period" class="picker" aria-label="Okres"></select>
+                <label>od <input id="points-from" type="date"></label>
+                <label>do <input id="points-to" type="date"></label>
+                <span id="points-summary" class="muted" role="status"></span>
+              </div>
+              <p id="points-error" class="error" role="alert"></p>
+              <div class="table-wrap">
+                <table id="points-table" class="points-table hidden">
+                  <thead>
+                    <tr>
+                      <th scope="col"><button type="button" title="Kolejność z listy klasy">Uczeń</button></th>
+                      <th scope="col"><button type="button" data-sort="total" title="Od największej liczby punktów">Razem</button></th>
+                      <th scope="col"><button type="button" data-sort="taskPoints" title="Od największej liczby punktów">Za zadania</button></th>
+                      <th scope="col"><button type="button" data-sort="helpPoints" title="Od największej liczby punktów">Za pomoc</button></th>
+                    </tr>
+                  </thead>
+                  <tbody id="points-students"></tbody>
+                  <tbody id="points-others">
+                    <tr><th colspan="4" scope="rowgroup">Spoza listy klasy <span class="muted">Nazwiska z lekcji, których nie ma na liście, np. sprzed poprawienia literówki.</span></th></tr>
+                  </tbody>
+                </table>
+              </div>
+              <p class="muted room-note">Punkty są liczone z zapisów lekcji w tym pokoju. Po usunięciu zapisu znikają też stąd.</p>
+            </div>
           </div>
-          <div id="awards-orphans" class="card hidden">
+          <div id="awards-orphans" class="card awards-only hidden">
             <h2>Bez ucznia na liście</h2>
             <p class="muted">Tych nazwisk nie ma na listach klas w tym pokoju – np. po poprawieniu literówki albo zmianie klasy. Uczniowie nie widzą tych nagród,
               dopóki ich nie przeniesiesz.</p>

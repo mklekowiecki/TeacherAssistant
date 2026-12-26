@@ -264,7 +264,7 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 
 **Klasy w pokoju** (szczegóły: `docs/klasy-w-pokoju.md`, `docs/lista-klasy-w-lekcji.md`)
 - Klasa to nazwa i lista uczniów. Należy do **pokoju** i zmienia się ją tylko tam: `#lekcja/<kod>/klasy` (zakładka „Klasy”
-  na pasku pokoju). Menu „⋮” klasy: zacznij z nią lekcję, otwórz wejście w Zamku, nagrody, lista uczniów, usuń. Listę wkleja się po jednym uczniu w wierszu; przycisk zamienia „Nazwisko Imię” → „Imię Nazwisko”.
+  na pasku pokoju). Menu „⋮” klasy: zacznij z nią lekcję, otwórz wejście w Zamku, nagrody, punkty, lista uczniów, usuń. Listę wkleja się po jednym uczniu w wierszu; przycisk zamienia „Nazwisko Imię” → „Imię Nazwisko”.
 - Kto potrzebuje tej samej 7b, tworzy ją u siebie – listy w dwóch pokojach nic o sobie nie wiedzą.
 - W pokoju (nowa lekcja, Nagrody, Zamek) widać tylko jego klasy. Poza pokojem (mBot2, monitor Zamka) lista jest podzielona na pokoje.
 - **Klasy ze starszej wersji** (jedna lista w `zamek/klasy.json`) przechodzą do pokoju same, gdy jest dokładnie jeden. Przy kilku
@@ -289,6 +289,14 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 - Po poprawieniu nazwiska na liście klasy odznaki czekają na stronie „Nagrody” w „Bez ucznia na liście” – trzeba je przenieść ręcznie.
 - Zapis: `<katalog zapisów>/pokoje/<kod>/nagrody.json` i obrazki w `.nagrody/` – osobno od lekcji, więc usunięcie lekcji ich nie kasuje.
   Do kopii zapasowej potrzebny jest też `klasy.json` z tego samego katalogu: odznaki są przypisane do uczniów z tej listy.
+
+**Punkty klasy w okresie** (strona „Nagrody” → „Punkty”, `#lekcja/<kod>/nagrody/punkty`, albo menu „⋮” klasy)
+- Dla każdego ucznia klasy: punkty razem, za zadania i za pomoc z lekcji od–do wybranego dnia (tydzień, miesiąc, poprzedni miesiąc,
+  rok szkolny albo dowolne dni). Kliknięcie nagłówka kolumny układa uczniów od największej liczby punktów. Widzi je tylko nauczyciel.
+- Liczone na bieżąco z **zapisów lekcji tego pokoju** i z trwającej lekcji, każda według swojej punktacji. Osobnej historii nie ma:
+  usunięcie zapisu lekcji usuwa też jej punkty z zestawienia. Lekcja należy do okresu według dnia rozpoczęcia.
+- Zapisy bez listy klasy (starsze albo „Bez listy”) są dopasowane po nazwie klasy, a uczniowie zawsze po nazwisku. Nazwiska
+  spoza listy klasy, np. sprzed poprawienia literówki, są pod tabelą osobno.
 
 **Grupy A/B/C i lista klasy z pliku**
 - W trakcie sesji nauczyciel może też wczytać listę klasy („Lista klasy i grupy”): CSV z dwiema kolumnami
@@ -702,6 +710,7 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 | DELETE | `/api/teacher/rooms/{kod}` | usunięcie pokoju (status w `pokoje.json`; 409, gdy trwa lekcja) |
 | GET / POST | `/api/teacher/rooms/{kod}/classes` `{name, students}` | klasy pokoju / nowa klasa |
 | GET / PUT / DELETE | `/api/teacher/rooms/{kod}/classes/{id}` | klasa pokoju |
+| GET    | `/api/teacher/rooms/{kod}/classes/{id}/points?from=&to=` | punkty uczniów klasy z lekcji w okresie (dni `RRRR-MM-DD` włącznie, każdy można pominąć) |
 | PUT    | `/api/teacher/rooms/{kod}/door/classes/{id}/settings` | zadania na tablet dla klasy |
 | GET    | `/api/teacher/rooms/{kod}/door/sessions[/{id}]` | historia obecności pokoju |
 | GET    | `/api/teacher/classes` | klasy wszystkich pokoi, podzielone na pokoje |

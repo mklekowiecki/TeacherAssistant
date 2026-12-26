@@ -1,9 +1,11 @@
 // Panel nauczyciela, aplikacja „Lekcja” – nagrody w pokoju: strona „Nagrody” (#lekcja/<kod>/nagrody) z przeglądem klasy
-// i katalogiem oraz okno przyznania nagrody, wspólne z tabelą uczniów w trwającej lekcji.
+// i katalogiem oraz okno przyznania nagrody, wspólne z tabelą uczniów w trwającej lekcji. Drugi widok strony, „Punkty”
+// (#lekcja/<kod>/nagrody/punkty), jest w lesson-points.js.
 import { $, el, api, emptyState, studentBase, shrinkImage } from "./teacher-common.js";
 import { state, roomApi } from "./lesson-state.js";
 import { icon, avatar, copyLink, fillPicker } from "./lesson-ui.js";
 import { plural } from "./lesson-format.js";
+import { showPoints } from "./lesson-points.js";
 
 const IMAGE_SIDE = 512;
 const IMAGE_MAX_BYTES = 3 * 1024 * 1024; // jak ClassAwards.MaxImageBytes
@@ -14,6 +16,7 @@ let data = null; // strona „Nagrody” z serwera: { currentYear, kinds, classe
 let dataRoom = null; // pokój, z którego jest data
 let loadSeq = 0;
 let pageOpen = false;
+let pointsView = false; // widok „Punkty” zamiast nagród
 let classId = null; // wybrana klasa
 let year = null; // wybrany rok szkolny (null = bieżący)
 
@@ -42,8 +45,14 @@ async function load() {
 let wantedClass = null; // klasa wskazana na stronie „Klasy”
 export function pickAwardsClass(id) { wantedClass = id; }
 
-export async function openAwards() {
+export async function openAwards(sub) {
+  const switched = pageOpen && dataRoom === state.room; // przejście między widokami strony – zostaje wybrana klasa
   pageOpen = true;
+  pointsView = sub === "punkty";
+  $("awards").classList.toggle("show-points", pointsView);
+  for (const link of $("awards-views").children) {
+    if (link.dataset.page.endsWith("/punkty") === pointsView) link.setAttribute("aria-current", "page"); else link.removeAttribute("aria-current");
+  }
   $("awards-error").textContent = "";
   if (dataRoom !== state.room) {
     data = null;
@@ -51,7 +60,7 @@ export async function openAwards() {
     $("awards-body").classList.add("hidden");
   }
   // Domyślnie klasa trwającej lekcji.
-  classId = wantedClass ?? (state.idle === false ? state.lastDashboard?.classId : null) ?? rememberedClass();
+  if (wantedClass || !switched) classId = wantedClass ?? (state.idle === false ? state.lastDashboard?.classId : null) ?? rememberedClass();
   wantedClass = null;
   await refresh();
 }
@@ -92,6 +101,7 @@ function renderClass() {
   $("awards-tools").classList.toggle("hidden", !cls);
   if (!cls) return;
   fillPicker($("awards-class"), data.classes.map(c => [c.id, c.name, c.students.length]), cls.id);
+  if (pointsView) { showPoints(cls, openStudent); return; }
 
   const oldest = Math.min(data.currentYear, ...cls.students.flatMap(s => s.awards.map(a => a.year)));
   if (year !== null && (year < oldest || year > data.currentYear)) year = null;

@@ -115,7 +115,10 @@ public sealed record Scoring(int PerTask, int PerHelp)
 /// </summary>
 public sealed record Points(int TaskCount, int HelpCount, int TaskPoints, int HelpPoints)
 {
+    public static readonly Points Zero = new(0, 0, 0, 0);
     public int Total => TaskPoints + HelpPoints;
+    public static Points operator +(Points a, Points b) =>
+        new(a.TaskCount + b.TaskCount, a.HelpCount + b.HelpCount, a.TaskPoints + b.TaskPoints, a.HelpPoints + b.HelpPoints);
     public static Points Of(int taskCount, int helpCount, Scoring scoring) =>
         new(taskCount, helpCount, taskCount * scoring.PerTask, helpCount * scoring.PerHelp);
 }

@@ -24,6 +24,10 @@ internal static class ClassEndpoints
             Try(() => room.Classes.Save(id, body.Name, body.Students) is { } c ? Results.Ok(c) : Results.NotFound(Messages.NoSuchClass)));
         classes.MapDelete("/{id}", (string id, Room room) =>
             Try(() => room.Classes.Delete(id) ? Results.NoContent() : Results.NotFound(Messages.NoSuchClass)));
+        // Punkty uczniów z lekcji od dnia from do dnia to (włącznie, RRRR-MM-DD); bez daty okres jest z tej strony otwarty.
+        classes.MapGet("/{id}/points", (string id, DateOnly? from, DateOnly? to, Room room) =>
+            from is { } first && first > to ? Results.BadRequest("Początek okresu jest późniejszy niż koniec.")
+            : room.Classes.Get(id) is { } c ? Results.Ok(ClassPoints.For(room, c, from, to)) : Results.NotFound(Messages.NoSuchClass));
         return roomApi;
     }
 

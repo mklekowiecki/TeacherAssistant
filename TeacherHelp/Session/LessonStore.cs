@@ -116,24 +116,31 @@ public sealed class LessonStore
     /// <summary>Najpierw ostatnio zmieniane. Katalogi z kropką na początku to robocze katalogi importu.</summary>
     public IReadOnlyList<SavedLesson> List()
     {
-        var result = new List<SavedLesson>();
+        return States().Select(save =>
+        {
+            var dir = Path.Combine(Root, save.Name);
+            return save.State is { } state
+                ? new SavedLesson(save.Name, state.ClassName, state.Topic, state.Date, state.Tasks.Count, state.Students.Count,
+                    File.GetLastWriteTime(Path.Combine(dir, StateFile)), Files: state.Files?.Count ?? 0)
+                : new SavedLesson(save.Name, null, null, null, 0, 0, Directory.GetLastWriteTime(dir), Broken: true);
+        }).OrderByDescending(s => s.Modified).ToList();
+    }
+
+    /// <summary>
+    /// Stany wszystkich zapisów; null = zapis uszkodzony. Zapisu <paramref name="except"/> nie otwiera (trwająca lekcja, którą
+    /// autozapis właśnie podmienia).
+    /// </summary>
+    public IEnumerable<(string Name, LessonState? State)> States(string? except = null)
+    {
         foreach (var dir in Directory.EnumerateDirectories(Root))
         {
             var name = Path.GetFileName(dir);
-            if (name.StartsWith('.')) continue;
-            var path = Path.Combine(dir, StateFile);
-            try
-            {
-                var state = LessonState.FromJson(File.ReadAllText(path, Encoding.UTF8));
-                result.Add(new SavedLesson(name, state.ClassName, state.Topic, state.Date, state.Tasks.Count, state.Students.Count,
-                    File.GetLastWriteTime(path), Files: state.Files?.Count ?? 0));
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException)
-            {
-                result.Add(new SavedLesson(name, null, null, null, 0, 0, Directory.GetLastWriteTime(dir), Broken: true));
-            }
+            if (name.StartsWith('.') || string.Equals(name, except, StringComparison.OrdinalIgnoreCase)) continue;
+            LessonState? state = null;
+            try { state = LessonState.FromJson(File.ReadAllText(Path.Combine(dir, StateFile), Encoding.UTF8)); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException) { /* uszkodzony */ }
+            yield return (name, state);
         }
-        return result.OrderByDescending(s => s.Modified).ToList();
     }
 
     public bool Delete(string name)

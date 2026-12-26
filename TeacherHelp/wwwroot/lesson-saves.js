@@ -288,7 +288,7 @@ async function loadSave(s) {
 }
 
 async function deleteSave(s) {
-  if (!await ui.confirm(`Usunąć zapis „${s.name}”?\nTego nie da się cofnąć.`, { yes: "Usuń", danger: true })) return;
+  if (!await ui.confirm(`Usunąć zapis „${s.name}”?\nPunkty z tej lekcji znikną też z zestawienia klasy. Tego nie da się cofnąć.`, { yes: "Usuń", danger: true })) return;
   $("saves-error").textContent = "";
   try { await api("DELETE", saveUrl(s.name)); } catch (e) { $("saves-error").textContent = e.message; }
   await loadSaves();
