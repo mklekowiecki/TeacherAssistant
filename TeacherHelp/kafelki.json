@@ -120,10 +120,9 @@
     {
       "nazwa": "Wyścig do 60",
       "adres": "#wyscig",
-      "skrot": "Powtórka z informatyki na projektor",
-      "opis": "Gra powtórkowa na projektor: kostka, plansza i pytania z informatyki dla graczy lub drużyn",
+      "skrot": "Gra powtórkowa na projektor",
+      "opis": "Gra powtórkowa na projektor: kostka, plansza i pytania dla graczy lub drużyn – gotowe z informatyki, z innych przedmiotów własne",
       "grupa": "gry",
-      "przedmioty": ["informatyka"],
       "ikona": "wyscig",
       "kolor": "red",
       "uwagi": "Działa bez sesji – wystarczy otworzyć"
