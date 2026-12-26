@@ -130,7 +130,8 @@ function render(d) {
   if (d.version < lastVersion) return; // spóźniona wiadomość
   lastVersion = d.version;
   last = d;
-  setTileInfo("budzet", d.state === "None" ? "Brak gry" : `${stateText(d)} · graczy: ${d.players.length}`, d.state === "Running");
+  setTileInfo("budzet", d.state === "None" ? "Brak gry" : `${stateText(d)} · graczy: ${d.players.length}`, d.state === "Running",
+    d.state === "Running" ? [{ text: `Graczy: ${d.players.length}`, href: "#budzet" }] : []);
   renderSaves(d);
   if (d.state === "None") return show("budget-new");
 

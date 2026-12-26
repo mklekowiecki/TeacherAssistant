@@ -28,8 +28,13 @@ export function renderRooms(list) {
 
 export function drawRooms() {
   const { rooms } = state;
-  const live = rooms.filter(r => r.lessonActive).length;
-  setTileInfo("lekcja", live ? `Trwające lekcje: ${live}` : rooms.length ? `Pokoje: ${rooms.length} · brak lekcji` : "Brak pokoi", live > 0);
+  const live = rooms.filter(r => r.lessonActive);
+  const where = r => `${r.name}${r.lesson ? ` · ${r.lesson.className}` : ""}`;
+  setTileInfo("lekcja",
+    live.length > 1 ? `Trwające lekcje: ${live.length}` : live.length ? `Trwa: ${where(live[0])}`
+      : rooms.length ? `Pokoje: ${rooms.length} · brak lekcji` : "Brak pokoi",
+    live.length > 0,
+    live.map(r => ({ text: where(r) + (r.lesson ? ` · ${r.lesson.topic}` : ""), href: roomPage("", r.code) })));
 
   $("rooms-empty").classList.toggle("hidden", rooms.length > 0);
   $("rooms-wrap").classList.remove("hidden"); // kafelek „Nowy pokój” jest zawsze

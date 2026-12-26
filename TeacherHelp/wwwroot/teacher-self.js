@@ -15,7 +15,8 @@ export function onShow() { render(); }
 
 function render() {
   const active = last.sessions.find(s => s.active);
-  setTileInfo("samoocena", active ? `Trwa: ${active.className} · ${sentText(active)}` : "Nie trwa", !!active);
+  setTileInfo("samoocena", active ? `Trwa: ${active.className} · ${sentText(active)}` : "Nie trwa", !!active,
+    active ? [{ text: `${active.className} · ${sentText(active)}`, href: "#samoocena" }] : []);
   $("self-sessions").replaceChildren(...(last.sessions.length
     ? last.sessions.map(s => sessionCard(s, active))
     : [emptyState({ icon: "🔒", title: "Dziś nie było jeszcze lekcji w Zamku",

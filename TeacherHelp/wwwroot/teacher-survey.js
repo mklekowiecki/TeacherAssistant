@@ -121,7 +121,7 @@ function render(d) {
   setTileInfo("ankieta",
     d.state === "None" ? "Brak ankiety"
       : `${d.state === "Open" ? "Otwarta" : "Zamknięta"} · odpowiedzi: ${d.responseCount}`,
-    d.state === "Open");
+    d.state === "Open", d.state === "Open" ? [{ text: `Odpowiedzi: ${d.responseCount}`, href: "#ankieta" }] : []);
   if (d.state === "None") {
     if (wasNone && !$("create").classList.contains("hidden")) return; // nie kasujemy wpisanych pytań
     creating = false;

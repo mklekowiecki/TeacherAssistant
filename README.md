@@ -85,7 +85,8 @@ w nowszych wersjach trzeba do niej dopisać. Na Linuksie `upgrade-linux.sh` nadp
 {
   "nazwa": "Pi-stacja",
   "adres": "https://pistacja.tv/",
-  "opis": "Bezpłatne wideolekcje",
+  "skrot": "Bezpłatne wideolekcje",
+  "opis": "Bezpłatne wideolekcje zgodne z podstawą programową – szkoła podstawowa, liceum i technikum",
   "grupa": "materialy",
   "przedmioty": ["matematyka", "fizyka"],
   "ikona": "film",
@@ -96,7 +97,10 @@ w nowszych wersjach trzeba do niej dopisać. Na Linuksie `upgrade-linux.sh` nadp
 
 - Wymagane: `nazwa`, `adres`, `grupa` (`id` z listy `grupy`; kolejność grup i kafelków jak w pliku).
 - `adres`: strona `https://…`, aplikacja w panelu (`#lekcja`) albo podstrona serwera (`dzwonek`).
-- `przedmioty`: z nich powstaje filtr; kafelek bez przedmiotów widać zawsze.
+- `skrot`: krótki opis na kafelku (najlepiej do 45 znaków). Pełny `opis` widać po najechaniu i w menu „⋮” kafelka;
+  bez `skrot` na kafelku jest początek opisu.
+- `przedmioty`: z nich powstaje lista przedmiotów z liczbą aplikacji. Po wybraniu przedmiotu kafelki bez przedmiotów
+  są osobno, pod nagłówkiem „Do każdego przedmiotu”.
 - `ikona`: nazwa symbolu z `wwwroot/teacher.html` bez `i-` (np. `film`, `globe`) albo plik z `wwwroot`; domyślnie globus.
   `kolor`: `blue`, `green`, `amber`, `red`, `teal`, `violet`.
 - Żeby ukryć aplikację, usuń jej kafelek – jej adres dla uczniów działa dalej.
@@ -378,8 +382,13 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 
 **Panel nauczyciela**
 - Jedna strona (strona główna `/`, plik `teacher.html`; `/nauczyciel` też działa): wspólne logowanie hasłem, potem wybór aplikacji albo strony kafelkami
-  (z `kafelki.json`). Kafelki pokazują na żywo stan aplikacji (np. „Sesja trwa · uczniów: 12”,
+  (z `kafelki.json`). Gdy coś trwa, kafelek pokazuje na żywo stan aplikacji zamiast opisu (np. „Trwa: Sala 12 · 7b”,
   „Otwarta · odpowiedzi: 8”), bo po zalogowaniu panel jest połączony ze wszystkimi hubami naraz.
+- Pasek „Teraz” nad kafelkami: czas do dzwonka (z planu dzwonków) i to, co trwa – kliknięcie prowadzi prosto tam, np. do pokoju
+  z lekcją. Gdy nic nie trwa, jest tam „Zacznij lekcję”. W aplikacjach paska nie ma.
+- Wyszukiwarka (klawisz `/`) działa bez polskich znaków; Enter otwiera pierwszy wynik. Menu „⋮” kafelka: przypięcie na górze
+  i adres dla uczniów. Przypięte kafelki i wybrany przedmiot pamięta przeglądarka.
+- Motyw i wylogowanie są w menu w nagłówku.
 - Aplikacja jest wybierana adresem (`#lekcja`, `#ankieta`, `#obwod`, `#budzet`, `#wyscig`) – działa „Wstecz” i odświeżenie strony.
   Pasek aplikacji ma powrót do kafelków i adres, który trzeba podać uczniom.
 - Lekcja i ankieta działają niezależnie, mogą trwać jednocześnie.
@@ -665,7 +674,8 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   (`/hubs/budget`: `GetView(browserId)`, `Join`, `Claim` (powrót do gry); `/hubs/budget-teacher`). Strony: `budzet.html`, `teacher-budget.js`.
 - Jeden port; `/` (panel nauczyciela) i krótkie adresy `/lekcja`, `/ankieta`, `/obwod`, `/budzet`, `/wyscig`, `/nauczyciel` są przepisywane na pliki z `wwwroot` (`Program.cs`),
   a `/ankieta/` przekierowuje na `/ankieta` (strony używają ścieżek względnych).
-- Panel nauczyciela: `wwwroot/teacher.html` + moduły ES: `teacher.js` (logowanie, kafelki, przełączanie),
+- Panel nauczyciela: `wwwroot/teacher.html` + moduły ES: `teacher.js` (logowanie, przełączanie), `teacher-tiles.js` (kafelki),
+  `teacher-now.js` (pasek „Teraz”), style ekranu wyboru w `teacher-home.css`,
   `teacher-lesson.js`, `teacher-survey.js` (po jednym na aplikację), `teacher-common.js` (API, huby, status połączenia),
   `teacher-editor.js` (edytor treści zadania). `rich-text.js` (zwykły skrypt, `window.RichText`) oczyszcza treść zadań
   w panelu i na stronie ucznia.

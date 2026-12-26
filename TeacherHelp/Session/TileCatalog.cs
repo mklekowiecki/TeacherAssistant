@@ -11,6 +11,7 @@ public sealed record TileGroup(
 
 /// <summary>
 /// Kafelek: aplikacja w panelu (adres „#lekcja”), własna strona serwera („dzwonek”) albo strona zewnętrzna („https://…”).
+/// Short – krótki opis na kafelku, Description – pełny w dymku i w menu (bez Short kafelek pokazuje początek pełnego).
 /// </summary>
 public sealed record Tile(
     [property: JsonPropertyName("nazwa")] string Name,
@@ -20,7 +21,8 @@ public sealed record Tile(
     [property: JsonPropertyName("przedmioty")] IReadOnlyList<string>? Subjects = null,
     [property: JsonPropertyName("ikona")] string? Icon = null,
     [property: JsonPropertyName("kolor")] string? Color = null,
-    [property: JsonPropertyName("uwagi")] string? Note = null);
+    [property: JsonPropertyName("uwagi")] string? Note = null,
+    [property: JsonPropertyName("skrot")] string? Short = null);
 
 /// <summary>Zawartość pliku kafelki.json.</summary>
 public sealed record TileList(

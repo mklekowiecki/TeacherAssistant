@@ -37,9 +37,14 @@ function render(d) {
   last = d;
   const open = d.panels.filter(p => p.classId);
   const active = d.panels.filter(p => p.online).length;
-  setTileInfo("zamek", d.panels.length
-    ? `Aktywne panele: ${active} z ${d.panels.length}` + (open.length ? ` · otwarte: ${open.map(p => p.className).join(", ")}` : "")
-    : "Brak paneli – otwórz /zamek na tablecie", open.length > 0);
+  setTileInfo("zamek",
+    open.length ? `Otwarte: ${open.map(p => p.className).join(", ")}`
+      : d.panels.length ? `Aktywne panele: ${active} z ${d.panels.length}` : "Brak paneli – otwórz /zamek na tablecie",
+    open.length > 0,
+    open.map(p => ({
+      text: `${p.className} · ${p.absent.length ? `brakuje: ${p.absent.length}` : "są wszyscy"} · ${p.name}`,
+      href: p.room ? roomPage("zamek", p.room) : "#zamek",
+    })));
   changed();
 }
 

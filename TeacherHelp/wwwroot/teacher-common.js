@@ -129,13 +129,17 @@ export function resetStatus() {
   renderStatus();
 }
 
-// Krótki opis stanu aplikacji na jej kafelku (np. „Sesja trwa · uczniów: 12”).
-export function setTileInfo(app, text, live) {
-  const info = $(`tile-info-${app}`);
-  if (!info) return; // kafelka nie ma w kafelki.json
-  info.textContent = text;
-  info.classList.toggle("live", !!live);
+// Krótki stan aplikacji dla ekranu wyboru (np. „Otwarta · odpowiedzi: 8”). live – coś właśnie trwa: stan jest na kafelku,
+// a w pasku „Teraz” – running: [{ text, href }], domyślnie jeden wpis z tym samym tekstem.
+const tileInfos = new Map();
+let onTileInfo = () => {};
+export function setTileInfoHandler(handler) { onTileInfo = handler; }
+export const tileInfo = app => tileInfos.get(app);
+export function setTileInfo(app, text, live, running = live ? [{ text, href: `#${app}` }] : []) {
+  tileInfos.set(app, { text, live: !!live, running });
+  onTileInfo(app);
 }
+export function clearTileInfo() { tileInfos.clear(); }
 
 // Stan pusty: ikona, tytuł, podpowiedź i (opcjonalnie) adres dla uczniów albo przycisk. Styl: .empty-state w style.css.
 export function emptyState({ icon, title, text, code, action } = {}) {

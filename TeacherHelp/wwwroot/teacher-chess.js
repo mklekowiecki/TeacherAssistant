@@ -89,9 +89,12 @@ async function loadSets() {
 function updateTile() {
   const ready = sets.filter(complete).length;
   const live = games.filter(g => g.status !== "finished").length;
+  const playing = games.filter(g => g.status !== "finished" && (g.white.online || g.black.online)).length;
   setTileInfo("szachy", sets.length
     ? `Zestawów: ${sets.length} · gotowych do gry: ${ready}` + (live ? ` · partii w toku: ${live}` : "")
-    : "Brak zestawów – dodaj pierwszy", live > 0);
+    : "Brak zestawów – dodaj pierwszy", live > 0,
+    // „Teraz” tylko partie, przy których ktoś siedzi – niedokończona może czekać na graczy tygodniami.
+    playing ? [{ text: `Partii w toku: ${playing}`, href: "#szachy" }] : []);
 }
 
 // ===== Zegar szachowy: domyślne tempo i blokada =====

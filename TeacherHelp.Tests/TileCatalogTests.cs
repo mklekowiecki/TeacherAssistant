@@ -25,6 +25,15 @@ public sealed class TileCatalogTests : IDisposable
         Assert.Contains(result.List.Tiles, t => t.Address == "https://app.edtool.com/");
         Assert.Contains(result.List.Tiles, t => t.Address == "https://whiteboard.fi/");
         Assert.Contains(result.List.Tiles, t => t.Address == "https://learningapps.org/");
+        Assert.All(result.List.Tiles, t => Assert.InRange(t.Short?.Length ?? 0, 1, 45)); // dwa wiersze na kafelku
+    }
+
+    // Własne listy sprzed pola „skrot” działają dalej.
+    [Fact]
+    public void ShortDescriptionIsOptional()
+    {
+        Assert.Null(Assert.Single(TileCatalog.Parse(One("\"adres\": \"#lekcja\", \"grupa\": \"g\"")).Tiles).Short);
+        Assert.Equal("Krótko", Assert.Single(TileCatalog.Parse(One("\"adres\": \"#lekcja\", \"grupa\": \"g\", \"skrot\": \"Krótko\"")).Tiles).Short);
     }
 
     [Fact]

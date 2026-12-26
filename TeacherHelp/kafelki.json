@@ -9,6 +9,7 @@
     {
       "nazwa": "Lekcja",
       "adres": "#lekcja",
+      "skrot": "Zadania, postęp uczniów i pliki",
       "opis": "Zadania do odhaczania, postęp uczniów i pliki do pobrania",
       "grupa": "lekcja",
       "ikona": "lekcja",
@@ -17,6 +18,7 @@
     {
       "nazwa": "Co kumam?",
       "adres": "#ankieta",
+      "skrot": "Ankieta na koniec lekcji, skala 1–5",
       "opis": "Ankieta na koniec lekcji – uczniowie oceniają tematy w skali 1–5",
       "grupa": "lekcja",
       "ikona": "frog.svg",
@@ -25,6 +27,7 @@
     {
       "nazwa": "Zamek szyfrowy",
       "adres": "#zamek",
+      "skrot": "Wejście do klasy po rozwiązaniu zadania",
       "opis": "Tablet przy drzwiach: uczeń wchodzi po rozwiązaniu zadania (działania, jednostki), a Ty widzisz, kogo brakuje",
       "grupa": "lekcja",
       "ikona": "lock",
@@ -33,6 +36,7 @@
     {
       "nazwa": "Samoocena",
       "adres": "#samoocena",
+      "skrot": "Ocena 1–6 z uzasadnieniem",
       "opis": "Obecni według Zamka wystawiają sobie ocenę 1–6 i piszą dlaczego",
       "grupa": "lekcja",
       "ikona": "star",
@@ -41,6 +45,7 @@
     {
       "nazwa": "Dzwonek",
       "adres": "dzwonek",
+      "skrot": "Zegar, przerwy i sygnał przed końcem lekcji",
       "opis": "Duży zegar, lekcja czy przerwa (z dyżurami) i sygnał przed końcem lekcji – tylko dla nauczyciela",
       "grupa": "lekcja",
       "ikona": "dzwonek",
@@ -50,6 +55,7 @@
     {
       "nazwa": "Obwód elektryczny",
       "adres": "#obwod",
+      "skrot": "Pomiar napięcia i natężenia",
       "opis": "Symulator do mierzenia napięcia i natężenia – dane do arkusza kalkulacyjnego",
       "grupa": "cwiczenia",
       "przedmioty": ["fizyka"],
@@ -60,6 +66,7 @@
     {
       "nazwa": "mBot2 – Python",
       "adres": "#mbot",
+      "skrot": "Roboty całej klasy na jednej planszy",
       "opis": "Roboty całej klasy na wspólnej planszy: każdy uczeń programuje swojego w Pythonie i widzi ruchy innych; jest też wersja dla jednej osoby",
       "grupa": "cwiczenia",
       "przedmioty": ["informatyka"],
@@ -70,6 +77,7 @@
     {
       "nazwa": "Stała Kaprekara",
       "adres": "#kaprekar",
+      "skrot": "Odejmowanie w słupku aż do 6174",
       "opis": "Odejmowanie pisemne w słupku aż do 6174: sprawdzanie każdego kroku, puchar i liczba kroków",
       "grupa": "cwiczenia",
       "przedmioty": ["matematyka"],
@@ -80,6 +88,7 @@
     {
       "nazwa": "Liczymy z gwiazdkami",
       "adres": "#liczymy",
+      "skrot": "Matematyka dla klasy 2",
       "opis": "Matematyka kl. 2: cztery działania, zadania tekstowe, zagadki, liczenie pisemne i lekcje krok po kroku",
       "grupa": "cwiczenia",
       "przedmioty": ["matematyka"],
@@ -90,6 +99,7 @@
     {
       "nazwa": "Cztery środki trójkąta",
       "adres": "srodki",
+      "skrot": "Pokaz 3D na tablicę, kl. 7–8",
       "opis": "Pokaz 3D na tablicę: szpilka, fale, piasek i pion wyznaczają cztery środki, a na koniec prosta Eulera – kl. 7–8",
       "grupa": "cwiczenia",
       "przedmioty": ["matematyka"],
@@ -100,6 +110,7 @@
     {
       "nazwa": "Budżet domowy",
       "adres": "#budzet",
+      "skrot": "Trzy miesiące z budżetem rodziny",
       "opis": "Gra: losowanie sytuacji rodziny i wydarzeń przez 3 miesiące – obliczenia w arkuszu kalkulacyjnym",
       "grupa": "gry",
       "przedmioty": ["matematyka", "informatyka"],
@@ -109,8 +120,10 @@
     {
       "nazwa": "Wyścig do 60",
       "adres": "#wyscig",
+      "skrot": "Powtórka z informatyki na projektor",
       "opis": "Gra powtórkowa na projektor: kostka, plansza i pytania z informatyki dla graczy lub drużyn",
       "grupa": "gry",
+      "przedmioty": ["informatyka"],
       "ikona": "wyscig",
       "kolor": "red",
       "uwagi": "Działa bez sesji – wystarczy otworzyć"
@@ -118,6 +131,7 @@
     {
       "nazwa": "Bitwa na Ćwiartkach",
       "adres": "statki",
+      "skrot": "Statki w układzie współrzędnych, kl. 7",
       "opis": "Gra w statki na tablicę dotykową: matematyka kl. 7, układ współrzędnych od −5 do 5, dwie drużyny",
       "grupa": "gry",
       "przedmioty": ["matematyka"],
@@ -128,6 +142,7 @@
     {
       "nazwa": "Mieszamy barwy",
       "adres": "barwy",
+      "skrot": "Barwy podstawowe i pochodne, kl. 4",
       "opis": "Gra na tablicę dotykową: plastyka kl. 4, barwy podstawowe i pochodne – składanie i rozkładanie, dwóch graczy na zmianę",
       "grupa": "gry",
       "przedmioty": ["plastyka"],
@@ -138,6 +153,7 @@
     {
       "nazwa": "Szachy 3D",
       "adres": "#szachy",
+      "skrot": "Partia figurami uczniów",
       "opis": "Partia na tablicę dotykową figurami, które uczniowie zaprojektowali w 3D – zestawy z plików STL",
       "grupa": "gry",
       "przedmioty": ["informatyka"],
@@ -147,6 +163,7 @@
     {
       "nazwa": "Pi-stacja",
       "adres": "https://pistacja.tv/",
+      "skrot": "Bezpłatne wideolekcje",
       "opis": "Bezpłatne wideolekcje zgodne z podstawą programową – szkoła podstawowa, liceum i technikum",
       "grupa": "materialy",
       "przedmioty": ["matematyka", "fizyka", "chemia", "biologia", "geografia", "przyroda", "technika", "informatyka"],
@@ -156,6 +173,7 @@
     {
       "nazwa": "Wordwall",
       "adres": "https://wordwall.net/",
+      "skrot": "Quizy, krzyżówki, koło fortuny",
       "opis": "Interaktywne ćwiczenia z gotowych szablonów: quizy, dopasowania, krzyżówki, koło fortuny – na tablicę i dla uczniów",
       "grupa": "materialy",
       "ikona": "puzzle",
@@ -165,6 +183,7 @@
     {
       "nazwa": "EdTool",
       "adres": "https://app.edtool.com/",
+      "skrot": "Edytor lekcji z eksportem do SCORM",
       "opis": "Edytor interaktywnych lekcji: strony z treścią i zadania, podgląd oraz eksport do SCORM",
       "grupa": "materialy",
       "ikona": "edit",
@@ -173,6 +192,7 @@
     {
       "nazwa": "Whiteboard.fi",
       "adres": "https://whiteboard.fi/",
+      "skrot": "Tablica online dla każdego ucznia",
       "opis": "Tablice online dla klasy: każdy uczeń pisze na swojej, a Ty widzisz wszystkie na żywo",
       "grupa": "materialy",
       "ikona": "edit",
@@ -181,6 +201,7 @@
     {
       "nazwa": "LearningApps",
       "adres": "https://learningapps.org/",
+      "skrot": "Gotowe i własne ćwiczenia interaktywne",
       "opis": "Bezpłatne ćwiczenia interaktywne, gotowe i własne: łączenie w pary, grupowanie, oś liczbowa, krzyżówki, quizy",
       "grupa": "materialy",
       "ikona": "puzzle",

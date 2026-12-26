@@ -1,9 +1,10 @@
 // Panel nauczyciela: wspólne logowanie, wybór aplikacji (kafelki) i przełączanie między nimi.
 // Aplikacja jest wybierana adresem (#lekcja, #ankieta, #obwod, #mbot, #kaprekar, #liczymy, #budzet, #wyscig, #szachy, #zamek, #samoocena), więc działa „Wstecz” i odświeżenie strony.
 // Lekcja ma pokoje: #lekcja to lista pokoi, #lekcja/<kod> – lekcja w pokoju, #lekcja/<kod>/klasy, /zamek i /nagrody – jego strony. Szachy: #szachy/<id> – edycja zestawu figur.
-// Po zalogowaniu wszystkie huby są połączone naraz – kafelki pokazują na żywo stan lekcji i ankiety.
-import { $, setUnauthorizedHandler, setStatusError, resetStatus, setStudentBases, setAddressHandler } from "./teacher-common.js";
-import { loadTiles } from "./teacher-tiles.js";
+// Po zalogowaniu wszystkie huby są połączone naraz – kafelki i pasek „Teraz” pokazują na żywo, co trwa.
+import { $, setUnauthorizedHandler, setStatusError, resetStatus, setStudentBases, setAddressHandler, clearTileInfo } from "./teacher-common.js";
+import { loadTiles, setTilesReady, resetSearch } from "./teacher-tiles.js";
+import { showNow } from "./teacher-now.js";
 import * as lesson from "./teacher-lesson.js";
 import * as survey from "./teacher-survey.js";
 import * as budget from "./teacher-budget.js";
@@ -40,6 +41,8 @@ function route() {
   const section = !loggedIn ? "login" : app ? app.section : "launcher";
   for (const id of SECTIONS) $(id).classList.toggle("hidden", id !== section);
   $("app-bar").classList.toggle("hidden", !app);
+  $("now").classList.toggle("hidden", section !== "launcher");
+  if (section === "launcher") showNow(); else resetSearch();
   $("logout").classList.toggle("hidden", !loggedIn);
   document.title = app ? `${app.title} – nauczyciel` : "Pomocnik nauczyciela";
   if (!app) return;
@@ -48,11 +51,13 @@ function route() {
   app.module?.onShow?.(decodeURIComponent(sub) || null);
 }
 
+const studentPath = app => app.module?.addressPath?.() ?? app.path;
+
 // Adresy dla uczniów: z serwera (adresy kart sieciowych), bo nauczyciel zwykle jest na localhost.
 function renderAddress(app) {
   const bases = addresses.length ? addresses : [location.origin];
   $("app-address").replaceChildren(...bases.map(base => {
-    const url = base + (app.module?.addressPath?.() ?? app.path);
+    const url = base + studentPath(app);
     return Object.assign(document.createElement("code"), { textContent: url });
   }));
 }
@@ -72,14 +77,19 @@ async function enter() {
   loggedIn = true;
   route();
   // Najpierw adresy dla uczniów – tabele bez uczniów pokazują je w stanie pustym – i kafelki, na których aplikacje piszą swój stan.
-  await Promise.all([loadAddresses(), loadTiles(Object.keys(APPS))]);
-  await Promise.all([lesson.start(), survey.start(), budget.start(), chess.start(), door.start(), self.start(), mbot.start()]).catch(e => setStatusError(e.message));
+  await Promise.all([loadAddresses(), loadTiles(Object.keys(APPS), id => studentPath(APPS[id]))]);
+  try {
+    await Promise.all([lesson.start(), survey.start(), budget.start(), chess.start(), door.start(), self.start(), mbot.start()]);
+    setTilesReady(true);
+  } catch (e) { setStatusError(e.message); }
 }
 
 async function leave() {
   loggedIn = false;
   await Promise.all([lesson.stop(), survey.stop(), budget.stop(), chess.stop(), door.stop(), self.stop(), mbot.stop()]);
   resetStatus();
+  clearTileInfo();
+  setTilesReady(false);
   route();
 }
 
@@ -105,7 +115,15 @@ $("login-form").addEventListener("submit", async ev => {
   await enter();
 });
 
+// Menu ustawień w nagłówku: motyw (theme.js) i wylogowanie.
+$("settings").addEventListener("beforetoggle", ev => {
+  if (ev.newState !== "open") return;
+  for (const radio of $("settings").querySelectorAll('[name="theme"]')) radio.checked = radio.value === theme.get();
+});
+$("settings").addEventListener("change", ev => theme.set(ev.target.value));
+
 $("logout").addEventListener("click", async () => {
+  $("settings").hidePopover();
   await fetch("api/teacher/logout", { method: "POST" });
   await leave();
 });

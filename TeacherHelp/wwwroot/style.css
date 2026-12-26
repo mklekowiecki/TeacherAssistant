@@ -209,37 +209,7 @@ textarea.ui-dialog-input { font: inherit; resize: vertical; min-height: 6em; box
 .tile.done .num { background: var(--done); color: #fff; }
 .tile.done .check { transform: scale(1); }
 
-/* Nauczyciel: wybór aplikacji */
-.launcher-title { margin: 0; font-size: 1.3rem; }
-.launcher-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 8px 0 8px; }
-.subject-filter { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px; background: var(--bar-bg); border-radius: 12px; }
-.subject-filter button {
-  background: transparent; color: var(--muted); border: 0; border-radius: 9px; padding: 6px 14px;
-  font-weight: 600; box-shadow: none; cursor: pointer;
-}
-.subject-filter button:hover { color: var(--text); }
-.subject-filter button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
-.app-category { margin-top: 20px; }
-.app-tags { display: flex; flex-wrap: wrap; gap: 6px; }
-.app-tag {
-  font-size: .78rem; font-weight: 600; padding: 2px 9px; border-radius: 999px;
-  background: var(--bar-bg); color: var(--muted);
-}
-.app-category.hidden { display: none; }
-.category-title {
-  display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 1rem;
-  text-transform: uppercase; letter-spacing: .06em; color: var(--muted);
-}
-.category-title::after { content: ""; flex: 1; height: 1px; background: var(--border); }
-.app-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
-.app-tile {
-  display: flex; flex-direction: column; gap: 6px; padding: 20px; min-height: 190px;
-  border: 2px solid var(--border); border-radius: var(--radius); background: var(--surface);
-  color: var(--text); text-decoration: none; box-shadow: var(--shadow);
-  transition: transform .15s, box-shadow .15s, border-color .15s;
-}
-.app-tile:hover { transform: translateY(-3px); border-color: var(--accent); box-shadow: var(--shadow-lg); }
-.app-tile:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
+/* Ikona na kolorowym tle: kafelki pokoi i plansz (kafelki strony głównej nauczyciela – teacher-home.css) */
 .app-icon {
   --tone: var(--accent);
   display: grid; place-items: center; width: 56px; height: 56px; border-radius: 16px;
@@ -250,8 +220,6 @@ textarea.ui-dialog-input { font: inherit; resize: vertical; min-height: 6em; box
   width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 2;
   stroke-linecap: round; stroke-linejoin: round;
 }
-.app-icon img { width: 40px; height: auto; }
-.app-tile:hover .app-icon { transform: scale(1.08) rotate(-4deg); }
 .tone-blue { --tone: #2f6fdf; }
 .tone-green { --tone: #1f9d55; }
 .tone-amber { --tone: #d18a0b; }
@@ -266,16 +234,8 @@ textarea.ui-dialog-input { font: inherit; resize: vertical; min-height: 6em; box
 :root[data-theme="dark"] .tone-violet { --tone: #a98cf0; }
 
 /* Płynne pojawianie się przełączanych sekcji (display: none → block uruchamia animację od nowa) */
-main > section, .app-category { animation: section-in .22s ease-out; }
+main > section { animation: section-in .22s ease-out; }
 @keyframes section-in { from { opacity: 0; transform: translateY(6px); } }
-.app-name { font-size: 1.25rem; font-weight: 700; }
-.app-desc { color: var(--muted); font-size: .95rem; flex: 1; }
-.app-info { font-size: .85rem; font-weight: 600; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
-.app-info:empty, #tiles-error:empty { display: none; }
-.app-site { font-size: .85rem; font-weight: 600; color: var(--accent); }
-.app-info.live { color: var(--done); }
-.app-info.live::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--done); animation: pulse 1.6s ease-in-out infinite; }
-.launcher-hint { margin-top: 20px; }
 .app-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
 .app-bar h2 { margin: 0; font-size: 1.3rem; }
 .app-bar .spacer { flex: 1; }
@@ -355,10 +315,8 @@ main > section, .app-category { animation: section-in .22s ease-out; }
 .button-link:hover { filter: brightness(1.08); }
 /* body.motion-on – strona z przełącznikiem „Animacje” (lekcja ucznia): włączone wygrywa z ustawieniem systemu. */
 @media (prefers-reduced-motion: reduce) {
-  .app-tile, .app-icon { transition: none; }
-  .app-tile:hover .app-icon { transform: none; }
-  .app-info.live::before { animation: none; }
-  body:not(.motion-on) :is(main > section, .app-category, .toast, .skeleton-rows span) { animation: none; }
+  .app-icon { transition: none; }
+  body:not(.motion-on) :is(main > section, .toast, .skeleton-rows span) { animation: none; }
 }
 body.no-motion *, body.no-motion *::before, body.no-motion *::after {
   animation-duration: .01ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important;

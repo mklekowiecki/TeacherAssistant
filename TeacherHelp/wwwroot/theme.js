@@ -1,6 +1,7 @@
 // Motyw jasny / ciemny / systemowy. Ładowany w <head> (bez defer), żeby strona nie mignęła złym kolorem.
 // Ustawia <html data-theme="light|dark">; style.css i pozostałe arkusze używają [data-theme="dark"].
-// Wybór zapamiętuje przeglądarka (localStorage „theme”). Przycisk trafia do nagłówka (header .header-right).
+// Wybór zapamiętuje przeglądarka (localStorage „theme”). Przycisk trafia do nagłówka (header .header-right), chyba że strona
+// ma motyw we własnym menu (data-theme-menu, panel nauczyciela) i woła window.theme.
 (() => {
   const KEY = "theme";
   const MODES = ["system", "light", "dark"];
@@ -41,7 +42,7 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     const slot = document.querySelector("header .header-right");
-    if (!slot) return;
+    if (!slot || slot.hasAttribute("data-theme-menu")) return;
     const btn = document.createElement("button");
     btn.type = "button";
     btn.id = "theme-toggle";
