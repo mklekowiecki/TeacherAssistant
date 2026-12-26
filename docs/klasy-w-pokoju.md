@@ -71,6 +71,7 @@ Linki „Klasy” i „Zamek” są obok „Nagród”: na pasku pokoju i w menu
   w którym klasa ma już nagrody albo grupy. Do tego czasu klasy nie da się użyć, a wejście otwarte dla niej jest zamykane.
 - **Brak pokoju:** klasy czekają i przechodzą do pierwszego utworzonego.
 - Klasy, które jeszcze czekają, przejdą też same, gdy po usunięciu innych zostanie dokładnie jeden pokój.
+- Wejście otwarte dla klasy, która czeka na pokój, zamyka się przy starcie serwera na stałe. Po wskazaniu pokoju otwiera je nauczyciel.
 - Klasa i uczniowie zachowują identyfikatory, więc grupy, nagrody, linki do nagród, historia obecności, plansze mBot2 i zapisy lekcji
   z tego pokoju działają dalej. Ustawienia zadań przechodzą do Zamka.
 - Klasa trafia do jednego pokoju. Jeśli ma nagrody także w innym, tam są w „Bez ucznia na liście” i można je przenieść na listę

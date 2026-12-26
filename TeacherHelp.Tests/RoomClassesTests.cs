@@ -265,6 +265,28 @@ public class RoomClassesTests : IDisposable
     }
 
     [Fact]
+    public void Door_open_for_a_waiting_class_is_closed_for_good()
+    {
+        var before = StartServer().Rooms;
+        var room = before.Create("Sala 12");
+        before.Create("p. Nowak");
+        OldClasses("k7b");
+        OldSession("s1", "k7b", "7b", "2026-12-07");
+        File.WriteAllText(Path.Combine(DoorRoot, "panele.json"),
+            $$"""[{"id":"{{PanelId}}","name":"Drzwi","openClassId":"k7b","sessionId":"s1","opened":"2026-12-07T09:50:00Z"}]""");
+
+        var (_, unassigned, doors) = StartServer();
+        Assert.False(doors.PanelView(PanelId)!.Open);
+        Assert.Equal(AssignResult.Ok, unassigned.Assign("k7b", room.Code));
+
+        // Klasa ma już pokój, ale wejścia nikt nie otworzył – restart nie może go otworzyć sam.
+        doors = StartServer().Doors;
+        Assert.False(doors.PanelView(PanelId)!.Open);
+        Assert.Equal(["s1"], doors.Sessions(room.Code).Select(s => s.Id));
+        Assert.Equal(DoorOpenStatus.Ok, doors.Open(PanelId, "k7b"));
+    }
+
+    [Fact]
     public void Without_rooms_classes_wait_for_the_first_one()
     {
         OldClasses();

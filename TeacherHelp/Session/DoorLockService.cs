@@ -181,8 +181,14 @@ public sealed partial class DoorLockService
         _panels = Read<List<DoorPanel>>(_panelsFile) ?? [];
         // Dawniej usunięte panele nie wracały na listę – teraz każdy połączony tablet wraca, więc stary plik jest zbędny.
         try { File.Delete(Path.Combine(Root, "usuniete.json")); } catch (IOException) { }
-        // Klasa albo sesja mogła zniknąć z dysku – panel z nią otwarty wraca do „nieczynny”.
-        _panels = _panels.Select(p => p.OpenClassId is not null && (ClassOf(p) is null || SessionOf(p) is null) ? Closed(p) : p).ToList();
+        // Klasa albo sesja mogła zniknąć z dysku (albo klasa czeka jeszcze na pokój) – panel z nią otwarty wraca do „nieczynny”.
+        // Zapisujemy to od razu: klasa może wrócić, a wejście nie powinno się wtedy samo otworzyć po restarcie.
+        var orphaned = _panels.Where(p => p.OpenClassId is not null && (ClassOf(p) is null || SessionOf(p) is null)).Select(p => p.Id).ToHashSet();
+        if (orphaned.Count > 0)
+        {
+            _panels = _panels.Select(p => orphaned.Contains(p.Id) ? Closed(p) : p).ToList();
+            Write(_panelsFile, _panels);
+        }
         // Obrazek mógł zniknąć z dysku – komunikat zostaje bez niego; pliki bez panelu (np. po awarii zapisu) sprzątamy.
         _panels = _panels.Select(p => p.Image is { } i && !File.Exists(ImageFile(i)) ? p with { Image = null } : p).ToList();
         var used = _panels.Select(p => p.Image).OfType<string>().ToHashSet();
