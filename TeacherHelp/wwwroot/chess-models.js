@@ -261,8 +261,9 @@ export const FRONT_LIGHT = [-6, 9, 6.5];
  * sunFrom – skąd świeci główna lampa. Domyślnie z boku, trochę zza planszy: cienie układają się w poprzek i pokazują
  * bryłę obu graczom; widoki oglądane tylko z przodu podają FRONT_LIGHT.
  * loop – widok z własną pętlą animacji (mBot2): wołane zamiast rysowania na żądanie, a klatkę rysuje się przez render().
+ * sharpest – najwyższa gęstość pikseli przy pełnych efektach (tablica misji ma na sobie drobny tekst, więc chce więcej).
  */
-export function createView(canvas, { background = null, onResize = null, effects = true, sunFrom = [-6.5, 10, -2.5], loop = null } = {}) {
+export function createView(canvas, { background = null, onResize = null, effects = true, sunFrom = [-6.5, 10, -2.5], loop = null, sharpest = 1.5 } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: background === null });
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.toneMappingExposure = 0.95;
@@ -289,7 +290,7 @@ export function createView(canvas, { background = null, onResize = null, effects
   const applyCoat = () => scene.traverse(o => {
     if (o.material?.userData.coat !== undefined) o.material.clearcoat = effects ? o.material.userData.coat : 0;
   });
-  const setPixelRatio = () => renderer.setPixelRatio(Math.min(devicePixelRatio || 1, effects ? 1.5 : 1));
+  const setPixelRatio = () => renderer.setPixelRatio(Math.min(devicePixelRatio || 1, effects ? sharpest : 1));
   const view = {
     renderer, scene, camera, sun,
     /** Przygotowuje w tle programy karty graficznej – bez tego robi to pierwsza klatka i na ten czas zatrzymuje stronę. */

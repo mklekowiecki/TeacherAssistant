@@ -7,6 +7,7 @@ import { openMenu, copyLink } from "./lesson-ui.js";
 import { setHelpVisible } from "./lesson-hands.js";
 import { openClassDialog } from "./lesson-class.js";
 import { renderTaskFiles, uploadFiles } from "./lesson-task-dialog.js";
+import { boardMenu } from "./lesson-board.js";
 
 export function renderHeader(d) {
   const lesson = d.lesson;
@@ -61,6 +62,7 @@ $("lesson-menu").addEventListener("click", () => {
       title: "Ile punktów za zatwierdzone zadanie i za pomoc koledze", onClick: openScoring },
     { label: "Nagrody", title: "Nagrody klasy z całego roku i katalog nagród",
       onClick: () => { location.hash = `#lekcja/${encodeURIComponent(state.room)}/nagrody`; } },
+    ...boardMenu(),
     "-",
     { label: "Zakończ lekcję", danger: true, onClick: endLesson },
   ]);

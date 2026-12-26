@@ -34,7 +34,7 @@ const TILE = 512;            // kafelek materiału, z którego wycinamy pola i l
 const UNIT = 2;              // tyle jednostek wzoru (1 = pole planszy) mieści się w kafelku
 
 // ===== Szum wartości (value noise) – deterministyczny, żeby plansza wyglądała zawsze tak samo =====
-function noise2(seed) {
+export function noise2(seed) {
   const N = 256;
   const values = new Float32Array(N * N);
   let s = seed >>> 0;

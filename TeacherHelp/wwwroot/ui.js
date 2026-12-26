@@ -143,5 +143,12 @@
     });
   }
 
-  window.ui = { confirm, prompt, toast, bindImageLink };
+  // Czy sceny 3D rysuje karta graficzna. Bez niej liczyłby je procesor – po klatce na sekundę – więc zostaje widok płaski.
+  function hasGraphicsCard() {
+    const gl = document.createElement("canvas").getContext("webgl2", { failIfMajorPerformanceCaveat: true });
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    return !!gl;
+  }
+
+  window.ui = { confirm, prompt, toast, bindImageLink, hasGraphicsCard };
 })();

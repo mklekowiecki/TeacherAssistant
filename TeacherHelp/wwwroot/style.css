@@ -1309,6 +1309,102 @@ button.menu-item.danger { color: var(--danger); }
   body:not(.motion-on) .board .tile.note { transition: none; }
 }
 
+/* ---- Uczeń: tablica misji w 3D (board-3d.js) ----
+   body.board-3d – układ pod bryły: szersza rama, miejsce na pinezki i wkręty; bez obrotów, bo tymi zajmuje się scena.
+   body.board-live – scena już się rysuje, więc HTML tablicy znika z oczu (zostaje dla myszy, klawiatury i czytników). */
+.mission-room { position: fixed; inset: 0; height: 100lvh; z-index: -1; pointer-events: none; visibility: hidden; }
+.mission-room canvas { display: block; width: 100%; height: 100%; }
+.mission-room::after { /* światło skupione na środku, ciemniejsze brzegi pokoju */
+  content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse 85% 80% at 50% 42%, transparent 45%, rgba(30, 18, 6, .32) 100%);
+}
+:root[data-theme="dark"] .mission-room::after { background: radial-gradient(ellipse 85% 85% at 50% 40%, transparent 40%, rgba(4, 7, 14, .5) 100%); }
+body.board-live .mission-room:not(.empty) { visibility: visible; }
+body.board-live .board { opacity: 0; transform-origin: 0 0; }
+body.board-grabbed, body.board-grabbed * { cursor: grabbing !important; user-select: none; }
+
+body.board-3d #tasks { overflow: clip; touch-action: pan-y; }
+body.board-3d .board {
+  --paper: #fffdf8; --secret: #ddd8cc; --sticky: #ffea8c; --folder: #e8b560;
+  --accent: #2f6fdf; --accent-text: #fff; --done: #1f9d55; --text: var(--paper-text); --muted: var(--paper-muted);
+  margin: 14px 0 26px; padding: 24px 24px 34px; border-width: 28px; color-scheme: light;
+}
+body.board-3d .board :is(.board-plaque, .note, .hands-bar, .materials, .class-note, .mission-badge, .my-awards, .stamp) {
+  transform: none !important; animation: none; transition: none;
+}
+body.board-3d .board button { transition: none; } /* scena rysuje przycisk od razu w kolorze docelowym */
+body.board-3d .board-plaque { max-width: 620px; margin-bottom: 30px; padding: 16px 44px 16px; }
+body.board-3d .board-plaque .progress-bar { height: 13px; margin: 10px 0 8px; }
+body.board-3d .notes { gap: 40px 30px; }
+body.board-3d .board .tile.note { min-height: 160px; padding: 34px 16px 16px; }
+body.board-3d .board .note-current { outline: 0; }
+body.board-3d .note-lock { display: none; }
+body.board-3d .board .note-locked .note-sub { padding-right: 34px; } /* miejsce na kłódkę */
+body.board-3d .board .note:has(.stamp) :nth-last-child(2) { margin-bottom: 12px; } /* przekrzywiona pieczątka nie wchodzi na tekst */
+body.board-3d .board-side { gap: 34px; padding-top: 14px; }
+body.board-3d .board :is(.hands-bar, .my-awards) { padding-top: 32px; }
+body.board-3d .board .class-note { padding-top: 24px; }
+body.board-3d .board .materials { padding-top: 22px; }
+body.board-3d .mission-badge { width: 168px; height: 168px; border-width: 12px; }
+@media (max-width: 560px) {
+  body.board-3d .board { padding: 16px 12px 24px; border-width: 16px; }
+  body.board-3d .board-plaque { padding: 14px 34px; }
+  body.board-3d .notes { gap: 36px; }
+  body.board-3d .board .tile.note { min-height: 0; }
+}
+
+/* ---- Nauczyciel: tablica lekcji w 3D (board-3d-lesson.js) ----
+   Jak u ucznia, tylko klasy to tboard-3d i tboard-live, a reguły obejmują wyłącznie lekcję (#session) – ta sama tablica jest
+   też w grze „Budżet”. Dziennik zostaje widoczny: jego tekst leży na stronie notatnika, którą rysuje scena. */
+.mission-room.sliding { position: absolute; height: auto; overflow: clip; } /* płótno jedzie razem ze stroną, z zapasem z góry i z dołu */
+.mission-room.sliding canvas { height: 140vh; }
+.mission-room.sliding::after { position: fixed; }
+body.tboard-live .mission-room:not(.empty) { visibility: visible; }
+body.tboard-3d:has(#app-lesson:not(.hidden) #session:not(.hidden)) { position: relative; min-height: 100vh; }
+body.tboard-3d main:has(#app-lesson:not(.hidden) #session:not(.hidden)) { max-width: none; padding-inline: 0; }
+body.tboard-3d #session { overflow: clip; touch-action: pan-y; padding-inline: max(20px, calc(50% - 690px)); }
+
+body.tboard-3d #session .board {
+  --paper: #fffdf8; --secret: #ddd8cc; --sticky: #ffea8c;
+  margin: 4px 0 26px; padding: 22px 22px 28px; border-width: 26px; transform-origin: 0 0;
+}
+body.tboard-3d #session .board :is(.lesson-top, .task-card, .banner, .tc-badge, .tc-hidden-tag) { transform: none; animation: none; transition: none; }
+body.tboard-3d #session .board button { transition: none; }
+body.tboard-3d #session .board :is(.task-card, .banner, .students-card)::before { content: none; }
+body.tboard-3d #session .board button:is(.queue-row, .queue-more).unseen { animation: none; }
+body.tboard-3d #session .lesson-top { margin-bottom: 28px; padding: 14px 42px; }
+body.tboard-3d #session .live-pill { padding-left: 24px; } /* miejsce na diodę */
+body.tboard-3d #session .live-pill::before { content: none; }
+body.tboard-3d #session .class-bar { margin-bottom: 26px; padding: 14px 36px; }
+body.tboard-3d #session .reorder-hint { margin-bottom: 18px; padding: 6px 36px; }
+body.tboard-3d #session .task-cards { grid-template-columns: repeat(auto-fill, minmax(205px, 1fr)); gap: 34px 26px; margin-bottom: 22px; padding-top: 6px; }
+body.tboard-3d #session .tc-num { white-space: nowrap; }
+body.tboard-3d #session .task-card { padding: 30px 16px 14px; }
+body.tboard-3d #session .task-card:focus-visible { outline: 0; }
+body.tboard-3d #session .tc-bar { height: 10px; }
+body.tboard-3d #session :is(.tc-badge, .tc-hidden-tag) { padding: 3px 10px; }
+body.tboard-3d #session .tc-lock { position: absolute; right: 13px; bottom: 14px; width: 34px; height: 42px; } /* tu wisi kłódka */
+body.tboard-3d #session .task-card:has(.tc-lock) :is(.tc-bar, .tc-count) { margin-right: 42px; }
+body.tboard-3d #session .banner { padding: 32px 16px 18px; }
+body.tboard-3d #session .queue-box { min-height: 148px; }
+body.tboard-3d #session .queue-rows { gap: 8px; }
+body.tboard-3d #session .queue-more { margin-top: 10px; }
+body.tboard-3d #session .students-card { padding-top: 26px; padding-bottom: 6px; }
+
+body.tboard-live #session .board { border-color: transparent; background: none; box-shadow: none; }
+body.tboard-live #session .board :is(.lesson-top, .class-bar, .reorder-hint, .task-card, .banner, .filter-pills) { opacity: 0; }
+body.tboard-live #session :is(.students-card, .table-wrap) { background: none; box-shadow: none; }
+body.tboard-live #session table.students :is(th, td):first-child { background: none; }
+body.tboard-live #session .table-wrap.scrolled :is(th, td):first-child { background: var(--page); } /* kolor strony notatnika w świetle sceny */
+body.tboard-live #session .students-card { --page: #f3e9dc; }
+:root[data-theme="dark"] body.tboard-live #session .students-card { --page: #c9b9a2; }
+body.tboard-live #session .students-card > * { transition: opacity .25s; }
+body.tboard-live #session .students-card:not(.landed) > * { opacity: 0; }
+@media (max-width: 640px) {
+  body.tboard-3d #session { padding-inline: 8px; }
+  body.tboard-3d #session .board { padding: 14px 10px 20px; border-width: 14px; }
+  body.tboard-3d #session .lesson-top { padding: 12px 32px; }
+}
+
 /* ---- Uczeń: okno misji jako kartka z zeszytu ---- */
 /* Kartka jest jasna także w trybie ciemnym – zmienne motywu nadpisujemy wartościami „na papierze”,
    więc przyciski, linki i pola w oknie wyglądają dobrze bez osobnych reguł. */
@@ -1487,6 +1583,7 @@ button.menu-item.danger { color: var(--danger); }
 }
 .teacher-board .students-card { position: relative; overflow: visible; }
 .teacher-board .students-card .table-wrap { overflow-x: auto; }
+.teacher-board table.students :is(th, td):first-child { z-index: 1; } /* przekrzywione pieczątki przewijają się pod nazwiskami */
 .journal-title { margin: 0 8px 0 0; font-size: 1.1rem; white-space: nowrap; }
 .teacher-board .students-card .student-filter { border-bottom-color: var(--margin-line); }
 .teacher-board table.students :is(th, td) { border-bottom: 1px solid var(--line); }

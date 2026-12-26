@@ -303,7 +303,7 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 - Serwer śledzi otwarte połączenia ucznia (SignalR). Uczeń bez żadnej otwartej karty jest *niepołączony*
   i pojawia się na liście do wybrania – np. po zamknięciu przeglądarki i wyczyszczeniu jej danych może wrócić,
   klikając swoje nazwisko. Wybranie z listy daje nowy token; stary (w zamkniętej przeglądarce) przestaje działać.
-- Kafelki z numerami zadań i statusem (⏳ czeka, ↺ do poprawy, ✓, 🔒 zablokowane). Kliknięcie otwiera okno
+- Zadania to kartki na korkowej tablicy misji, ze statusem (⏳ czeka, ↺ do poprawy, ✓, 🔒 zablokowane). Kliknięcie otwiera okno
   zadania: tytuł, sformatowana treść (obrazki, tabele, linki otwierane w nowej karcie), pliki zadania, komentarz
   nauczyciela i **odpowiedź** – tekst (do 5000 znaków) i do 3 obrazków (zrzut ekranu Ctrl+V, przeciągnięcie
   albo „Dodaj obrazek”; zmniejszane do 1600 px, do 5 MB). Na tablecie i telefonie jest też „📷 Zrób zdjęcie” –
@@ -312,6 +312,20 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   po „do poprawy” pole jest puste, a komentarz nauczyciela zostaje widoczny. Szkic odpowiedzi nie ginie
   po zamknięciu okna ani po przeładowaniu strony (`localStorage`, razem z tokenem ucznia – inna osoba na tym samym
   urządzeniu go nie zobaczy); znika po zgłoszeniu zadania. Obrazki z odpowiedzi widzi tylko ten uczeń i nauczyciel.
+- **Tablica misji w 3D** (three.js, światło i cienie wspólne z Szachami 3D): drewniana rama, kartki na pinezkach, włóczka między
+  misjami, kłódki na zablokowanych i stempel przybijany przy zmianie statusu. Tablicę można przeciągnąć i obejrzeć z boku; po
+  puszczeniu wraca na wprost. Przycisk „🧊 3D” w nagłówku przełącza na płaską wersję (wybór pamięta przeglądarka). Komputer bez
+  karty graficznej dostaje od razu płaską, a gdy klatki rysują się wolno, scena sama wyłącza cienie, a potem ruch kamery.
+  Bez animacji („✨ Animacje” wyłączone) tablica jest nieruchoma. Rysowanie tylko przy zmianie. Kod: `wwwroot/board-3d.js` (scena),
+  `board-3d-models.js` (bryły i materiały), `board-3d-paint.js` (treść kartek). Układ, treść i klikanie zostają w HTML –
+  scena odczytuje je ze strony, więc zmiany w `student.js` i `style.css` działają w obu wersjach.
+- **Tablica lekcji nauczyciela w 3D** (`#lekcja/<kod>`): ta sama scena, a na niej przykręcona wizytówka lekcji, kartki misji z paskiem
+  postępu, karteczki „Do sprawdzenia” i „Prośby o pomoc” oraz dziennik w kołonotatniku. Przy zmianie kolejności misji kartka
+  odrywa się od tablicy i idzie za kursorem, a pozostałe się rozsuwają. Tabela dziennika, szukanie i listy grup to zwykły HTML
+  położony na papierze, więc pisanie i przewijanie działają jak w tabeli; nad dziennikiem kamera staje na wprost, żeby tekst był ostry.
+  Menu „⋯”: „Tablica w 3D” (domyślnie tam, gdzie jest karta graficzna) i „Ruch tablicy” (domyślnie włączony, niezależnie od
+  ustawień Windows); oba wybory pamięta przeglądarka. Gra „Budżet” zostaje przy płaskiej tablicy.
+  Kod: `wwwroot/lesson-board.js` (wczytanie i przełączniki), `board-3d-lesson.js` (spis rzeczy na tablicy).
 - Zatwierdzenie zadania (samo albo przez nauczyciela) odpala animację i dymek „Brawo! Zadanie N zrobione/zatwierdzone”.
   Jest 6 animacji (fajerwerki, konfetti, balony, gwiazdy, deszcz emotek, rakieta); każde zadanie losuje
   swoją (najpierw spośród jeszcze nieużytych) i zachowuje ją do końca sesji. Zrobienie ostatniego zadania

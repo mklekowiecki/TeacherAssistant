@@ -33,8 +33,48 @@ $("motion").addEventListener("click", () => {
   motion = !motion;
   storageSet(MOTION_KEY, motion ? null : "off");
   showMotion();
+  board3d?.refresh();
 });
 showMotion();
+
+// Tablica misji w 3D (board-3d.js) – domyślnie tam, gdzie jest karta graficzna; przycisk „3D” w nagłówku wraca do płaskiej.
+// HTML tablicy jest ten sam: scena rysuje jego treść, a on – niewidoczny – dalej łapie kliknięcia i klawiaturę.
+const BOARD_KEY = "teacherHelp.board";
+let board3d = null;    // null – płaska albo 3D jeszcze się wczytuje (wtedy widać płaską)
+let wants3d = storageGet(BOARD_KEY) ?? (ui.hasGraphicsCard() ? "3d" : "flat");
+
+async function showBoard3d() {
+  const on = wants3d === "3d";
+  $("board-3d").setAttribute("aria-pressed", String(on));
+  $("board-3d").classList.toggle("off", !on);
+  document.body.classList.toggle("board-3d", on);
+  if (!on) {
+    board3d?.dispose();
+    board3d = null;
+    document.body.classList.remove("board-live");
+    return;
+  }
+  try {
+    const { createMissionBoard } = await import("./board-3d.js");
+    if (wants3d !== "3d" || board3d) return; // w czasie wczytywania ktoś wrócił do płaskiej
+    board3d = createMissionBoard({
+      board: $("tasks").querySelector(".board"),
+      motion: () => motion,
+      onReady: () => document.body.classList.add("board-live"),
+      onLost: () => { board3d = null; document.body.classList.remove("board-live"); setTimeout(showBoard3d, 500); },
+    });
+  } catch (e) {
+    console.warn("Tablica 3D:", e);
+    wants3d = "flat"; // tylko na tę wizytę
+    showBoard3d();
+  }
+}
+$("board-3d").addEventListener("click", () => {
+  wants3d = wants3d === "3d" ? "flat" : "3d";
+  storageSet(BOARD_KEY, wants3d);
+  showBoard3d();
+});
+showBoard3d();
 
 // Pokój: z linku ?pokoj=<kod> (przypięty – bez wyboru) albo ostatnio wybrany w tej przeglądarce.
 const pinned = new URLSearchParams(location.search).get("pokoj")?.trim().toLowerCase() || null;
@@ -86,6 +126,7 @@ const connection = new signalR.HubConnectionBuilder()
 function show(section) {
   for (const id of ["waiting", "rooms", "login", "tasks"]) $(id).classList.toggle("hidden", id !== section);
   $("change-room").classList.toggle("hidden", !!pinned || !room || section === "tasks" || section === "rooms");
+  $("board-3d").classList.toggle("hidden", section !== "tasks");
   if (section !== "tasks") $("hand-wait").classList.add("hidden");
 }
 
@@ -210,7 +251,9 @@ function noteFor(t, view, current) {
   }
   btn.append(kicker);
   if (t.locked) {
-    btn.append(el("span", "note-title", "🔒 Zablokowana"), el("span", "note-sub", held ? "Otworzy się, gdy klasa pójdzie dalej" : "Odblokuje się po poprzedniej misji"));
+    const title = el("span", "note-title", "Zablokowana");
+    title.prepend(el("span", "note-lock", "🔒 ")); // w 3D na kartce wisi prawdziwa kłódka
+    btn.append(title, el("span", "note-sub", held ? "Otworzy się, gdy klasa pójdzie dalej" : "Odblokuje się po poprzedniej misji"));
   } else {
     btn.append(el("span", "note-title", t.title || `Zadanie ${t.number}`));
     if (current) btn.append(el("span", "note-sub note-now", "▶ Bieżąca misja"));

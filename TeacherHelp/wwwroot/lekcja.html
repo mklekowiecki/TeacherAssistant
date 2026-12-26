@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Lekcja</title>
   <script src="theme.js"></script>
+  <script type="importmap">{ "imports": { "three": "./lib/three/three.module.js" } }</script>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="nagrody.css">
 </head>
@@ -16,6 +17,8 @@
       <button id="change-room" type="button" class="secondary hidden">Zmień pokój</button>
       <span id="who" class="chip"></span>
       <span id="hand-wait" class="chip hand-wait-chip hidden" aria-live="polite"></span>
+      <button id="board-3d" type="button" class="secondary motion-button hidden" aria-pressed="true"
+        title="Tablica misji w 3D – wyłącz, jeśli strona działa wolno">🧊 <span class="motion-label">3D</span></button>
       <button id="motion" type="button" class="secondary motion-button" aria-pressed="true"
         title="Animacje – efekty po zrobieniu zadania i płynne przejścia">✨ <span class="motion-label">Animacje</span></button>
       <span id="status" class="status">Łączenie…</span>

@@ -15,6 +15,7 @@ import { updateAlerts, resetAlerts } from "./lesson-alerts.js";
 import { loadSaves } from "./lesson-saves.js";
 import { loadClasses } from "./lesson-class-choice.js";
 import { openAwards, closeAwards, onAwardsChanged } from "./lesson-awards.js";
+import { showBoard } from "./lesson-board.js";
 
 let enterSeq = 0; // numer ostatniego wejścia do pokoju (starsze, wciąż czekające na odpowiedź, rezygnują)
 
@@ -58,6 +59,7 @@ function render(d, code) {
   updateAlerts(d);
   if ($("cell-dialog").open) fillCell();
   renderStudents(d);
+  showBoard();
 }
 
 function showRoomList() {
