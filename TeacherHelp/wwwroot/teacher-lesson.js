@@ -20,7 +20,7 @@ import { openDoor, closeDoor } from "./lesson-door.js";
 import { loadUnassigned } from "./lesson-unassigned.js";
 import { drawRoomLinks } from "./teacher-door.js";
 import { showBand } from "./lesson-band.js";
-import { showBoard } from "./lesson-board.js";
+import { showBoard, preloadBoard } from "./lesson-board.js";
 
 let enterSeq = 0; // numer ostatniego wejścia do pokoju (starsze, wciąż czekające na odpowiedź, rezygnują)
 
@@ -96,6 +96,7 @@ async function enterRoom(code) {
     openPage();
     return;
   }
+  preloadBoard();
   await waitForRooms();
   if (seq !== enterSeq) return;
   const target = state.rooms.find(r => r.code === code.toLowerCase());

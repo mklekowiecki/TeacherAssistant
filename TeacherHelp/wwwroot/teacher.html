@@ -17,6 +17,11 @@
   <link rel="stylesheet" href="mbot-screen.css">
 </head>
 <body>
+  <!-- Tablica w 3D: widać to do pierwszej klatki sceny (kiedy – decydują klasy na body, style.css). -->
+  <div id="board-splash" class="board-splash" role="status">
+    <span class="board-splash-ring" aria-hidden="true"></span>
+    <span>Przygotowuję tablicę…</span>
+  </div>
   <!-- Ikony kafelków (kształty wg Lucide, licencja ISC). Użycie: <svg><use href="#i-..."/></svg> -->
   <svg xmlns="http://www.w3.org/2000/svg" class="hidden">
     <symbol id="i-lekcja" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></symbol>

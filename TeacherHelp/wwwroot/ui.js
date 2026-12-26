@@ -150,5 +150,19 @@
     return !!gl;
   }
 
-  window.ui = { confirm, prompt, toast, bindImageLink, hasGraphicsCard };
+  // Spełnia się po narysowaniu klatki. Tworzenie sceny 3D na chwilę zajmuje stronę, więc najpierw musi być widać ekran wczytywania.
+  const painted = () => new Promise(done => requestAnimationFrame(() => setTimeout(done)));
+
+  // Woła late(), gdy el było widać łącznie przez tyle sekund. W schowanej karcie nie ma klatek, więc ten czas się nie liczy.
+  // Zwraca funkcję, która odwołuje czekanie.
+  function whenLate(el, seconds, late) {
+    const timer = setInterval(() => {
+      if (document.hidden || !el.offsetWidth || --seconds > 0) return;
+      clearInterval(timer);
+      late();
+    }, 1000);
+    return () => clearInterval(timer);
+  }
+
+  window.ui = { confirm, prompt, toast, bindImageLink, hasGraphicsCard, painted, whenLate };
 })();

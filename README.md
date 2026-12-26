@@ -333,6 +333,8 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   misjami, kłódki na zablokowanych i stempel przybijany przy zmianie statusu. Tablicę można przeciągnąć i obejrzeć z boku; po
   puszczeniu wraca na wprost. Przycisk „🧊 3D” w nagłówku przełącza na płaską wersję (wybór pamięta przeglądarka). Komputer bez
   karty graficznej dostaje od razu płaską, a gdy klatki rysują się wolno, scena sama wyłącza cienie, a potem ruch kamery.
+  Zanim scena się narysuje, widać ekran wczytywania „Przygotowuję tablicę…” (tak samo u nauczyciela), a nie płaską tablicę. Płaska
+  pokazuje się, gdy 3D nie działa albo nie ruszy w 15 s, i wtedy zostaje do odświeżenia strony.
   Bez animacji („✨ Animacje” wyłączone) tablica jest nieruchoma. Rysowanie tylko przy zmianie. Kod: `wwwroot/board-3d.js` (scena),
   `board-3d-models.js` (bryły i materiały), `board-3d-paint.js` (treść kartek). Układ, treść i klikanie zostają w HTML –
   scena odczytuje je ze strony, więc zmiany w `student.js` i `style.css` działają w obu wersjach.

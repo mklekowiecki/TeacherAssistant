@@ -39,9 +39,17 @@ showMotion();
 
 // Tablica misji w 3D (board-3d.js) – domyślnie tam, gdzie jest karta graficzna; przycisk „3D” w nagłówku wraca do płaskiej.
 // HTML tablicy jest ten sam: scena rysuje jego treść, a on – niewidoczny – dalej łapie kliknięcia i klawiaturę.
+// Do pierwszej klatki sceny zamiast tablicy widać ekran wczytywania (#board-splash) – płaska pokazuje się tylko wtedy, gdy ma zostać.
 const BOARD_KEY = "teacherHelp.board";
-let board3d = null;    // null – płaska albo 3D jeszcze się wczytuje (wtedy widać płaską)
+let board3d = null;    // null – płaska albo 3D jeszcze się wczytuje
+let stopWaiting = null; // odwołuje czekanie na pierwszą klatkę
 let wants3d = storageGet(BOARD_KEY) ?? (ui.hasGraphicsCard() ? "3d" : "flat");
+
+function setBoardLive(on) {
+  document.body.classList.toggle("board-live", on);
+  stopWaiting?.();
+  stopWaiting = null;
+}
 
 async function showBoard3d() {
   const on = wants3d === "3d";
@@ -51,24 +59,32 @@ async function showBoard3d() {
   if (!on) {
     board3d?.dispose();
     board3d = null;
-    document.body.classList.remove("board-live");
+    setBoardLive(false);
     return;
   }
+  const board = $("tasks").querySelector(".board");
+  stopWaiting ??= ui.whenLate(board, 15, () => giveUp3d("nie narysowała się na czas"));
   try {
     const { createMissionBoard } = await import("./board-3d.js");
+    await ui.painted();
     if (wants3d !== "3d" || board3d) return; // w czasie wczytywania ktoś wrócił do płaskiej
     board3d = createMissionBoard({
-      board: $("tasks").querySelector(".board"),
+      board,
       motion: () => motion,
       opens: { dialog: $("task-view"), card: () => `note-${viewedTask}` }, // misja otwiera się jako kartka zdjęta z tablicy
-      onReady: () => document.body.classList.add("board-live"),
-      onLost: () => { board3d = null; document.body.classList.remove("board-live"); setTimeout(showBoard3d, 500); },
+      onReady: () => setBoardLive(true),
+      onLost: () => { board3d = null; setBoardLive(false); setTimeout(showBoard3d, 500); },
     });
   } catch (e) {
-    console.warn("Tablica 3D:", e);
-    wants3d = "flat"; // tylko na tę wizytę
-    showBoard3d();
+    giveUp3d(e);
   }
+}
+
+/** Zostaje tablica płaska, ale tylko na tę wizytę – wyboru nie zapisujemy. */
+function giveUp3d(why) {
+  console.warn("Tablica 3D:", why);
+  wants3d = "flat";
+  showBoard3d();
 }
 $("board-3d").addEventListener("click", () => {
   wants3d = wants3d === "3d" ? "flat" : "3d";

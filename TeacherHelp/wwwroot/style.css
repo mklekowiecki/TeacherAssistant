@@ -1251,6 +1251,29 @@ body.board-live .mission-room:not(.empty) { visibility: visible; }
 body.board-live .board { opacity: 0; transform-origin: 0 0; }
 body.board-grabbed, body.board-grabbed * { cursor: grabbing !important; user-select: none; }
 
+/* Ekran wczytywania, do pierwszej klatki sceny: ściana w kolorze jak na gotowym obrazie, a płaskiej tablicy nie widać.
+   Leży nad płótnem i pod stroną, więc nagłówek działa, a gotowa scena wyłania się spod spodu.
+   Napis dopiero po chwili, żeby przy szybkim starcie nie mignął. */
+.board-splash {
+  --wall: #dfd1bc; --shade: rgba(30, 18, 6, .32);
+  position: fixed; inset: 0; height: 100lvh; z-index: -1; display: none; place-content: center; justify-items: center; gap: 16px;
+  background: radial-gradient(ellipse 85% 80% at 50% 42%, transparent 45%, var(--shade) 100%), var(--wall);
+  color: #4a4336; font-weight: 600; opacity: 0; transition: opacity .3s, display .3s allow-discrete;
+}
+:root[data-theme="dark"] .board-splash { --wall: #4d4743; --shade: rgba(4, 7, 14, .5); color: #eef1f6; }
+body.board-3d:not(.board-live):has(#tasks:not(.hidden)) .board-splash,
+body.tboard-3d:not(.tboard-live):has(#app-lesson:not(.hidden) #session:not(.hidden)) .board-splash { display: grid; opacity: 1; transition: none; }
+body.board-3d:not(.board-live) #tasks .board, body.tboard-3d:not(.tboard-live) #session .board { opacity: 0; pointer-events: none; }
+.board-splash > * { animation: fade-in .2s .2s both; }
+.board-splash-ring {
+  width: 44px; height: 44px; border: 4px solid color-mix(in srgb, currentColor 22%, transparent); border-top-color: currentColor;
+  border-radius: 50%;
+}
+.board-splash > .board-splash-ring { animation: fade-in .2s .2s both, spin 1s linear infinite; }
+@media (prefers-reduced-motion: reduce) {
+  body:not(.motion-on) .board-splash > .board-splash-ring { animation: pulse 1.6s ease-in-out infinite; }
+}
+
 body.board-3d #tasks { overflow: clip; touch-action: pan-y; }
 body.board-3d .board {
   --paper: #fffdf8; --secret: #ddd8cc; --sticky: #ffea8c; --folder: #e8b560;
