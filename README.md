@@ -281,10 +281,12 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 - Kafelki z numerami zadań i statusem (⏳ czeka, ↺ do poprawy, ✓, 🔒 zablokowane). Kliknięcie otwiera okno
   zadania: tytuł, sformatowana treść (obrazki, tabele, linki otwierane w nowej karcie), pliki zadania, komentarz
   nauczyciela i **odpowiedź** – tekst (do 5000 znaków) i do 3 obrazków (zrzut ekranu Ctrl+V, przeciągnięcie
-  albo „Dodaj obrazek”; zmniejszane do 1600 px, do 5 MB). Odpowiedź nie jest obowiązkowa. Przyciski:
+  albo „Dodaj obrazek”; zmniejszane do 1600 px, do 5 MB). Na tablecie i telefonie jest też „📷 Zrób zdjęcie” –
+  od razu otwiera tylny aparat, działa również po HTTP. Odpowiedź nie jest obowiązkowa. Przyciski:
   „Zakończ zadanie ✓” / „Wyślij do sprawdzenia” i „Cofnij zgłoszenie”. Liczy się tylko ostatnie zgłoszenie;
   po „do poprawy” pole jest puste, a komentarz nauczyciela zostaje widoczny. Szkic odpowiedzi nie ginie
-  po zamknięciu okna. Obrazki z odpowiedzi widzi tylko ten uczeń i nauczyciel.
+  po zamknięciu okna ani po przeładowaniu strony (`localStorage`, razem z tokenem ucznia – inna osoba na tym samym
+  urządzeniu go nie zobaczy); znika po zgłoszeniu zadania. Obrazki z odpowiedzi widzi tylko ten uczeń i nauczyciel.
 - Zatwierdzenie zadania (samo albo przez nauczyciela) odpala animację i dymek „Brawo! Zadanie N zrobione/zatwierdzone”.
   Jest 6 animacji (fajerwerki, konfetti, balony, gwiazdy, deszcz emotek, rakieta); każde zadanie losuje
   swoją (najpierw spośród jeszcze nieużytych) i zachowuje ją do końca sesji. Zrobienie ostatniego zadania

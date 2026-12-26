@@ -6,6 +6,7 @@ const ROOM_KEY = "teacherHelp.room";
 const FIRST_NAME_KEY = "teacherHelp.firstName";
 const LAST_NAME_KEY = "teacherHelp.lastName";
 const ANIM_KEY = "teacherHelp.animations";
+const DRAFTS_KEY = "teacherHelp.drafts";
 
 function storageGet(key) { try { return localStorage.getItem(key); } catch { return null; } }
 function storageSet(key, value) {
@@ -13,6 +14,9 @@ function storageSet(key, value) {
 }
 
 const $ = id => document.getElementById(id);
+
+// Tablet albo telefon (główny wskaźnik to palec) – ten sam warunek pokazuje przycisk aparatu w style.css.
+const touch = matchMedia("(pointer: coarse)").matches;
 
 // Przełącznik „Animacje” w nagłówku – domyślnie włączone, niezależnie od ustawień Windows
 // (na szkolnych komputerach efekty animacji bywają wyłączone, a wtedy uczeń nie widzi nagród za zadania).
@@ -268,6 +272,7 @@ function render(view, sentToken) {
   renderProgress(view.tasks);
   celebrateApproved(view.tasks);
   lastTasks = view.tasks;
+  syncDrafts(sentToken, view);
   showCooldowns();
   if ($("task-view").open) fillTaskView(); // nauczyciel zmienił treść albo status, gdy uczeń czyta zadanie
   show("tasks");
@@ -468,12 +473,45 @@ function celebrateApproved(tasks) {
 let lastTasks = [];
 let viewedTask = null;
 let taskTab = "content"; // aktywna zakładka okna zadania: "content" albo "answer"
-// Szkice odpowiedzi (tekst i Id wysłanych obrazków) – nie giną, gdy uczeń zamknie okno albo przyjdzie zmiana z serwera.
+// Szkice odpowiedzi (tekst i Id wysłanych obrazków) – nie giną, gdy uczeń zamknie okno, przyjdzie zmiana z serwera
+// albo strona się przeładuje (iPad potrafi to zrobić po powrocie z aparatu).
 const drafts = new Map();
+let draftsToken = null;
+let draftsOwner = null;
 let formFor = null; // numer zadania, którego szkic jest teraz w polach formularza
 let uploading = 0;
 
 const editable = t => t.status === "New" || t.status === "NeedsWork";
+
+// Zapis w przeglądarce razem z tokenem: szkic wraca tylko temu samemu uczniowi na tej samej lekcji.
+function saveDrafts() {
+  storageSet(DRAFTS_KEY, drafts.size ? JSON.stringify({ token: draftsToken, tasks: Object.fromEntries(drafts) }) : null);
+}
+
+function loadDrafts(token) {
+  drafts.clear();
+  try {
+    const saved = JSON.parse(storageGet(DRAFTS_KEY) ?? "{}");
+    if (saved.token !== token) return;
+    for (const [number, d] of Object.entries(saved.tasks))
+      drafts.set(Number(number), { text: String(d.text), images: [...d.images] });
+  } catch { /* uszkodzony wpis */ }
+}
+
+function syncDrafts(token, view) {
+  if (token !== draftsToken) {
+    // Ten sam uczeń z nowym tokenem (np. po restarcie serwera wybrał siebie z listy) zostaje przy szkicach z otwartej strony.
+    const owner = `${room}|${view.name}`;
+    const same = owner === draftsOwner;
+    draftsToken = token;
+    draftsOwner = owner;
+    if (same) saveDrafts();
+    else { loadDrafts(token); formFor = null; }
+  }
+  // Zgłoszone albo zatwierdzone (także z innego urządzenia) – szkic jest już nieaktualny.
+  const stale = view.tasks.filter(t => !editable(t) && drafts.delete(t.number));
+  if (stale.length) saveDrafts();
+}
 
 function fillTaskView() {
   const t = lastTasks.find(x => x.number === viewedTask);
@@ -560,7 +598,7 @@ $("task-view-tabs").addEventListener("click", ev => {
 });
 $("go-answer").addEventListener("click", () => {
   showTaskTab("answer");
-  $("result-text").focus();
+  if (!touch) $("result-text").focus(); // na tablecie klawiatura zasłoniłaby przycisk aparatu
 });
 
 function imageThumb(id, onRemove) {
@@ -592,6 +630,7 @@ function renderDraftImages() {
   const d = drafts.get(formFor);
   $("result-images").replaceChildren(...(d?.images ?? []).map(id => imageThumb(id, () => {
     d.images = d.images.filter(x => x !== id);
+    saveDrafts();
     renderDraftImages();
   })));
   $("result-busy").classList.toggle("hidden", uploading === 0);
@@ -731,6 +770,7 @@ async function addImages(files) {
       });
       if (!res.ok) throw new Error(res.status === 413 ? "Obrazek jest za duży." : await responseError(res));
       d.images.push((await res.json()).id);
+      saveDrafts();
     } catch (e) {
       $("result-error").textContent = e.message || "Nie udało się wysłać obrazka.";
     } finally {
@@ -742,7 +782,10 @@ async function addImages(files) {
 
 $("result-text").addEventListener("input", () => {
   const d = drafts.get(formFor);
-  if (d) d.text = $("result-text").value;
+  if (d) {
+    d.text = $("result-text").value;
+    saveDrafts();
+  }
   markAnswerTab();
 });
 // Ctrl+V ze zrzutem ekranu działa w całym oknie – na zakładce treści przenosi do odpowiedzi.
@@ -759,11 +802,14 @@ $("result-edit").addEventListener("drop", ev => {
   ev.preventDefault();
   addImages(ev.dataTransfer.files);
 });
-$("result-file").addEventListener("change", () => {
-  addImages($("result-file").files);
-  $("result-file").value = "";
-});
-$("result-add-image").addEventListener("click", () => $("result-file").click());
+for (const [button, input] of [["result-add-image", "result-file"], ["result-take-photo", "result-camera"]]) {
+  $(button).addEventListener("click", () => $(input).click());
+  $(input).addEventListener("change", () => {
+    addImages($(input).files);
+    $(input).value = "";
+  });
+}
+if (touch) $("result-text").placeholder = "Wpisz odpowiedź albo zrób zdjęcie, np. zeszytu…";
 
 $("result-submit").addEventListener("click", async () => {
   const t = lastTasks.find(x => x.number === viewedTask);
@@ -787,6 +833,7 @@ $("result-submit").addEventListener("click", async () => {
       return;
     }
     drafts.delete(t.number);
+    saveDrafts();
     formFor = null;
     $("task-view").close(); // po wysłaniu okno znika (animacja / status widać na kafelku)
   } catch (e) {

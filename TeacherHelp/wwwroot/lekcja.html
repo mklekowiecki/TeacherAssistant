@@ -129,9 +129,12 @@
             placeholder="Wpisz odpowiedź albo wklej zrzut ekranu (Ctrl+V)…"></textarea>
           <div id="result-images" class="result-images"></div>
           <div class="result-tools">
+            <button type="button" id="result-take-photo">📷 Zrób zdjęcie</button>
             <button type="button" id="result-add-image" class="secondary">🖼 Dodaj obrazek</button>
             <span id="result-busy" class="muted hidden">Wysyłanie obrazka…</span>
             <input id="result-file" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple class="hidden">
+            <!-- capture: iPad i telefon od razu otwierają tylny aparat (działa też po HTTP – aparat obsługuje system, nie strona). -->
+            <input id="result-camera" type="file" accept="image/*" capture="environment" class="hidden">
           </div>
           <p id="result-hint" class="muted task-hint"></p>
         </div>

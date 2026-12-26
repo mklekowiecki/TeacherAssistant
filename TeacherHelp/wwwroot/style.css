@@ -830,6 +830,12 @@ th.comment, td.comment { text-align: left; white-space: normal; min-width: 240px
 }
 .result-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .result-tools button { min-height: 34px; padding: 4px 12px; font-size: .9rem; }
+/* „Zrób zdjęcie” tylko na tablecie i telefonie – na komputerze otworzyłby się zwykły wybór pliku. */
+#result-take-photo { display: none; }
+@media (pointer: coarse) {
+  #result-take-photo { display: inline-block; }
+  .result-tools button { min-height: 44px; padding: 8px 16px; font-size: 1rem; }
+}
 .result-images { display: flex; gap: 8px; flex-wrap: wrap; }
 .result-images:empty { display: none; }
 .result-thumb { position: relative; display: inline-block; }
