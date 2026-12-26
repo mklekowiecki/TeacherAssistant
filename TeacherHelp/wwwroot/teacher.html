@@ -8,6 +8,7 @@
   <!-- three.js (Szachy 3D) jako moduł ES – dodatki importują "three". -->
   <script type="importmap">{ "imports": { "three": "./lib/three/three.module.js" } }</script>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="nagrody.css">
   <link rel="stylesheet" href="zamek-komunikat.css">
   <link rel="stylesheet" href="mbot-arena.css">
   <link rel="stylesheet" href="lib/codemirror/codemirror.css">
@@ -115,7 +116,44 @@
         <a href="#lekcja" class="app-back">← Pokoje</a>
         <b id="room-name"></b>
         <span class="muted">kod <code id="room-code"></code></span>
+        <a id="room-awards" class="room-awards app-back">🏅 Nagrody</a>
       </div>
+
+      <!-- Nagrody w pokoju (#lekcja/<kod>/nagrody): działają też bez trwającej lekcji -->
+      <section id="awards" class="hidden">
+        <div class="awards-head">
+          <h2>🏅 Nagrody</h2>
+          <a id="awards-back" class="app-back">← Wróć do lekcji</a>
+        </div>
+        <div id="awards-error" class="error" role="alert"></div>
+        <div id="awards-body" class="awards-body hidden">
+          <div class="card">
+            <p id="awards-no-class" class="muted hidden">Nagrody dostają uczniowie z list klas. Dodaj klasę w <a href="#zamek">Zamku szyfrowym</a>.</p>
+            <div id="awards-class-box">
+              <div class="awards-filters">
+                <label>Klasa <select id="awards-class"></select></label>
+                <label>Rok szkolny <select id="awards-year"></select></label>
+                <b id="awards-summary" class="awards-summary"></b>
+              </div>
+              <div id="awards-link" class="awards-link"></div>
+              <ul id="awards-students" class="awards-rows"></ul>
+            </div>
+          </div>
+          <div id="awards-orphans" class="card hidden">
+            <h2>Bez ucznia na liście</h2>
+            <p class="muted">Tych nazwisk nie ma już w Zamku – np. po poprawieniu literówki albo zmianie klasy. Uczniowie nie widzą tych nagród,
+              dopóki ich nie przeniesiesz.</p>
+            <ul id="awards-orphans-list" class="awards-rows"></ul>
+          </div>
+          <div class="card">
+            <div class="awards-filters">
+              <h2>Katalog nagród</h2>
+              <button id="award-kind-new" type="button" class="secondary awards-summary">Nowa nagroda</button>
+            </div>
+            <ul id="award-kinds" class="award-kinds"></ul>
+          </div>
+        </div>
+      </section>
 
       <section id="idle" class="hidden">
         <div class="card lesson-start">
@@ -323,6 +361,74 @@
           <button type="submit" value="cancel" class="secondary">Anuluj</button>
           <button type="submit" id="class-off" value="off" class="secondary">Wyłącz tryb</button>
           <button type="submit" id="class-save" value="ok">Zapisz</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- Nagrody: przyznanie, nagrody ucznia, nagroda w katalogu, przeniesienie na innego ucznia -->
+    <dialog id="award-student-dialog" class="task-dialog">
+      <div class="task-form">
+        <h2 id="award-student-name"></h2>
+        <p id="award-student-class" class="muted task-hint"></p>
+        <div id="award-student-list"></div>
+        <div class="confirm-actions">
+          <button type="button" class="secondary" data-close>Zamknij</button>
+          <button type="button" id="award-student-give">Przyznaj nagrodę</button>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog id="award-give-dialog" class="task-dialog">
+      <form id="award-give-form" method="dialog" class="task-form">
+        <h2>Nagroda dla: <span id="award-give-name"></span></h2>
+        <fieldset id="award-give-kinds" class="award-choice" aria-label="Nagroda"></fieldset>
+        <label class="task-field">Za co? (nieobowiązkowe)
+          <textarea id="award-give-note" maxlength="200" rows="2"></textarea></label>
+        <p class="muted task-hint"><span id="award-give-left"></span> · Opis zobaczy każdy, kto ma link do nagród klasy – lepiej nie wpisywać nazwisk innych uczniów.</p>
+        <div id="award-give-error" class="error"></div>
+        <div class="confirm-actions">
+          <button type="submit" value="cancel" class="secondary" formnovalidate>Anuluj</button>
+          <button type="submit" id="award-give-submit" value="ok">Przyznaj</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="award-kind-dialog" class="task-dialog">
+      <form id="award-kind-form" method="dialog" class="task-form">
+        <h2 id="award-kind-heading"></h2>
+        <p id="award-kind-hint" class="muted task-hint">Zmiana będzie widoczna także na odznakach, które uczniowie już mają.</p>
+        <div class="award-edit">
+          <div id="award-kind-preview"></div>
+          <div class="award-edit-fields">
+            <label class="task-field">Tytuł <input id="award-kind-title" maxlength="40" required autocomplete="off" placeholder="np. Rekin matematyki"></label>
+            <div id="award-kind-emojis" class="award-emojis" role="group" aria-label="Emoji"></div>
+            <div class="award-edit-own">
+              <label class="task-field">Inne emoji <input id="award-kind-emoji" maxlength="32" autocomplete="off"></label>
+              <button type="button" id="award-kind-pick" class="secondary">🖼 Własny obrazek</button>
+              <input id="award-kind-file" type="file" accept="image/png,image/jpeg,image/webp" class="hidden">
+            </div>
+          </div>
+        </div>
+        <div id="award-kind-error" class="error"></div>
+        <div class="confirm-actions">
+          <button type="submit" value="cancel" class="secondary" formnovalidate>Anuluj</button>
+          <button type="submit" id="award-kind-save" value="ok">Zapisz</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="award-move-dialog" class="confirm">
+      <form id="award-move-form" method="dialog" class="confirm-body">
+        <h2>Przenieś nagrody</h2>
+        <p id="award-move-who" class="muted"></p>
+        <div class="lesson-form stacked">
+          <label>Klasa <select id="award-move-class"></select></label>
+          <label>Uczeń <select id="award-move-student" required></select></label>
+        </div>
+        <div id="award-move-error" class="error"></div>
+        <div class="confirm-actions">
+          <button type="submit" value="cancel" class="secondary" formnovalidate>Anuluj</button>
+          <button type="submit" value="ok">Przenieś</button>
         </div>
       </form>
     </dialog>
@@ -1005,6 +1111,7 @@
   <script src="ui.js"></script>
   <script src="lib/signalr.min.js"></script>
   <script src="rich-text.js"></script>
+  <script src="awards-view.js"></script>
   <script src="lib/codemirror/codemirror.js"></script>
   <script src="lib/codemirror/python.js"></script>
   <script type="module" src="teacher.js"></script>

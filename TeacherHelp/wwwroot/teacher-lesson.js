@@ -1,5 +1,6 @@
 // Panel nauczyciela – aplikacja „Lekcja”: pokoje, a w pokoju sesja zadań, uczniowie, pliki i zapisy.
-// #lekcja – lista pokoi, #lekcja/<kod> – lekcja w pokoju (każdy pokój ma własną lekcję i własne zapisy).
+// #lekcja – lista pokoi, #lekcja/<kod> – lekcja w pokoju (każdy pokój ma własną lekcję i własne zapisy),
+// #lekcja/<kod>/nagrody – nagrody w pokoju, także w trakcie lekcji.
 // Ten moduł prowadzi nawigację i hub; poszczególne części ekranu są w modułach lesson-*.js.
 import { $, dashboardHub, refreshAddress } from "./teacher-common.js";
 import { state, hasGroups, lastRoom, rememberRoom } from "./lesson-state.js";
@@ -13,13 +14,20 @@ import { renderQueue, fillCell } from "./lesson-review.js";
 import { updateAlerts, resetAlerts } from "./lesson-alerts.js";
 import { loadSaves } from "./lesson-saves.js";
 import { loadClasses } from "./lesson-class-choice.js";
+import { openAwards, closeAwards, onAwardsChanged } from "./lesson-awards.js";
 
 let enterSeq = 0; // numer ostatniego wejścia do pokoju (starsze, wciąż czekające na odpowiedź, rezygnują)
 
-function show(section) {
-  for (const id of ["rooms", "idle", "session"]) $(id).classList.toggle("hidden", id !== section);
+let section = "rooms"; // co widać w pokoju, gdy strona „Nagrody” jest zamknięta: okno startowe albo lekcja
+let awardsPage = false; // adres #lekcja/<kod>/nagrody
+
+function show(next) {
+  section = next;
+  const visible = awardsPage && next !== "rooms" ? "awards" : next;
+  for (const id of ["rooms", "idle", "session", "awards"]) $(id).classList.toggle("hidden", id !== visible);
   // W trwającej lekcji pokój i kod są w nagłówku lekcji (ścieżka „Aplikacje › pokój › lekcja”).
-  $("room-bar").classList.toggle("hidden", section !== "idle" || !state.room);
+  $("room-bar").classList.toggle("hidden", !["idle", "awards"].includes(visible) || !state.room);
+  $("room-awards").classList.toggle("hidden", visible === "awards");
 }
 
 // Dashboard pokoju. code – pokój, z którego przyszedł (brak = odpowiedź na GetDashboard dla otwartego pokoju).
@@ -67,7 +75,11 @@ function showRoomList() {
 
 // Wejście do pokoju z adresu #lekcja/<kod>. Do pokoju z trwającą lekcją (nie ostatniego z tej przeglądarki) – z pytaniem.
 async function enterRoom(code) {
-  if (code === state.room) return;
+  if (code === state.room) {
+    show(section);
+    if (awardsPage) openAwards();
+    return;
+  }
   const seq = ++enterSeq;
   await waitForRooms();
   if (seq !== enterSeq) return;
@@ -94,6 +106,7 @@ async function enterRoom(code) {
   resetAlerts();
   renderRoomBar(target);
   refreshAddress();
+  if (awardsPage) openAwards();
   try {
     render(await hub.invoke("GetDashboard", state.room));
     onSaveStatus(await hub.invoke("GetSaveStatus", state.room));
@@ -104,17 +117,23 @@ async function enterRoom(code) {
 
 const hub = dashboardHub("hubs/teacher", render, {
   args: () => [state.room],
-  handlers: { saveStatus: onSaveStatus, rooms: renderRooms },
+  handlers: { saveStatus: onSaveStatus, rooms: renderRooms, awards: onAwardsChanged },
   onConnected: async connection => {
     renderRooms(await connection.invoke("GetRooms"));
-    if (state.room) onSaveStatus(await connection.invoke("GetSaveStatus", state.room));
+    if (state.room) {
+      onAwardsChanged(state.room); // zmiany z czasu bez połączenia
+      onSaveStatus(await connection.invoke("GetSaveStatus", state.room));
+    }
   },
 });
 
 // ---- Wywoływane przez teacher.js ----
 
-// Przy każdym wejściu na #lekcja[/<kod>].
-export function onShow(code) {
+// Przy każdym wejściu na #lekcja[/<kod>[/nagrody]].
+export function onShow(path) {
+  const [code, page] = (path ?? "").split("/");
+  awardsPage = page === "nagrody";
+  if (!awardsPage) closeAwards();
   if (code) {
     if (state.idle) loadClasses(); // powrót na okno startowe, np. po dodaniu klasy w Zamku
     enterRoom(code);

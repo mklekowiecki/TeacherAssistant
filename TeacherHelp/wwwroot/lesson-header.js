@@ -59,6 +59,8 @@ $("lesson-menu").addEventListener("click", () => {
       title: "Kto skończył, czeka na resztę klasy i może pomagać – następne zadanie otwierasz Ty", onClick: openClassDialog },
     { label: `Punktacja… (zadanie ${d?.scoring?.perTask ?? 1} · pomoc ${d?.scoring?.perHelp ?? 1})`,
       title: "Ile punktów za zatwierdzone zadanie i za pomoc koledze", onClick: openScoring },
+    { label: "Nagrody", title: "Nagrody klasy z całego roku i katalog nagród",
+      onClick: () => { location.hash = `#lekcja/${encodeURIComponent(state.room)}/nagrody`; } },
     "-",
     { label: "Zakończ lekcję", danger: true, onClick: endLesson },
   ]);

@@ -7,6 +7,7 @@ import { icon, avatar, openMenu } from "./lesson-ui.js";
 import { handOf, handTask, lowerHand } from "./lesson-hands.js";
 import { openCell, isUnseen, blink, STATUS_LABELS } from "./lesson-review.js";
 import { openTask } from "./lesson-task-dialog.js";
+import { openGive } from "./lesson-awards.js";
 
 let studentQuery = "";
 let studentShow = "all";
@@ -79,9 +80,11 @@ function studentRow(d, s) {
   const progressCell = el("td", { className: "progress-cell", title: `Zatwierdzone zadania: ${done} z ${d.tasks.length}` },
     el("div", { className: "row-progress" }, el("span", { className: "row-bar" }, bar), el("span", { className: "row-pct", textContent: `${percent}%` })));
 
-  const menu = el("button", { type: "button", className: "row-menu", title: "Odłącz albo usuń ucznia", ariaLabel: `Więcej: ${s.name}`, ariaHasPopup: "menu" },
+  const menu = el("button", { type: "button", className: "row-menu", title: "Przyznaj nagrodę, odłącz albo usuń ucznia", ariaLabel: `Więcej: ${s.name}`, ariaHasPopup: "menu" },
     icon("i-more"));
   menu.addEventListener("click", () => openMenu(menu, [
+    { label: "Przyznaj nagrodę…", onClick: () => openGive({ classId: d.classId, studentId: s.memberId, name: s.name }), disabled: !s.memberId,
+      hint: s.memberId ? "" : d.classId ? "Tego nazwiska nie ma na liście klasy w Zamku" : "Tylko w lekcji z klasą wybraną z Zamka" },
     ...(s.connected ? [{ label: "Odłącz od komputera", title: "Uczeń wybierze siebie z listy na ekranie logowania – postęp zostaje",
       onClick: () => disconnectStudent(s) }] : []),
     ...(hand ? [{ label: "Opuść rękę", onClick: () => lowerHand(hand) }] : []),

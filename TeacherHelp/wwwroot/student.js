@@ -469,6 +469,67 @@ function celebrateApproved(tasks) {
     t.requiresApproval ? `Brawo! Zadanie ${t.number} zatwierdzone` : `Brawo! Zadanie ${t.number} zrobione`);
 }
 
+// ---- Moje nagrody: ostatnie w ramce z boku tablicy, wszystkie w oknie; nową pokazuje animacja (tylko nagrodzonemu) ----
+// Null: nie ma ucznia na liście klasy albo nauczyciel nie używa nagród – ramki wtedy nie ma.
+
+const LATEST_AWARDS = 3;
+let myAwards = null;
+const celebratedAwards = new Set(); // pokazane na tej stronie – serwer mógł jeszcze nie zapisać, że uczeń je widział
+let openAward = null; // { id, token } nagrody w oknie, aż do zdarzenia „close” (przychodzi chwilę po zamknięciu)
+
+function renderAwards(data, token) {
+  myAwards = data ?? null;
+  $("my-awards").classList.toggle("hidden", !myAwards);
+  const dialog = $("award-new");
+  if (!myAwards) {
+    if ($("awards-dialog").open) $("awards-dialog").close();
+    if (dialog.open) dialog.close("gone");
+    return;
+  }
+  const { awards, currentYear } = myAwards;
+  const latest = awards.filter(a => a.year >= currentYear).slice(0, LATEST_AWARDS);
+  $("my-awards-empty").classList.toggle("hidden", awards.length > 0);
+  $("my-awards-list").replaceChildren(...latest.map(a => {
+    const text = document.createElement("span");
+    text.append(Object.assign(document.createElement("b"), { textContent: a.title }),
+      Object.assign(document.createElement("small"), { textContent: Awards.formatDate(a.date) }));
+    const li = document.createElement("li");
+    li.append(Awards.picture(a, "small"), text);
+    return li;
+  }));
+  $("my-awards-all").classList.toggle("hidden", awards.length === 0);
+  $("my-awards-all").textContent = `Zobacz wszystkie (${awards.length})`;
+  if ($("awards-dialog").open) fillAwardsDialog();
+  // Nauczyciel cofnął nagrodę, którą uczeń właśnie ogląda.
+  if (dialog.open && !awards.some(a => a.id === openAward?.id)) dialog.close("gone");
+  celebrateAward(token);
+}
+
+const fillAwardsDialog = () => $("awards-list").replaceChildren(Awards.list(myAwards.awards, myAwards.currentYear));
+$("my-awards-all").addEventListener("click", () => { fillAwardsDialog(); $("awards-dialog").showModal(); });
+
+// Nowe nagrody po kolei, od najstarszej – także te z czasu, gdy ucznia nie było.
+function celebrateAward(token) {
+  const next = myAwards?.awards.findLast(a => !a.seen && !celebratedAwards.has(a.id));
+  if (!next || openAward) return;
+  celebratedAwards.add(next.id);
+  openAward = { id: next.id, token };
+  $("award-new-pic").replaceChildren(Awards.picture(next, "big"));
+  $("award-new-title").textContent = next.title;
+  $("award-new-note").textContent = next.note ?? "";
+  $("award-new-note").classList.toggle("hidden", !next.note);
+  $("award-new").returnValue = "";
+  $("award-new").showModal();
+  Celebrate.play(Celebrate.kinds[Math.floor(Math.random() * Celebrate.kinds.length)], { x: innerWidth / 2, y: innerHeight / 2 });
+}
+$("award-new").addEventListener("close", () => {
+  const { id, token } = openAward;
+  openAward = null;
+  // Zerwane połączenie: uczeń zobaczy nagrodę jeszcze raz przy następnym wejściu.
+  if ($("award-new").returnValue !== "gone") connection.invoke("AwardsSeen", room, token, [id]).catch(e => console.error(e));
+  celebrateAward(token);
+});
+
 // Okno zadania: treść, pliki, status, komentarz nauczyciela i odpowiedź ucznia.
 let lastTasks = [];
 let viewedTask = null;
@@ -716,6 +777,7 @@ async function refresh() {
       if (result.view.state === "waiting" && !pinned) { setRoom(null); continue; }
       renderRoomChip(result.name);
       render(result.view, token);
+      renderAwards(result.view.state === "active" ? result.awards : null, token);
       return;
     }
   } catch (e) {

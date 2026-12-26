@@ -79,6 +79,7 @@ export function renderRoomBar(r) {
   $("room-code").textContent = r.code;
   $("crumb-room").textContent = r.name;
   $("session-code").textContent = r.code;
+  $("room-awards").href = `#lekcja/${encodeURIComponent(r.code)}/nagrody`;
 }
 
 // Akcja na pokojach z błędem pod listą; po udanej lista jest pobierana od nowa.

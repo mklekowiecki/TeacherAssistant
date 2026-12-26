@@ -43,6 +43,7 @@ nauczyciela z podstroną (np. `/lekcja`).
 | Zamek szyfrowy – tablet przy drzwiach | `http://<IP-komputera-nauczyciela>/zamek` |
 | Zamek szyfrowy – monitor nauczyciela (drugi tablet, hasło) | `http://<IP-komputera-nauczyciela>/zamek-nauczyciel` |
 | Uczniowie – samoocena       | `http://<IP-komputera-nauczyciela>/samoocena` |
+| Uczniowie – nagrody klasy (link z panelu) | `http://<IP-komputera-nauczyciela>/nagrody?klucz=…` |
 | Dzwonek (zegar lekcji, tylko nauczyciel) | `http://localhost/dzwonek`     |
 
 Panel nauczyciela sam pokazuje adresy dla uczniów (z adresami kart sieciowych komputera) przy każdej aplikacji.
@@ -260,6 +261,17 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 - Grupy A/B/C ustawione w takiej lekcji pamięta **pokój**, osobno dla każdej klasy (`<katalog zapisów>/pokoje/<kod>/grupy.json`) –
   następna lekcja z tą klasą od nich zaczyna. Uczeń bez zapamiętanej grupy zaczyna bez grupy.
 - Usunięcie klasy w Zamku nie rusza trwającej lekcji ani zapisów – zostaje w nich lista, którą już mają.
+
+**Nagrody** (szczegóły: `docs/nagrody-w-lekcji.md`)
+- Nauczyciel przyznaje je uznaniowo uczniom klas z Zamka: w lekcji z menu „⋯” ucznia, poza lekcją na stronie „Nagrody” w pokoju
+  (`#lekcja/<kod>/nagrody`). Można dopisać, za co. Program niczego nie liczy ani nie przyznaje sam.
+- Katalog (tytuł i emoji albo własny obrazek) należy do pokoju. Tę samą nagrodę można dostać wiele razy – każda ma swoją datę.
+- Nową nagrodę widzi tylko nagrodzony uczeń, a wszystkie swoje – w ramce „Moje nagrody” na tablicy misji.
+- Poza lekcją uczniowie oglądają nagrody z linku klasy, który tworzy nauczyciel. **Kto ma link, zobaczy nagrody i opisy każdego
+  ucznia tej klasy** (nazwiska skrócone: „Ania K.”). „Zmień link” unieważnia poprzedni.
+- Po poprawieniu nazwiska w Zamku odznaki czekają na stronie „Nagrody” w „Bez ucznia na liście” – trzeba je przenieść ręcznie.
+- Zapis: `<katalog zapisów>/pokoje/<kod>/nagrody.json` i obrazki w `.nagrody/` – osobno od lekcji, więc usunięcie lekcji ich nie kasuje.
+  Do kopii zapasowej potrzebny jest też `zapisy/zamek/klasy.json`: odznaki są przypisane do uczniów z tej listy.
 
 **Grupy A/B/C i lista klasy z pliku**
 - W trakcie sesji nauczyciel może też wczytać listę klasy („Lista klasy i grupy”): CSV z dwiema kolumnami

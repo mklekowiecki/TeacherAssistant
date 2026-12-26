@@ -6,6 +6,7 @@
   <title>Lekcja</title>
   <script src="theme.js"></script>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="nagrody.css">
 </head>
 <body>
   <header>
@@ -74,7 +75,7 @@
             <svg id="board-string" class="board-string" aria-hidden="true"></svg>
             <div id="tiles" class="notes"></div>
           </div>
-          <aside class="board-side" aria-label="Prośby o pomoc, materiały i punkty">
+          <aside class="board-side" aria-label="Prośby o pomoc, materiały, punkty i nagrody">
             <div id="class-note" class="class-note hidden" aria-live="polite">
               <h3 id="class-note-title"></h3>
               <p id="class-note-text"></p>
@@ -88,6 +89,12 @@
               <ul id="materials-list" class="files"></ul>
             </div>
             <div id="points" class="mission-badge hidden" aria-live="polite"></div>
+            <div id="my-awards" class="my-awards hidden">
+              <h3>🏅 Moje nagrody</h3>
+              <p id="my-awards-empty">Tu pojawią się Twoje nagrody.</p>
+              <ul id="my-awards-list"></ul>
+              <button id="my-awards-all" type="button" class="secondary"></button>
+            </div>
           </aside>
         </div>
       </div>
@@ -166,11 +173,33 @@
     </form>
   </dialog>
 
+  <!-- Wszystkie nagrody ucznia -->
+  <dialog id="awards-dialog" class="task-dialog">
+    <form method="dialog" class="task-form">
+      <h2>🏅 Moje nagrody</h2>
+      <div id="awards-list"></div>
+      <div class="confirm-actions"><button type="submit" class="secondary">Zamknij</button></div>
+    </form>
+  </dialog>
+
+  <!-- Nowa nagroda: widzi ją tylko nagrodzony uczeń. Fokus jest na nagłówku, żeby Enter albo spacja z pisanej właśnie
+       odpowiedzi nie zamknęły okna, zanim uczeń je zobaczy. -->
+  <dialog id="award-new" class="confirm award-new">
+    <form method="dialog" class="confirm-body">
+      <div id="award-new-pic"></div>
+      <h2 tabindex="-1" autofocus>Masz nową nagrodę!</h2>
+      <p id="award-new-title" class="award-new-title"></p>
+      <p id="award-new-note" class="award-note"></p>
+      <div class="confirm-actions"><button type="submit" class="success">Super!</button></div>
+    </form>
+  </dialog>
+
   <script src="lib/signalr.min.js"></script>
   <script src="ui.js"></script>
   <script src="celebrate.js"></script>
   <script src="rich-text.js"></script>
   <script src="board.js"></script>
+  <script src="awards-view.js"></script>
   <script src="student.js"></script>
 </body>
 </html>

@@ -1,7 +1,7 @@
 // Panel nauczyciela – „Zamek szyfrowy”: pilot paneli przy drzwiach (otwarcie wejścia dla klasy, zielony komunikat,
 // lista nieobecnych) i klasy (lista uczniów + ustawienia generatora zadań). #zamek – pilot, #zamek/klasa/<id|nowa> – edycja klasy,
 // #zamek/historia[/<id>] – zapisane sesje (kto wszedł, a kto nie).
-import { $, el, api, dashboardHub, setTileInfo, studentBase, emptyState } from "./teacher-common.js";
+import { $, el, api, dashboardHub, setTileInfo, studentBase, emptyState, shrinkImage } from "./teacher-common.js";
 import { TOPICS, generate, fmt } from "./zamek-zadania.js";
 import { renderNotice, fitNotice, imageUrl, TITLE_MAX, TEXT_MAX } from "./zamek-komunikat.js";
 import { showHistory, hideHistory, refreshHistory, lessonText } from "./teacher-door-history.js";
@@ -251,7 +251,7 @@ function editNotice(p) {
     if (!chosen) return;
     error.textContent = "";
     try {
-      const blob = await shrinkImage(chosen);
+      const blob = await shrinkImage(chosen, IMAGE_SIDE, IMAGE_MAX_BYTES);
       if (image?.blob) URL.revokeObjectURL(image.src);
       image = { blob, name: chosen.name, src: URL.createObjectURL(blob) };
       update();
@@ -289,23 +289,6 @@ function editNotice(p) {
   dlg.showModal();
   update(); // po showModal – dopasowanie czcionek potrzebuje widocznego podglądu
   title.area.focus();
-}
-
-// Obrazek z dysku → najwyżej IMAGE_SIDE px na dłuższym boku. PNG zostaje PNG (przezroczystość), reszta – JPEG;
-// za duży PNG też idzie jako JPEG (na ciemnym ekranie panelu czarne tło w miejscu przezroczystego nie przeszkadza).
-async function shrinkImage(file) {
-  let bitmap;
-  try { bitmap = await createImageBitmap(file); }
-  catch { throw new Error("Tego pliku nie da się otworzyć jako obrazka (obsługiwane: JPEG, PNG, WebP)."); }
-  const scale = Math.min(1, IMAGE_SIDE / Math.max(bitmap.width, bitmap.height));
-  const canvas = el("canvas", { width: Math.round(bitmap.width * scale), height: Math.round(bitmap.height * scale) });
-  canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  bitmap.close();
-  const encode = (type, quality) => new Promise(resolve => canvas.toBlob(resolve, type, quality));
-  let blob = file.type === "image/png" ? await encode("image/png") : null;
-  if (!blob || blob.size > IMAGE_MAX_BYTES) blob = await encode("image/jpeg", 0.85);
-  if (!blob || blob.size > IMAGE_MAX_BYTES) throw new Error("Obrazek jest za duży nawet po zmniejszeniu.");
-  return blob;
 }
 
 function onEntered(panelId, label) {

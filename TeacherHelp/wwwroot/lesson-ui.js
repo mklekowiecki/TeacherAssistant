@@ -47,7 +47,8 @@ export async function copyLink(link) {
   else ui.toast("Nie udało się skopiować – zaznacz link i skopiuj ręcznie.", "error");
 }
 
-// ---- Menu rozwijane (nagłówek lekcji, wiersz ucznia): items = [{ label, onClick, danger, checked, title }] albo "-" ----
+// ---- Menu rozwijane (nagłówek lekcji, wiersz ucznia): items = [{ label, onClick, danger, checked, title, disabled, hint }] albo "-".
+// hint – wyjaśnienie pod nazwą, np. dlaczego pozycja jest wyłączona (na tablecie nie ma dymków). ----
 
 let openedMenu = null;
 
@@ -68,7 +69,8 @@ export function openMenu(anchor, items) {
     const btn = el("button", { type: "button", role: item.checked === undefined ? "menuitem" : "menuitemcheckbox",
       className: "menu-item" + (item.danger ? " danger" : ""), title: item.title ?? "" },
       el("span", { className: "menu-check", textContent: item.checked ? "✓" : "" }),
-      el("span", { textContent: item.label }));
+      el("span", { textContent: item.label }, ...(item.hint ? [el("span", { className: "menu-hint", textContent: item.hint })] : [])));
+    btn.disabled = !!item.disabled;
     if (item.checked !== undefined) btn.setAttribute("aria-checked", String(!!item.checked));
     btn.addEventListener("click", () => { closeMenu(); item.onClick(); });
     menu.append(btn);
@@ -80,7 +82,7 @@ export function openMenu(anchor, items) {
   menu.style.left = `${Math.max(8, Math.min(r.right - width, innerWidth - width - 8)) + scrollX}px`;
   anchor.setAttribute("aria-expanded", "true");
   openedMenu = { menu, anchor };
-  menu.querySelector("button")?.focus();
+  menu.querySelector("button:enabled")?.focus();
 }
 
 document.addEventListener("pointerdown", ev => {
@@ -90,7 +92,7 @@ document.addEventListener("keydown", ev => {
   if (!openedMenu) return;
   if (ev.key === "Escape") { const a = openedMenu.anchor; closeMenu(); a.focus(); return; }
   if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
-    const buttons = [...openedMenu.menu.querySelectorAll("button")];
+    const buttons = [...openedMenu.menu.querySelectorAll("button:enabled")];
     const i = buttons.indexOf(document.activeElement);
     buttons[(i + (ev.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length]?.focus();
     ev.preventDefault();

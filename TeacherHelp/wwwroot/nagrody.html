@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Klucz w adresie otwiera listę klasy – nie do wyszukiwarek i nie w nagłówku Referer. -->
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <title>Nagrody</title>
+  <script src="theme.js"></script>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="nagrody.css">
+</head>
+<body>
+  <header>
+    <h1>Nagrody <span id="class-name" class="muted"></span></h1>
+    <div class="header-right"></div>
+  </header>
+  <main>
+    <section id="message" class="center hidden">
+      <h2 id="message-title"></h2>
+      <p id="message-text" class="muted"></p>
+      <button id="retry" type="button" class="secondary hidden">Spróbuj ponownie</button>
+    </section>
+
+    <section id="pick" class="awards-public hidden">
+      <div class="card">
+        <h2>Kim jesteś?</h2>
+        <div id="students" class="self-students"></div>
+        <p class="muted">Nie widzisz swojego imienia? Powiedz nauczycielowi.</p>
+      </div>
+    </section>
+
+    <section id="awards" class="awards-public hidden">
+      <div class="awards-who">
+        <h2 id="who"></h2>
+        <button id="back" type="button" class="secondary">← Lista klasy</button>
+      </div>
+      <div class="board" id="list"></div>
+    </section>
+  </main>
+
+  <script src="awards-view.js"></script>
+  <script src="nagrody.js"></script>
+</body>
+</html>

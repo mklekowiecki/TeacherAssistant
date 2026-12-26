@@ -18,6 +18,7 @@ public sealed class SessionNotifier(
         rooms.Changed += OnChanged;
         rooms.Saved += OnSaved;
         rooms.RoomsChanged += OnRoomsChanged;
+        rooms.AwardsChanged += OnAwardsChanged;
         return Task.CompletedTask;
     }
 
@@ -26,6 +27,7 @@ public sealed class SessionNotifier(
         rooms.Changed -= OnChanged;
         rooms.Saved -= OnSaved;
         rooms.RoomsChanged -= OnRoomsChanged;
+        rooms.AwardsChanged -= OnAwardsChanged;
         return Task.CompletedTask;
     }
 
@@ -39,6 +41,13 @@ public sealed class SessionNotifier(
     // Tylko nauczyciele: „Zapisano o …” albo błąd zapisu (uczniowie nie muszą odświeżać widoku).
     private void OnSaved(Room room, SaveStatus status) =>
         _ = SendSafeAsync(() => teachers.Clients.Group(TeacherHub.Group(room.Code)).SendAsync("saveStatus", status, room.Code));
+
+    // Sygnał bez treści: nauczyciel pobiera stronę „Nagrody” od nowa, a uczeń swój widok (są w nim tylko jego nagrody).
+    private void OnAwardsChanged(Room room) => _ = SendSafeAsync(async () =>
+    {
+        await teachers.Clients.Group(TeacherHub.Group(room.Code)).SendAsync("awards", room.Code);
+        await students.Clients.Group(StudentHub.Group(room.Code)).SendAsync("changed");
+    });
 
     private void OnRoomsChanged() => _ = SendSafeAsync(async () =>
     {

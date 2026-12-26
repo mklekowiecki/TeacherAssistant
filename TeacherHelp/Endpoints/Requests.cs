@@ -26,6 +26,8 @@ internal sealed record HelpVisibleRequest(bool Visible);
 internal sealed record ScoringRequest(int PerTask, int PerHelp);
 internal sealed record ClassTaskRequest(int? Number);
 internal sealed record HelpCountRequest(int Delta);
+internal sealed record AwardGiveRequest(string? KindId, string? Note);
+internal sealed record AwardMoveRequest(string? ClassId, string? StudentId);
 internal sealed record SurveyStartRequest(string?[]? Questions, bool Named, string? Description = null);
 internal sealed record ChessPieceRequest(List<string?>? Authors, double? Scale);
 // Look: domyślny wygląd zestawu; ClearLook – usuwa go.

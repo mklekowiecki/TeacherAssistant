@@ -3,8 +3,11 @@ using TeacherHelp.Session;
 
 namespace TeacherHelp.Hubs;
 
-/// <summary>Widok ucznia w pokoju: kod i nazwa pokoju oraz stan lekcji w nim.</summary>
-public sealed record RoomStudentView(string Code, string Name, StudentView View);
+/// <summary>
+/// Widok ucznia w pokoju: kod i nazwa pokoju oraz stan lekcji w nim. Awards – tylko nagrody tego ucznia (null, gdy nie wszedł,
+/// nie ma go na liście klasy albo nauczyciel nie używa nagród).
+/// </summary>
+public sealed record RoomStudentView(string Code, string Name, StudentView View, StudentAwards? Awards = null);
 
 /// <summary>
 /// Hub ucznia. Uczeń najpierw wybiera pokój (z listy pokoi z trwającą lekcją albo z linku ?pokoj=kod),
@@ -25,7 +28,8 @@ public sealed class StudentHub(RoomRegistry rooms) : Hub
         if (rooms.Get(room) is not { } r) return null;
         await Groups.AddToGroupAsync(Context.ConnectionId, Group(r.Code));
         r.Session.Connect(Context.ConnectionId, token);
-        return new RoomStudentView(r.Code, r.Name, r.Session.GetStudentView(token));
+        var awards = r.Session.ClassMemberOf(token) is { } member ? r.Awards.For(member) : null;
+        return new RoomStudentView(r.Code, r.Name, r.Session.GetStudentView(token), awards);
     }
 
     public JoinResult Join(string? room, string? firstName, string? lastName) =>
@@ -48,6 +52,12 @@ public sealed class StudentHub(RoomRegistry rooms) : Hub
 
     /// <summary>Cofnięcie zgłoszenia, którego nauczyciel jeszcze nie rozpatrzył.</summary>
     public bool Withdraw(string? room, string? token, int number) => rooms.Get(room)?.Session.Withdraw(token, number) ?? false;
+
+    /// <summary>Uczeń zobaczył swoje nowe nagrody – animacja już się nie powtórzy.</summary>
+    public void AwardsSeen(string? room, string? token, string[]? ids)
+    {
+        if (rooms.Get(room) is { } r && r.Session.ClassMemberOf(token) is { } member) r.Awards.MarkSeen(member, ids ?? []);
+    }
 
     /// <summary>Prośba o pomoc (Rączka). False, gdy ręka już jest podniesiona albo lekcja się skończyła.</summary>
     public bool RaiseHand(string? room, string? token) => rooms.Get(room)?.Session.RaiseHand(token) ?? false;

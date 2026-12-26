@@ -146,6 +146,7 @@ var pages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     ["/szachy"] = "/szachy.html",
     ["/zamek"] = "/zamek.html",
     ["/samoocena"] = "/samoocena.html",
+    ["/nagrody"] = "/nagrody.html",
     ["/zamek-nauczyciel"] = "/zamek-nauczyciel.html",
     ["/dzwonek"] = "/dzwonek.html",
     ["/mbot"] = "/mbot.html",      // mBot2 na wspólnej planszy
@@ -211,7 +212,9 @@ var secured = teacher.MapGroup("").RequireAuthorization();
 secured.MapTeacherInfo(publicUrl);
 secured.MapGet("/tiles", (TileCatalog catalog) => Results.Ok(catalog.Load()));
 // Lekcja w pokoju: {room:room} pasuje tylko do istniejÄ…cego pokoju â€“ nieznany kod daje 404.
-secured.MapRoomEndpoints().MapGroup("/{room:room}").MapLessonEndpoints();
+var roomApi = secured.MapRoomEndpoints().MapGroup("/{room:room}");
+roomApi.MapLessonEndpoints();
+roomApi.MapAwardEndpoints();
 secured.MapSurveyEndpoints();
 secured.MapBudgetEndpoints();
 secured.MapChessTeacherEndpoints();
@@ -225,6 +228,8 @@ app.MapBellEndpoints();
 app.MapChessPublicEndpoints();
 // Obrazek komunikatu na zamkniętym panelu Zamka – tablet przy drzwiach działa bez logowania.
 app.MapDoorPublicEndpoints();
+// Nagrody z linku dla uczniów i obrazki nagród – bez logowania, klucz w adresie.
+app.MapAwardPublicEndpoints();
 
 // Pliki i obrazki lekcji â€“ adresy bez pokoju, bez wymogu logowania (uczeÅ„ podaje token).
 app.MapLessonFileEndpoints();

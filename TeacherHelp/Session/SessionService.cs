@@ -40,6 +40,8 @@ public sealed class SessionService(ClassGroups? groups = null)
     private string? _classId;
     /// <summary>Id uczniów klasy, których lekcja już wzięła – kogo nauczyciel usunął z lekcji, ten nie wraca przy zmianie klasy.</summary>
     private readonly HashSet<string> _classTaken = [];
+    /// <summary>Uczniowie klasy z Zamka: nazwisko (<see cref="NameKey"/>) → id. Po nim nagrody trafiają do właściwego ucznia.</summary>
+    private readonly Dictionary<string, string> _classMembers = [];
     /// <summary>Klasa, temat i data – null w lekcji bez opisu (wtedy nie ma autozapisu).</summary>
     private LessonInfo? _lesson;
     private long _version;
@@ -116,6 +118,7 @@ public sealed class SessionService(ClassGroups? groups = null)
         _rosterOnly = rosterOnly;
         _classId = null;
         _classTaken.Clear();
+        _classMembers.Clear();
         _helpVisible = helpVisible;
         _scoring = scoring ?? Scoring.Default;
         _classTask = null;
@@ -348,12 +351,27 @@ public sealed class SessionService(ClassGroups? groups = null)
     /// </summary>
     public bool SyncClass(DoorClass cls) => Mutate(() => _active && _classId == cls.Id && AddFromClass(cls));
 
+    /// <summary>Uczeń o tym tokenie na liście klasy w Zamku (id); null, gdy lekcja jest bez klasy albo nie ma go na jej liście.</summary>
+    public string? ClassMemberOf(string? token)
+    {
+        lock (_lock) return _active && FindByToken(token) is { } student ? MemberId(student) : null;
+    }
+
+    private string? MemberId(LessonStudent student) => _classMembers.GetValueOrDefault(NameKey(student.Name));
+
+    /// <summary>Temat trwającej lekcji tej klasy; null, gdy lekcja nie trwa albo jest z inną klasą.</summary>
+    public string? TopicFor(string classId)
+    {
+        lock (_lock) return _active && _classId == classId ? _lesson?.Topic : null;
+    }
+
     /// <summary>Klasa usunięta w Zamku: lekcja działa dalej z listą, którą już ma.</summary>
     public bool DetachClass(string classId) => Mutate(() =>
     {
         if (!_active || _classId != classId) return false;
         _classId = null;
         _classTaken.Clear();
+        _classMembers.Clear();
         return true;
     });
 
@@ -364,7 +382,10 @@ public sealed class SessionService(ClassGroups? groups = null)
     private bool AddFromClass(DoorClass cls)
     {
         _classId = cls.Id;
-        var changed = false;
+        var before = _classMembers.ToDictionary();
+        _classMembers.Clear();
+        foreach (var member in cls.Students) _classMembers.TryAdd(NameKey(member.Name), member.Id);
+        var changed = before.Count != _classMembers.Count || before.Except(_classMembers).Any();
         foreach (var member in cls.Students)
         {
             if (!_classTaken.Add(member.Id)) continue;
@@ -924,7 +945,7 @@ public sealed class SessionService(ClassGroups? groups = null)
                     ? new StudentTaskRow(t.Number, p.Status, IsLocked(s, t.Number), p.Text, p.Images.ToList(), p.Comment, p.SubmittedAt, p.Unlocked, HeldOnly(s, t.Number),
                         p.Seen, p.SubmittedAt is { } at ? (int)Math.Clamp((now - at).TotalSeconds, 0, int.MaxValue) : 0)
                     : new StudentTaskRow(t.Number, WorkStatus.New, IsLocked(s, t.Number), null, [], null, null, false, HeldOnly(s, t.Number))).ToList(),
-                s.PointsFor(_scoring), s.Joined)).ToList();
+                s.PointsFor(_scoring), s.Joined, MemberId(s))).ToList();
             var stats = _tasks.Select(t =>
             {
                 var done = _students.Count(s => s.Approved(t.Number));

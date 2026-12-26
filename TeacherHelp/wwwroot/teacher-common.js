@@ -39,6 +39,23 @@ export async function api(method, url, body) {
   return res;
 }
 
+// Obrazek z dysku → najwyżej side px na dłuższym boku. Typy z keepAlpha idą jako PNG (przezroczystość), reszta – JPEG;
+// PNG większy niż maxBytes też zamienia się w JPEG.
+export async function shrinkImage(file, side, maxBytes, keepAlpha = ["image/png"]) {
+  let bitmap;
+  try { bitmap = await createImageBitmap(file); }
+  catch { throw new Error("Tego pliku nie da się otworzyć jako obrazka (obsługiwane: JPEG, PNG, WebP)."); }
+  const scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height));
+  const canvas = el("canvas", { width: Math.round(bitmap.width * scale), height: Math.round(bitmap.height * scale) });
+  canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  const encode = (type, quality) => new Promise(resolve => canvas.toBlob(resolve, type, quality));
+  let blob = keepAlpha.includes(file.type) ? await encode("image/png") : null;
+  if (!blob || blob.size > maxBytes) blob = await encode("image/jpeg", 0.85);
+  if (!blob || blob.size > maxBytes) throw new Error("Obrazek jest za duży nawet po zmniejszeniu.");
+  return blob;
+}
+
 // Adresy, pod którymi uczniowie widzą serwer (ustawia teacher.js) – do linków z kodem pokoju.
 let studentBases = [];
 let onAddressChange = () => {};
