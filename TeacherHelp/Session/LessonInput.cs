@@ -7,18 +7,18 @@ namespace TeacherHelp.Session;
 internal static class LessonInput
 {
     /// <summary>Imię, nazwisko albo „Dane ucznia”: pojedyncze spacje między słowami; null, gdy puste albo za długie.</summary>
-    public static string? NormalizeName(string? name)
+    public static string? NormalizeName(string? name, int maxLength = SessionService.MaxNameLength)
     {
         var n = string.Join(' ', (name ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
-        return n.Length is 0 or > SessionService.MaxNameLength ? null : n;
+        return n.Length == 0 || n.Length > maxLength ? null : n;
     }
 
     /// <summary>Te same słowa bez względu na kolejność i wielkość liter („Kowalski Jan” = „jan kowalski”).</summary>
-    public static bool SameName(string a, string b)
-    {
-        static string Key(string n) => string.Join(' ', n.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries).Order(StringComparer.Ordinal));
-        return Key(a) == Key(b);
-    }
+    public static bool SameName(string a, string b) => NameKey(a) == NameKey(b);
+
+    /// <summary>Wspólna postać nazwiska dla <see cref="SameName"/>: małe litery, słowa w kolejności alfabetycznej.</summary>
+    public static string NameKey(string name) =>
+        string.Join(' ', name.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries).Order(StringComparer.Ordinal));
 
     /// <summary>Grupa A/B/C (wielkość liter dowolna); null, gdy pusta albo nieznana.</summary>
     public static string? NormalizeCategory(string? category)

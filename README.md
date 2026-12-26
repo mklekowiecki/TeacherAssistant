@@ -175,6 +175,8 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 
 **Sesja**
 - Nauczyciel loguje się hasłem i rozpoczyna lekcję, podając **klasę** (np. `7b`), **temat** i liczbę zadań – powstają zadania 1…N.
+- Klasę można wybrać z **listy klas Zamka szyfrowego** (z uczniami) albo wpisać samą nazwę („Bez listy”, domyślnie) – patrz
+  „Lista klasy z Zamka”. Tak samo przy lekcji z szablonu.
 - W trakcie sesji można dopisywać kolejne zadania (z opcjonalnym tytułem). Kliknięcie kafelka zadania
   albo nagłówka kolumny otwiera **panel zadania**: tytuł i **treść dla ucznia** w edytorze z paskiem
   (pogrubienie, kursywa, podkreślenie, nagłówek, listy, link, obrazek, „Wyczyść”).
@@ -218,6 +220,7 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   i `wyniki.csv` (do Excela) oraz `pliki/` (zawartość udostępnionych plików pod losowym Id; oryginalne nazwy,
   zadania i grupy są w `lekcja.json`). Wczytana lekcja zapisuje się dalej do tego samego katalogu.
   Gdy przy starcie taki zapis już jest, panel pyta: „Nadpisz” / „Wczytaj istniejący” / „Anuluj”.
+  Znaki zakazane w nazwach plików zamieniają się na „-”, a przy długiej nazwie klasy temat w nazwie katalogu jest skracany.
   Nagłówek lekcji pokazuje ostatni zapis („✓ Zapisano 12:25:26 jako …”); gdy zapis się nie uda (np. brak praw
   do katalogu), pokazuje czerwony błąd z nazwą katalogu – serwer działa dalej i ponawia zapis przy kolejnej zmianie.
 - **Okno startowe** pokazuje zapisane lekcje (najpierw ostatnio zmieniane): „Wczytaj”, „Szablon”
@@ -248,8 +251,18 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 - W trakcie lekcji pliki leżą w katalogu roboczym (`%TEMP%/TeacherHelp/files`, czyszczony po zakończeniu lekcji
   i przy starcie serwera); autozapis kopiuje je do `pliki/` zapisu, a wczytanie zapisu – z powrotem.
 
-**Grupy A/B/C i lista klasy**
-- W trakcie sesji nauczyciel wczytuje listę klasy („Lista klasy i grupy”): CSV z dwiema kolumnami
+**Lista klasy z Zamka** (szczegóły: `docs/lista-klasy-w-lekcji.md`)
+- Lista klas jest wspólna z Zamkiem szyfrowym, Samooceną i mBot2; dodaje się je i zmienia w Zamku (`#zamek/klasa/<id>`).
+- Cała klasa jest od razu w tabeli i w procentach, a uczniowie wybierają siebie z listy. Kto tego jeszcze nie zrobił, ma w tabeli
+  „Jeszcze nie wszedł”, a kto był i zamknął stronę – „Rozłączony”. Wejść przez drzwi Lekcja nie sprawdza.
+- Uczeń dopisany do klasy w Zamku od razu pojawia się w trwającej lekcji (także we wczytanym zapisie). Lekcja nikogo sama nie usuwa:
+  po poprawieniu literówki widać obie wersje nazwiska, zbędną usuwa nauczyciel. Usunięty z lekcji nie wraca.
+- Grupy A/B/C ustawione w takiej lekcji pamięta **pokój**, osobno dla każdej klasy (`<katalog zapisów>/pokoje/<kod>/grupy.json`) –
+  następna lekcja z tą klasą od nich zaczyna. Uczeń bez zapamiętanej grupy zaczyna bez grupy.
+- Usunięcie klasy w Zamku nie rusza trwającej lekcji ani zapisów – zostaje w nich lista, którą już mają.
+
+**Grupy A/B/C i lista klasy z pliku**
+- W trakcie sesji nauczyciel może też wczytać listę klasy („Lista klasy i grupy”): CSV z dwiema kolumnami
   `Dane ucznia;Kategoria` (nagłówek opcjonalny, separator `;`, `,` lub tabulator, kategoria A, B, C albo pusta).
   „Dane ucznia” nie są dzielone na imię i nazwisko – uczeń widzi je na liście dokładnie tak jak w pliku.
 - Uczniowie już obecni na lekcji są dopasowani po słowach bez względu na kolejność i wielkość liter
@@ -298,7 +311,8 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 - Tabela uczeń × zadanie.
 - Procent liczony od wszystkich uczniów zalogowanych w bieżącej sesji
   (uczeń dołączający w trakcie od razu wchodzi do mianownika).
-- Uczniowie niepołączeni (bez otwartej przeglądarki) są oznaczeni w tabeli („niepołączony”) i liczą się do procentów.
+- Uczniowie niepołączeni (bez otwartej przeglądarki) są oznaczeni w tabeli („Rozłączony” albo – z listy klasy – „Jeszcze nie wszedł”)
+  i liczą się do procentów.
 - Przycisk „Odłącz” przy uczniu – zwalnia go od komputera (np. komputer padł albo ktoś wybrał z listy nie siebie);
   postęp zostaje, a uczeń pojawia się na liście do wybrania.
 - Przycisk „Usuń” przy uczniu (np. literówka w nazwisku) – uczeń wraca do ekranu logowania,
@@ -591,7 +605,8 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   `Session/LessonAutoSaver.cs` (autozapis po zmianach i przy zakończeniu lekcji).
 - `Session/FileStorage.cs` – zawartość udostępnionych plików na dysku (metadane trzyma `SessionService`).
 - `Session/RoomRegistry.cs` – pokoje lekcji (`pokoje.json`); każdy `Room` ma własne `SessionService`, `LessonStore`,
-  `FileStorage` i `LessonAutoSaver`. `Session/RoomRouteConstraint.cs` – trasa `{room:room}` pasuje tylko do istniejącego pokoju.
+  `FileStorage`, `LessonAutoSaver` i `ClassGroups` (grupy zapamiętane dla klas). Zmiana klasy w Zamku (`DoorLockService.ClassChanged`)
+  trafia przez rejestr do trwających lekcji. `Session/RoomRouteConstraint.cs` – trasa `{room:room}` pasuje tylko do istniejącego pokoju.
 - `Hubs/StudentHub.cs` – uczeń: `GetRooms` (pokoje z lekcją), `GetView(pokój, token)`, `Join(pokój, imię, nazwisko)`,
   `Claim(pokój, id)` (powrót do sesji), `Submit(pokój, …)`, `Withdraw(pokój, …)`.
 - `Hubs/TeacherHub.cs` – nauczyciel (wymaga logowania): `GetRooms`, `GetDashboard(pokój)` (połączenie obserwuje jeden pokój),
@@ -624,12 +639,12 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 | POST   | `/api/teacher/rooms` `{name}` | nowy pokój (serwer losuje kod) |
 | PUT    | `/api/teacher/rooms/{kod}` `{name}` | zmiana nazwy pokoju |
 | DELETE | `/api/teacher/rooms/{kod}` | usunięcie pokoju (status w `pokoje.json`; 409, gdy trwa lekcja) |
-| POST   | `/api/teacher/rooms/{kod}/session/start` `{taskCount, className, topic, overwrite}` | nowa lekcja (409 `{exists}`, gdy zapis już jest) |
+| POST   | `/api/teacher/rooms/{kod}/session/start` `{taskCount, className, classId, topic, overwrite}` | nowa lekcja; `classId` – klasa z Zamka zamiast `className` (409 `{exists}`, gdy zapis już jest) |
 | POST   | `/api/teacher/rooms/{kod}/session/import` (multipart: `file`, `className`, `topic`, `overwrite`) | wznowienie lekcji z CSV |
 | POST   | `/api/teacher/rooms/{kod}/session/end` | koniec lekcji (po końcowym zapisie) |
 | GET    | `/api/teacher/rooms/{kod}/saves` | zapisane lekcje `{path, saves}` |
 | POST   | `/api/teacher/rooms/{kod}/saves/{nazwa}/load` | wczytanie zapisu |
-| POST   | `/api/teacher/rooms/{kod}/saves/{nazwa}/template` `{className, topic, overwrite}` | nowa lekcja z zadań zapisu |
+| POST   | `/api/teacher/rooms/{kod}/saves/{nazwa}/template` `{className, classId, topic, overwrite}` | nowa lekcja z zadań zapisu |
 | DELETE | `/api/teacher/rooms/{kod}/saves/{nazwa}` | usunięcie zapisu |
 | GET    | `/api/teacher/rooms/{kod}/saves/{nazwa}/zip` | zapis jako ZIP (trwająca lekcja – po zapisaniu) |
 | POST   | `/api/teacher/rooms/{kod}/saves/import?overwrite=` (treść: plik ZIP) | wczytanie lekcji z ZIP-a (409 `{exists}`) |

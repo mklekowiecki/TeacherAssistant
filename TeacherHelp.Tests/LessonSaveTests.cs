@@ -26,11 +26,38 @@ public class LessonSaveTests : IDisposable
 
     [Theory]
     [InlineData("", "Temat")]
-    [InlineData("7 b", "Temat")]
-    [InlineData("7b/..", "Temat")]
+    [InlineData("1234567890123456789012345678901234567890123456789012345678901", "Temat")]
     [InlineData("7b", "   ")]
     public void Lesson_requires_class_and_topic(string className, string topic) =>
         Assert.Throws<FormatException>(() => LessonInfo.Create(className, topic, Day));
+
+    [Theory]
+    [InlineData("7b – grupa 1", "7b – grupa 1_2026-11-25_Temat")]
+    [InlineData("7b/..", "7b-_2026-11-25_Temat")]
+    [InlineData("..", "klasa_2026-11-25_Temat")]
+    [InlineData(".7b", "7b_2026-11-25_Temat")]
+    public void Class_name_from_door_lock_is_kept_and_made_safe_for_the_folder(string className, string saveName)
+    {
+        var lesson = LessonInfo.Create(className, "Temat", Day);
+        Assert.Equal(className, lesson.ClassName);
+        Assert.Equal(saveName, lesson.SaveName);
+
+        // Taki zapis da się utworzyć, znaleźć i wczytać.
+        var store = new LessonStore(_root);
+        var s = new SessionService();
+        s.Start(1, lesson);
+        store.Save(s.Snapshot()!);
+        Assert.Equal(className, store.Load(Assert.Single(store.List()).Name).ClassName);
+    }
+
+    [Fact]
+    public void Save_name_is_shortened_only_with_a_long_class_name()
+    {
+        var topic = new string('ż', LessonInfo.MaxTopicLength);
+        Assert.EndsWith("_" + topic, LessonInfo.Create("1234567890", topic, Day).SaveName); // jak przed zmianą
+        var longest = LessonInfo.Create(new string('ż', LessonInfo.MaxClassLength), topic, Day).SaveName;
+        Assert.True(System.Text.Encoding.UTF8.GetByteCount(longest) <= 255); // limit nazwy katalogu na Linuksie
+    }
 
     [Fact]
     public void Snapshot_and_restore_bring_back_tasks_students_groups_and_progress()

@@ -2,7 +2,7 @@
 // wyszukiwanie i filtr stanu (filtr zostaje przy kolejnych zmianach z serwera), grupa i menu ucznia.
 import { $, el, api, emptyRow } from "./teacher-common.js";
 import { state, roomApi, roomLink } from "./lesson-state.js";
-import { taskLabel, fold } from "./lesson-format.js";
+import { taskLabel, fold, absence } from "./lesson-format.js";
 import { icon, avatar, openMenu } from "./lesson-ui.js";
 import { handOf, handTask, lowerHand } from "./lesson-hands.js";
 import { openCell, isUnseen, blink, STATUS_LABELS } from "./lesson-review.js";
@@ -69,7 +69,7 @@ function studentRow(d, s) {
 
   const hand = handOf(s.id);
   const sub = hand ? el("span", { className: "student-sub help", textContent: "Prosi o pomoc", title: `Prosi o pomoc – ${handTask(hand)}` })
-    : !s.connected ? el("span", { className: "student-sub offline", textContent: "Niepołączony" })
+    : !s.connected ? el("span", { className: `student-sub ${s.joined ? "offline" : "absent"}`, textContent: absence(s) })
     : null;
   const who = el("div", { className: "student-cell" }, avatar(s),
     el("div", { className: "student-text" }, el("span", { className: "student-name", textContent: s.name }), ...(sub ? [sub] : [])));

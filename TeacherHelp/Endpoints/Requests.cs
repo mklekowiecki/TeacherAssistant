@@ -13,8 +13,9 @@ internal sealed record MbotShowRequest(int Seconds);
 internal sealed record MbotLayoutRequest(MbotLayout? Layout, bool Reset = false);
 internal sealed record MbotScenarioRequest(string? Name, MbotLayout? Layout);
 internal sealed record StartRequest(int TaskCount, string? ClassName, string? Topic, bool Overwrite, bool HelpVisible = true,
-    int PointsPerTask = 1, int PointsPerHelp = 1);
-internal sealed record TemplateRequest(string? ClassName, string? Topic, bool Overwrite);
+    int PointsPerTask = 1, int PointsPerHelp = 1, string? ClassId = null);
+// ClassId: klasa z Zamka (jej nazwa i lista uczniów); bez niej ClassName wpisany ręcznie, a uczniowie dopisują się sami.
+internal sealed record TemplateRequest(string? ClassName, string? Topic, bool Overwrite, string? ClassId = null);
 internal sealed record MoveTaskRequest(int To);
 internal sealed record HiddenRequest(bool Hidden);
 internal sealed record TaskRequest(string? Title, string? Description = null, Dictionary<string, string?>? GroupDescriptions = null,

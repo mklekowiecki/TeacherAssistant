@@ -41,8 +41,14 @@ static string DefaultSavesPath()
 // Pokoje lekcji: pokoje.json w katalogu zapisÃ³w, kaÅ¼dy pokÃ³j ma wÅ‚asnÄ… lekcjÄ™, zapisy (pokoje/<kod>/) i pliki.
 // Zegar wstrzykiwany zamiast DateTime.Now â€“ w testach moÅ¼na podaÄ‡ wÅ‚asny.
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddSingleton(sp => new RoomRegistry(savesPath, Path.Combine(Path.GetTempPath(), "TeacherHelp", "files"),
-    sp.GetRequiredService<ILoggerFactory>(), sp.GetRequiredService<TimeProvider>()));
+builder.Services.AddSingleton(sp =>
+{
+    var rooms = new RoomRegistry(savesPath, Path.Combine(Path.GetTempPath(), "TeacherHelp", "files"),
+        sp.GetRequiredService<ILoggerFactory>(), sp.GetRequiredService<TimeProvider>());
+    // Lista klasy jest wspólna z Zamkiem: uczeń dopisany tam trafia od razu do trwających lekcji z tą klasą.
+    sp.GetRequiredService<DoorLockService>().ClassChanged += rooms.OnClassChanged;
+    return rooms;
+});
 builder.Services.AddHostedService(sp => sp.GetRequiredService<RoomRegistry>());
 builder.Services.Configure<RouteOptions>(o => o.SetParameterPolicy<RoomRouteConstraint>("room"));
 builder.Services.Configure<FormOptions>(o => o.MultipartBodyLengthLimit = UploadLimits.MaxUploadBytes);

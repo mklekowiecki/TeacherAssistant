@@ -418,7 +418,9 @@ td.actions button { padding: 2px 8px; font-size: .8rem; }
 .lesson-form { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
 .lesson-form label { display: flex; flex-direction: column; gap: 4px; font-size: .85rem; color: var(--muted); font-weight: 600; }
 .lesson-form label.grow { flex: 1; min-width: 220px; }
-.lesson-form #start-class, .lesson-form #import-class { width: 6em; }
+.lesson-form #start-class, .lesson-form #import-class { width: 9em; }
+.lesson-form select { min-height: 45px; }
+.lesson-form #start-class-id { max-width: 17em; }
 .lesson-form #task-count { width: 6em; }
 .lesson-form .points-input { width: 5em; }
 .lesson-form.stacked { flex-direction: column; align-items: stretch; text-align: left; margin-top: 14px; }
@@ -1089,6 +1091,7 @@ table.students tbody tr:last-child td { border-bottom: 0; }
 .student-sub { font-size: .75rem; }
 .student-sub.help { color: var(--warn); }
 .student-sub.offline { color: var(--danger); }
+.student-sub.absent { color: var(--muted); }
 tr.offline .avatar-sm { opacity: .55; }
 table.students td.cell { padding: 4px; min-width: 84px; }
 td.cell:hover { outline: 0; }

@@ -121,7 +121,9 @@
         <div class="card lesson-start">
           <h2>Nowa lekcja</h2>
           <form id="start-form" class="lesson-form">
-            <label>Klasa <input id="start-class" maxlength="10" placeholder="7b" required autocomplete="off"></label>
+            <label class="hidden" title="Klasy z Zamka szyfrowego. Cała lista jest od razu w lekcji, a uczniowie wybierają na niej siebie.">Klasa
+              <select id="start-class-id"></select></label>
+            <label><span id="start-class-label">Klasa</span> <input id="start-class" maxlength="60" placeholder="7b" required autocomplete="off"></label>
             <label class="grow">Temat <input id="start-topic" maxlength="100" placeholder="np. Ułamki zwykłe" required autocomplete="off"></label>
             <label>Liczba zadań <input id="task-count" type="number" min="1" max="200" value="5" required></label>
             <label title="Punkty za każde zatwierdzone zadanie (0–10). Można zmienić w trakcie lekcji.">Pkt za zadanie
@@ -133,6 +135,8 @@
             <button type="submit">Rozpocznij</button>
           </form>
           <div id="start-error" class="error"></div>
+          <p class="muted">Klasa z listy jest wspólna z <a href="#zamek">Zamkiem szyfrowym</a> – tam ją dodasz i zmienisz. Cała jest od razu w lekcji,
+            a uczniowie wybierają na niej siebie. Bez listy dopisują się sami.</p>
           <p class="muted">Lekcja zapisuje się na serwerze automatycznie po każdej zmianie jako <code>klasa_data_temat</code>.</p>
         </div>
 
@@ -176,7 +180,7 @@
         <details class="card lesson-import">
           <summary>Wznów ze starego pliku CSV</summary>
           <form id="import-form" class="lesson-form">
-            <label>Klasa <input id="import-class" maxlength="10" placeholder="7b" required autocomplete="off"></label>
+            <label>Klasa <input id="import-class" maxlength="60" placeholder="7b" required autocomplete="off"></label>
             <label class="grow">Temat <input id="import-topic" maxlength="100" required autocomplete="off"></label>
             <input id="import-input" type="file" accept=".csv,text/csv" required>
             <button type="submit">Wznów</button>
@@ -348,6 +352,8 @@
     <dialog id="roster-dialog" class="task-dialog">
       <div class="task-form">
         <h2>Lista klasy i grupy <span id="roster-state" class="muted"></span></h2>
+        <p id="roster-class" class="muted hidden">Lista pochodzi z klasy <a id="roster-class-link" target="_blank"></a> w Zamku szyfrowym.
+          Kogo tam dopiszesz, ten od razu pojawi się na lekcji. Grupy pamięta ten pokój – następna lekcja z tą klasą od nich zacznie.</p>
         <form id="roster-form" class="inline upload">
           <input id="roster-input" type="file" accept=".csv,.txt,text/csv" required>
           <button type="submit">Wczytaj listę</button>
@@ -470,7 +476,8 @@
         <h2>Lekcja jako szablon</h2>
         <p id="template-source" class="muted"></p>
         <div class="lesson-form stacked">
-          <label>Klasa <input id="template-class" maxlength="10" placeholder="7b" autocomplete="off"></label>
+          <label class="hidden">Klasa <select id="template-class-id"></select></label>
+          <label><span id="template-class-label">Klasa</span> <input id="template-class" maxlength="60" placeholder="7b" autocomplete="off"></label>
           <label>Temat <input id="template-topic" maxlength="100" autocomplete="off"></label>
         </div>
         <div id="template-error" class="error"></div>

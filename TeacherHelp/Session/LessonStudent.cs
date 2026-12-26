@@ -11,6 +11,8 @@ internal sealed class LessonStudent(string id, string? token, string firstName, 
     /// <summary>Otwarte połączenia (karty przeglądarki) ucznia. Puste = uczeń rozłączony, można go wybrać z listy.</summary>
     public HashSet<string> Connections { get; } = [];
     public bool Online => Connections.Count > 0;
+    /// <summary>Ktoś już wybrał tego ucznia na tej lekcji. False = tylko wpis z listy klasy („jeszcze nie wszedł”).</summary>
+    public bool Joined { get; set; }
     /// <summary>Uczniowie z listy klasy mają całe „Dane ucznia” w FirstName i puste LastName (nie dzielimy napisu).</summary>
     public string FirstName { get; set; } = firstName;
     public string LastName { get; set; } = lastName;

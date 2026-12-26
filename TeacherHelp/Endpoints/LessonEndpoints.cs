@@ -17,14 +17,15 @@ internal static class LessonEndpoints
     {
         // Nowa lekcja. Gdy zapis o tej nazwie (klasa_data_temat) już jest, a nauczyciel nie zgodził się nadpisać,
         // odpowiadamy 409 z { exists: nazwa } – panel pyta wtedy „Nadpisać czy wczytać istniejący?”.
-        lessonApi.MapPost("/session/start", async (StartRequest req, Room room, TimeProvider clock) =>
+        lessonApi.MapPost("/session/start", async (StartRequest req, Room room, DoorLockService doors, TimeProvider clock) =>
         {
             if (req.TaskCount < 1 || req.TaskCount > SessionService.MaxTasks)
                 return Results.BadRequest($"Liczba zadań musi być od 1 do {SessionService.MaxTasks}.");
             if (!Scoring.IsValid(req.PointsPerTask) || !Scoring.IsValid(req.PointsPerHelp)) return Results.BadRequest(BadScoring);
-            return await WithNewLesson(req.ClassName, req.Topic, req.Overwrite, room, clock,
+            if (!TryGetClass(req.ClassId, doors, out var cls)) return Results.BadRequest(NoSuchClass);
+            return await WithNewLesson(cls?.Name ?? req.ClassName, req.Topic, req.Overwrite, room, clock,
                 lesson => Task.FromResult(room.Session.Start(req.TaskCount, lesson, requireApproval: true, helpVisible: req.HelpVisible,
-                    scoring: new Scoring(req.PointsPerTask, req.PointsPerHelp))));
+                    scoring: new Scoring(req.PointsPerTask, req.PointsPerHelp), cls: cls)));
         });
 
         // Wznowienie lekcji ze starego pliku CSV (dawny „Eksport CSV” albo wyniki.csv z zapisu) – z klasą i tematem,
@@ -49,12 +50,12 @@ internal static class LessonEndpoints
         // Zapisane lekcje pokoju (okno startowe): lista, wczytanie, wczytanie jako szablon dla innej klasy, usunięcie.
         lessonApi.MapGet("/saves", (Room room) => Results.Ok(new { path = room.Store.Root, saves = room.Store.List() }));
 
-        lessonApi.MapPost("/saves/{name}/load", async (string name, Room room, CancellationToken ct) =>
+        lessonApi.MapPost("/saves/{name}/load", async (string name, Room room, DoorLockService doors, CancellationToken ct) =>
         {
             try
             {
                 if (room.Session.IsActive) return Results.Conflict(SessionRunning);
-                return await RestoreWithFiles(name, room.Store.Load(name), room, ct)
+                return await RestoreWithFiles(name, room.Store.Load(name), room, doors, ct)
                     ? Results.NoContent() : Results.Conflict(SessionRunning);
             }
             catch (FileNotFoundException) { return Results.NotFound(NoSuchSave); }
@@ -62,14 +63,16 @@ internal static class LessonEndpoints
         });
 
         // Szablon: zadania i pliki z zapisu, bez uczniów – dla innej klasy, z dzisiejszą datą.
-        lessonApi.MapPost("/saves/{name}/template", async (string name, TemplateRequest req, Room room, TimeProvider clock, CancellationToken ct) =>
+        lessonApi.MapPost("/saves/{name}/template", async (string name, TemplateRequest req, Room room, DoorLockService doors, TimeProvider clock,
+            CancellationToken ct) =>
         {
+            if (!TryGetClass(req.ClassId, doors, out var cls)) return Results.BadRequest(NoSuchClass);
             LessonState source;
             try { source = room.Store.Load(name); }
             catch (FileNotFoundException) { return Results.NotFound(NoSuchSave); }
             catch (FormatException e) { return Results.BadRequest(e.Message); }
-            return await WithNewLesson(req.ClassName, req.Topic, req.Overwrite, room, clock,
-                lesson => RestoreWithFiles(name, source.AsTemplate(lesson), room, ct));
+            return await WithNewLesson(cls?.Name ?? req.ClassName, req.Topic, req.Overwrite, room, clock,
+                lesson => RestoreWithFiles(name, source.AsTemplate(lesson) with { ClassId = cls?.Id }, room, doors, ct));
         });
 
         // Eksport zapisu do ZIP-a (lekcja.json, wyniki.csv, pliki/). Trwającą lekcję najpierw zapisujemy.
@@ -93,7 +96,7 @@ internal static class LessonEndpoints
 
         // Wczytanie lekcji z ZIP-a: rozpakowanie jako zapis w pokoju i od razu wznowienie lekcji.
         // Plik idzie w treści żądania (bez formularza – limit formularzy to 200 MB, a ZIP z materiałami bywa większy).
-        lessonApi.MapPost("/saves/import", async (HttpRequest request, bool? overwrite, Room room, CancellationToken ct) =>
+        lessonApi.MapPost("/saves/import", async (HttpRequest request, bool? overwrite, Room room, DoorLockService doors, CancellationToken ct) =>
         {
             if (request.HttpContext.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
                 limit.MaxRequestBodySize = MaxZipBytes;
@@ -107,7 +110,7 @@ internal static class LessonEndpoints
                 if (room.Session.IsActive) return Results.Conflict(SessionRunning);
                 if (overwrite != true && room.Store.Exists(name)) return Results.Conflict(new { exists = name });
                 room.Store.InstallZip(zip, state, prefix);
-                return await RestoreWithFiles(name, room.Store.Load(name), room, ct)
+                return await RestoreWithFiles(name, room.Store.Load(name), room, doors, ct)
                     ? Results.NoContent() : Results.Conflict(SessionRunning);
             }
             catch (InvalidDataException) { return Results.BadRequest("To nie jest poprawny plik ZIP."); }
@@ -265,6 +268,13 @@ internal static class LessonEndpoints
         return lessonApi;
     }
 
+    // Klasa z Zamka wybrana w panelu; bez wyboru – true i null. False, gdy tej klasy już nie ma (usunięta w innej karcie).
+    private static bool TryGetClass(string? classId, DoorLockService doors, out DoorClass? cls)
+    {
+        cls = string.IsNullOrEmpty(classId) ? null : doors.GetClass(classId);
+        return cls is not null || string.IsNullOrEmpty(classId);
+    }
+
     // Wspólne dla nowej lekcji, importu CSV i szablonu: opis lekcji z dzisiejszą datą i pytanie o nadpisanie istniejącego zapisu.
     private static async Task<IResult> WithNewLesson(string? className, string? topic, bool overwrite, Room room, TimeProvider clock,
         Func<LessonInfo, Task<bool>> start)
@@ -282,14 +292,15 @@ internal static class LessonEndpoints
         }
     }
 
-    // Kopiuje pliki zapisu do katalogu roboczego lekcji i odtwarza lekcję. Przy niepowodzeniu sprząta skopiowane pliki.
-    private static async Task<bool> RestoreWithFiles(string saveName, LessonState state, Room room, CancellationToken ct)
+    // Kopiuje pliki zapisu do katalogu roboczego lekcji i odtwarza lekcję (z klasą z Zamka, jeśli jest w zapisie i nadal istnieje).
+    // Przy niepowodzeniu sprząta skopiowane pliki.
+    private static async Task<bool> RestoreWithFiles(string saveName, LessonState state, Room room, DoorLockService doors, CancellationToken ct)
     {
         var withFiles = await room.Store.CopyFilesAsync(saveName, state, room.Files, ct);
         var restored = false;
         try
         {
-            restored = room.Session.Restore(withFiles);
+            restored = room.Session.Restore(withFiles, state.ClassId is { } classId ? doors.GetClass(classId) : null);
             return restored;
         }
         finally

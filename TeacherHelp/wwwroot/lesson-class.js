@@ -1,7 +1,7 @@
 // Panel nauczyciela, aplikacja „Lekcja” – tryb „Klasa idzie razem”: granica klasy, kto już skończył i „Idziemy dalej”.
 import { $, el, api } from "./teacher-common.js";
 import { state, roomApi } from "./lesson-state.js";
-import { taskLabel } from "./lesson-format.js";
+import { taskLabel, absence } from "./lesson-format.js";
 
 const progressOf = (s, number) => s.progress?.[number - 1];
 const visibleTasks = d => d.tasks.filter(t => !t.hidden);
@@ -15,7 +15,7 @@ export function renderClass(d) {
   const rest = missing(d);
   const n = d.students.length;
   $("class-state").textContent = `Zadanie ${d.classTask}: gotowych ${n - rest.length} z ${n}`;
-  const names = rest.map(s => s.connected ? s.name : `${s.name} (niepołączony)`).join(", ");
+  const names = rest.map(s => s.connected ? s.name : `${s.name} (${absence(s).toLowerCase()})`).join(", ");
   $("class-missing").textContent = !n ? "" : rest.length ? `Brakuje: ${names}` : "Wszyscy gotowi.";
   const next = nextTask(d);
   $("class-next").disabled = !next;

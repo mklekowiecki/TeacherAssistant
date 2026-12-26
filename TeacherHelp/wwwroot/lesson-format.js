@@ -38,6 +38,9 @@ export function groupsLabel(categories) {
   return categories.length ? `grupa ${categories.join(", ")}` : "wszyscy";
 }
 
+// Uczeń bez otwartej strony: jeszcze nikt go nie wybrał z listy klasy albo był na lekcji i się rozłączył.
+export const absence = s => s.joined ? "Rozłączony" : "Jeszcze nie wszedł";
+
 // 1 prośba, 2–4 prośby, 5+ próśb (12–14 jak 5+).
 export function plural(n, one, few, many) {
   if (n === 1) return one;

@@ -24,7 +24,8 @@ internal static partial class LessonStateMapper
     /// <summary>Zapis lekcji. Wołać pod blokadą sesji – czyta uczniów i postęp wprost z pamięci.</summary>
     public static LessonState ToState(LessonInfo lesson, bool rosterOnly, IReadOnlyList<TaskItem> tasks, IReadOnlyList<LessonStudent> students,
         IReadOnlyList<SharedFile> files, IReadOnlyDictionary<string, string> images,
-        IReadOnlyDictionary<string, (string StudentId, string Type)> resultImages, Scoring scoring, int? classTask = null)
+        IReadOnlyDictionary<string, (string StudentId, string Type)> resultImages, Scoring scoring, int? classTask = null,
+        string? classId = null, IEnumerable<string>? classStudentIds = null)
     {
         // Tylko obrazki użyte w opisach – usunięte z opisu znikają z zapisu.
         var used = ReferencedImages(tasks.SelectMany(t => t.AllDescriptions()));
@@ -36,11 +37,11 @@ internal static partial class LessonStateMapper
             students.Select(s => new LessonStateStudent(s.FirstName, s.LastName, s.Category, s.Done,
                 s.Tasks.Where(t => t.Key <= tasks.Count).OrderBy(t => t.Key).Select(t => new LessonStateProgress(
                     t.Key, t.Value.Status, t.Value.Reopened, t.Value.Text, t.Value.Images.ToList(), t.Value.Comment,
-                    t.Value.SubmittedAt, t.Value.Unlocked, t.Value.AutoApproved, t.Value.Rejected, t.Value.Kept)).ToList(), s.HelpCount)).ToList(),
+                    t.Value.SubmittedAt, t.Value.Unlocked, t.Value.AutoApproved, t.Value.Rejected, t.Value.Kept)).ToList(), s.HelpCount, s.Joined)).ToList(),
             files.Select(f => new LessonStateFile(f.Id, f.Name, f.Size, f.TaskNumber, f.Categories)).ToList(),
             images.Where(i => used.Contains(i.Key)).Select(i => new LessonStateImage(i.Key, i.Value)).ToList(),
             resultImages.Where(i => submitted.Contains(i.Key)).Select(i => new LessonStateImage(i.Key, i.Value.Type)).ToList(),
-            scoring.PerTask, scoring.PerHelp, classTask);
+            scoring.PerTask, scoring.PerHelp, classTask, classId, classId is null ? null : classStudentIds?.ToList());
     }
 
     /// <summary>
@@ -101,11 +102,13 @@ internal static partial class LessonStateMapper
     private static LessonStudent ReadStudent(LessonStateStudent? s, int taskCount, Dictionary<string, string> resultTypes,
         Dictionary<string, (string StudentId, string Type)> resultImages)
     {
-        var first = NormalizeName(s?.FirstName)
-            ?? throw new FormatException($"Uczeń bez imienia lub z za długim imieniem (maksymalnie {SessionService.MaxNameLength} znaków).");
+        // Uczeń z listy klasy ma całe imię i nazwisko w FirstName, więc limit jest jak w Zamku.
+        var first = NormalizeName(s?.FirstName, DoorLockService.MaxNameLength)
+            ?? throw new FormatException($"Uczeń bez imienia lub z za długim imieniem (maksymalnie {DoorLockService.MaxNameLength} znaków).");
         var student = new LessonStudent(FileId.New(), null, first, NormalizeName(s!.LastName) ?? "");
         student.Category = NormalizeCategory(s.Category);
         student.HelpCount = Math.Clamp(s.HelpCount, 0, SessionService.MaxHelpCount);
+        student.Joined = s.Joined;
         if (student.Category is null && !string.IsNullOrWhiteSpace(s.Category))
             throw new FormatException($"„{student.Name}”: nieznana kategoria „{s.Category}”.");
         if (s.Progress is { } progress)

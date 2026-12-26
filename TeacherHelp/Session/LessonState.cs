@@ -6,40 +6,54 @@ using System.Text.Json.Serialization;
 namespace TeacherHelp.Session;
 
 /// <summary>
-/// Opis lekcji podawany przy starcie: klasa (np. „7b”), temat i dzień rozpoczęcia.
+/// Opis lekcji podawany przy starcie: klasa (np. „7b” albo nazwa z Zamka „7b – grupa 1”), temat i dzień rozpoczęcia.
 /// Z nich powstaje nazwa zapisu <c>klasa_RRRR-MM-DD_temat</c> – autozapis zawsze trafia do niej.
 /// </summary>
 public sealed record LessonInfo(string ClassName, string Topic, DateOnly Date)
 {
-    public const int MaxClassLength = 10;
+    /// <summary>Tyle samo co nazwa klasy w Zamku – lekcja przejmuje ją bez zmian.</summary>
+    public const int MaxClassLength = DoorLockService.MaxNameLength;
     public const int MaxTopicLength = 100;
+    /// <summary>Klasa i temat razem w nazwie katalogu: Linux przyjmuje 255 bajtów, a polska litera to dwa.</summary>
+    private const int MaxSaveNameText = 110;
 
-    /// <summary>Nazwa katalogu zapisu na serwerze (i pliku ZIP).</summary>
-    public string SaveName => $"{ClassName}_{Date:yyyy-MM-dd}_{SafeTopic(Topic)}";
+    /// <summary>Nazwa katalogu zapisu na serwerze (i pliku ZIP). Przy długiej nazwie klasy temat jest skracany.</summary>
+    public string SaveName
+    {
+        get
+        {
+            // Kropka na początku oznacza katalogi robocze (LessonStore), więc zapis nie może się od niej zaczynać.
+            var className = SafeName(ClassName.TrimStart('.', ' '), MaxClassLength, "klasa");
+            return $"{className}_{Date:yyyy-MM-dd}_{SafeName(Topic, MaxSaveNameText - className.Length, "lekcja")}";
+        }
+    }
 
     /// <summary>Sprawdza i porządkuje dane z formularza; <see cref="FormatException"/> z opisem dla nauczyciela.</summary>
     public static LessonInfo Create(string? className, string? topic, DateOnly date)
     {
-        var c = (className ?? "").Trim();
+        var c = Clean(className);
         if (c.Length == 0) throw new FormatException("Podaj klasę (np. 7b).");
-        if (c.Length > MaxClassLength || !c.All(char.IsLetterOrDigit))
-            throw new FormatException($"Klasa to same litery i cyfry, bez spacji (np. 7b), maksymalnie {MaxClassLength} znaków.");
+        if (c.Length > MaxClassLength) throw new FormatException($"Nazwa klasy może mieć maksymalnie {MaxClassLength} znaków.");
 
-        var t = string.Join(' ', new string((topic ?? "").Where(ch => !char.IsControl(ch)).ToArray())
-            .Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        var t = Clean(topic);
         if (t.Length == 0) throw new FormatException("Podaj temat lekcji.");
         if (t.Length > MaxTopicLength) throw new FormatException($"Temat może mieć maksymalnie {MaxTopicLength} znaków.");
         return new LessonInfo(c, t, date);
     }
 
-    /// <summary>Temat bez znaków zakazanych w nazwach plików (Windows i Linux); polskie litery i spacje zostają.</summary>
-    private static string SafeTopic(string topic)
+    /// <summary>Bez znaków sterujących, pojedyncze spacje między słowami.</summary>
+    private static string Clean(string? text) => string.Join(' ', new string((text ?? "").Where(ch => !char.IsControl(ch)).ToArray())
+        .Split(' ', StringSplitOptions.RemoveEmptyEntries));
+
+    /// <summary>Tekst bez znaków zakazanych w nazwach plików (Windows i Linux); polskie litery i spacje zostają.</summary>
+    private static string SafeName(string text, int maxLength, string fallback)
     {
-        var sb = new StringBuilder(topic.Length);
-        foreach (var ch in topic) sb.Append("<>:\"/\\|?*".Contains(ch) || char.IsControl(ch) ? '-' : ch);
+        if (text.Length > maxLength) text = text[..(char.IsHighSurrogate(text[maxLength - 1]) ? maxLength - 1 : maxLength)];
+        var sb = new StringBuilder(text.Length);
+        foreach (var ch in text) sb.Append("<>:\"/\\|?*".Contains(ch) || char.IsControl(ch) ? '-' : ch);
         // Windows nie lubi kropek i spacji na końcu nazwy.
         var safe = sb.ToString().Trim().TrimEnd('.', ' ');
-        return safe.Length == 0 ? "lekcja" : safe;
+        return safe.Length == 0 ? fallback : safe;
     }
 }
 
@@ -50,6 +64,7 @@ public sealed record LessonInfo(string ClassName, string Topic, DateOnly Date)
 /// ResultImages: obrazki z rezultatów uczniów, w <c>rezultaty/{Id}</c> (Format 2).
 /// ClassTask: granica trybu „Klasa idzie razem” (null = wyłączony).
 /// PointsPerTask/PointsPerHelp: punktacja lekcji (null w starszych zapisach = domyślna, po 1 punkcie).
+/// ClassId: klasa z Zamka, z której jest lista uczniów (null = bez niej); ClassStudentIds: kogo lekcja już z niej wzięła.
 /// </summary>
 public sealed record LessonState(
     int Format,
@@ -64,7 +79,9 @@ public sealed record LessonState(
     IReadOnlyList<LessonStateImage>? ResultImages = null,
     int? PointsPerTask = null,
     int? PointsPerHelp = null,
-    int? ClassTask = null)
+    int? ClassTask = null,
+    string? ClassId = null,
+    IReadOnlyList<string>? ClassStudentIds = null)
 {
     /// <summary>2: statusy zadań i rezultaty uczniów (Progress). Zapisy w formacie 1 mają tylko listę Done.</summary>
     public const int CurrentFormat = 2;
@@ -79,6 +96,8 @@ public sealed record LessonState(
         Topic = lesson.Topic,
         Date = lesson.Date,
         RosterOnly = false,
+        ClassId = null,
+        ClassStudentIds = null,
         Students = [],
         ResultImages = [],
         ClassTask = ClassTask is null ? null : 1, // nowa klasa zaczyna od początku (ukryte zadania pomija SessionService)
@@ -120,9 +139,10 @@ public sealed record LessonStateFile(string Id, string Name, long Size, int? Tas
 /// <summary>
 /// Done: zatwierdzone zadania (jedyny postęp w zapisach formatu 1). Progress: pełny stan zadań (format 2).
 /// HelpCount: ile razy uczeń pomógł innym (liczy nauczyciel).
+/// Joined: ktoś już wybrał tego ucznia na tej lekcji (starsze zapisy tego nie mają – przyjmujemy, że tak).
 /// </summary>
 public sealed record LessonStateStudent(string FirstName, string LastName, string? Category, IReadOnlyList<int> Done,
-    IReadOnlyList<LessonStateProgress>? Progress = null, int HelpCount = 0);
+    IReadOnlyList<LessonStateProgress>? Progress = null, int HelpCount = 0, bool Joined = true);
 
 /// <summary>Stan zadania ucznia: ostatnie zgłoszenie (tekst, Id obrazków z <c>rezultaty/</c>), komentarz nauczyciela i flagi.</summary>
 public sealed record LessonStateProgress(

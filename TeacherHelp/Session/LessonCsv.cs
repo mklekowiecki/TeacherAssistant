@@ -94,12 +94,12 @@ internal static partial class LessonCsv
                 (first, last) = space < 0 ? (full, "") : (full[..space].Trim(), full[(space + 1)..]);
             }
             if (first == "Procent" && last.Length == 0) continue; // wiersz podsumowania
-            first = NormalizeName(CsvCodec.Unescape(first));
+            first = NormalizeName(CsvCodec.Unescape(first), DoorLockService.MaxNameLength); // z listy klasy: całe imię i nazwisko
             last = NormalizeName(CsvCodec.Unescape(last)) ?? "";
             if (first is null)
-                throw new FormatException($"Wiersz bez imienia lub z za długim imieniem (maksymalnie {SessionService.MaxNameLength} znaków).");
+                throw new FormatException($"Wiersz bez imienia lub z za długim imieniem (maksymalnie {DoorLockService.MaxNameLength} znaków).");
 
-            var student = new LessonStudent(FileId.New(), null, first, last);
+            var student = new LessonStudent(FileId.New(), null, first, last) { Joined = true }; // plik nie mówi, kto był
             if (students.Any(s => string.Equals(s.Name, student.Name, StringComparison.OrdinalIgnoreCase)))
                 throw new FormatException($"Uczeń „{student.Name}” występuje w pliku więcej niż raz.");
             if (withCategory)

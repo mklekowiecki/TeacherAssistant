@@ -12,6 +12,7 @@ import { renderClass } from "./lesson-class.js";
 import { renderQueue, fillCell } from "./lesson-review.js";
 import { updateAlerts, resetAlerts } from "./lesson-alerts.js";
 import { loadSaves } from "./lesson-saves.js";
+import { loadClasses } from "./lesson-class-choice.js";
 
 let enterSeq = 0; // numer ostatniego wejścia do pokoju (starsze, wciąż czekające na odpowiedź, rezygnują)
 
@@ -30,7 +31,7 @@ function render(d, code) {
   if (!d.active) {
     show("idle");
     resetAlerts();
-    if (state.idle !== true) loadSaves();
+    if (state.idle !== true) { loadSaves(); loadClasses(); }
     state.idle = true;
     return;
   }
@@ -114,8 +115,10 @@ const hub = dashboardHub("hubs/teacher", render, {
 
 // Przy każdym wejściu na #lekcja[/<kod>].
 export function onShow(code) {
-  if (code) enterRoom(code);
-  else showRoomList();
+  if (code) {
+    if (state.idle) loadClasses(); // powrót na okno startowe, np. po dodaniu klasy w Zamku
+    enterRoom(code);
+  } else showRoomList();
 }
 
 // Adres dla uczniów na pasku aplikacji: w pokoju – link prosto do niego.

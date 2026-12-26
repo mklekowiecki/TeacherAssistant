@@ -139,6 +139,8 @@ public sealed partial class DoorLockService
     public event Action<string>? PanelChanged;
     /// <summary>Zmiana listy klas lub paneli – tylko pulpit nauczyciela.</summary>
     public event Action? DashboardChanged;
+    /// <summary>Klasa zapisana albo usunięta (wtedy null) – jej lista jest też w trwających lekcjach. Parametry: id klasy, klasa.</summary>
+    public event Action<string, DoorClass?>? ClassChanged;
     /// <summary>Uczeń wszedł: id panelu, etykieta „Imię N.”.</summary>
     public event Action<string, string>? Entered;
     /// <summary>Próba kodu na panelu: id panelu, czy dobra, zadanie z odpowiedzią ucznia (do monitora nauczyciela).</summary>
@@ -229,6 +231,7 @@ public sealed partial class DoorLockService
         }
         DashboardChanged?.Invoke();
         foreach (var panel in PanelsWithClass(saved.Id)) PanelChanged?.Invoke(panel);
+        ClassChanged?.Invoke(saved.Id, saved);
         return saved;
     }
 
@@ -245,6 +248,7 @@ public sealed partial class DoorLockService
         }
         DashboardChanged?.Invoke();
         foreach (var panel in affected) PanelChanged?.Invoke(panel);
+        ClassChanged?.Invoke(id, null);
         return true;
     }
 

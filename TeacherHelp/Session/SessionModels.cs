@@ -94,10 +94,11 @@ public sealed record HelpResult(string? Error, IReadOnlyList<string> AskerConnec
 /// <summary>
 /// Connected == false: uczeń jest w sesji, ale nie ma otwartej przeglądarki (zamknął ją albo jest z importu CSV).
 /// Category: grupa A/B/C albo null (uczeń widzi tylko pliki dla wszystkich).
+/// Joined == false: nikt go jeszcze nie wybrał – jest tylko na liście klasy.
 /// </summary>
 /// Done: zadania zatwierdzone. Progress: status każdego zadania (w kolejności zadań).
 public sealed record StudentRow(string Id, string FirstName, string LastName, string Name, bool Connected, IReadOnlyList<int> Done, string? Category = null,
-    IReadOnlyList<StudentTaskRow>? Progress = null, Points? Points = null);
+    IReadOnlyList<StudentTaskRow>? Progress = null, Points? Points = null, bool Joined = true);
 
 /// <summary>Punktacja lekcji: punkty za każde zatwierdzone zadanie i za każdą pomoc (liczoną przez nauczyciela). 0 = bez punktów.</summary>
 public sealed record Scoring(int PerTask, int PerHelp)
@@ -121,6 +122,7 @@ public sealed record Points(int TaskCount, int HelpCount, int TaskPoints, int He
 /// <summary>DoneCount: zatwierdzone; PendingCount: zgłoszone, czekają na nauczyciela.</summary>
 public sealed record TaskStat(int Number, int DoneCount, int Percent, int PendingCount = 0);
 
+/// <summary>ClassId: klasa z Zamka, z której jest lista uczniów (null = lekcja bez niej).</summary>
 public sealed record Dashboard(
     long Version,
     bool Active,
@@ -134,7 +136,8 @@ public sealed record Dashboard(
     bool HelpVisible = true,
     bool Started = false,
     Scoring? Scoring = null,
-    int? ClassTask = null);
+    int? ClassTask = null,
+    string? ClassId = null);
 
 /// <summary>RosterOnly: nieużywany (dawniej blokada wpisywania imienia po wczytaniu listy klasy); zostaje dla zgodności klienta.</summary>
 public enum JoinStatus { Ok, NoSession, InvalidName, NameTaken, NotAvailable, RosterOnly }

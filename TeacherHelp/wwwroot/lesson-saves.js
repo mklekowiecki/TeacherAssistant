@@ -3,6 +3,7 @@
 import { $, el, api, errorText, unauthorized, emptyRow } from "./teacher-common.js";
 import { roomApi, saveUrl } from "./lesson-state.js";
 import { formatDate, fold } from "./lesson-format.js";
+import { loadClasses, classChoice, resetClassChoice } from "./lesson-class-choice.js";
 
 // POST bez rzucania przy błędzie – wywołujący sprawdza status (409 z { exists } = zapis o tej nazwie już jest).
 async function post(url, body) {
@@ -56,6 +57,7 @@ function onStartSubmit(formId, errorId, run, done) {
       if (await run(ev)) done?.();
     } catch (e) {
       $(errorId).textContent = e.message;
+      loadClasses(); // wybraną klasę mógł ktoś właśnie usunąć w Zamku
     }
   });
 }
@@ -63,14 +65,14 @@ function onStartSubmit(formId, errorId, run, done) {
 onStartSubmit("start-form", "start-error",
   () => startLesson(overwrite => post(`${roomApi()}/session/start`, {
     taskCount: Number($("task-count").value),
-    className: $("start-class").value,
+    ...classChoice("start"),
     topic: $("start-topic").value,
     overwrite,
     helpVisible: $("start-help-visible").checked,
     pointsPerTask: Number($("start-points-task").value),
     pointsPerHelp: Number($("start-points-help").value),
   })),
-  () => { $("start-topic").value = ""; });
+  () => { $("start-topic").value = ""; resetClassChoice("start"); });
 
 onStartSubmit("import-form", "import-error",
   () => startLesson(overwrite => {
@@ -300,16 +302,17 @@ let templateSource = null;
 function openTemplate(s) {
   templateSource = s;
   $("template-source").textContent = `Zadania z „${s.name}” – bez uczniów i wyników, z dzisiejszą datą.`;
+  resetClassChoice("template");
   $("template-class").value = "";
   $("template-topic").value = s.topic;
   $("template-error").textContent = "";
   $("template-dialog").showModal();
-  $("template-class").focus();
+  ($("template-class-id").parentElement.classList.contains("hidden") ? $("template-class") : $("template-class-id")).focus();
 }
 
 onStartSubmit("template-form", "template-error",
   () => startLesson(overwrite => post(saveUrl(templateSource.name, "/template"), {
-    className: $("template-class").value,
+    ...classChoice("template"),
     topic: $("template-topic").value,
     overwrite,
   })),

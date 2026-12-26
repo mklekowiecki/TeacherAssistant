@@ -6,7 +6,8 @@ namespace TeacherHelp.Session;
 /// Stan jednej lekcji w pamięci (trwały zapis robi <see cref="LessonAutoSaver"/>). Wszystkie operacje są thread-safe;
 /// po każdej zmianie wywoływane jest zdarzenie <see cref="Changed"/> (poza blokadą).
 /// </summary>
-public sealed class SessionService
+/// <param name="groups">Grupy A/B/C zapamiętane w pokoju dla klas z Zamka (null = bez zapamiętywania).</param>
+public sealed class SessionService(ClassGroups? groups = null)
 {
     public const int MaxNameLength = 40;
     public const int MaxTitleLength = 100;
@@ -35,6 +36,10 @@ public sealed class SessionService
     private bool _active;
     /// <summary>Wczytano listę klasy: uczniowie tylko wybierają siebie z listy (inaczej ktoś mógłby obejść podział na grupy).</summary>
     private bool _rosterOnly;
+    /// <summary>Klasa z Zamka, z której jest lista uczniów (null = lekcja bez niej). Uczniowie dopisani do klasy trafiają do lekcji.</summary>
+    private string? _classId;
+    /// <summary>Id uczniów klasy, których lekcja już wzięła – kogo nauczyciel usunął z lekcji, ten nie wraca przy zmianie klasy.</summary>
+    private readonly HashSet<string> _classTaken = [];
     /// <summary>Klasa, temat i data – null w lekcji bez opisu (wtedy nie ma autozapisu).</summary>
     private LessonInfo? _lesson;
     private long _version;
@@ -75,7 +80,9 @@ public sealed class SessionService
         get { lock (_lock) return _active ? _lesson : null; }
     }
 
-    public bool Start(int taskCount, LessonInfo? lesson = null, bool requireApproval = false, bool helpVisible = true, Scoring? scoring = null)
+    /// <param name="cls">Klasa z Zamka: cała jej lista jest od razu w lekcji (null = uczniowie dopisują się sami).</param>
+    public bool Start(int taskCount, LessonInfo? lesson = null, bool requireApproval = false, bool helpVisible = true, Scoring? scoring = null,
+        DoorClass? cls = null)
     {
         if (taskCount < 1 || taskCount > MaxTasks) throw new ArgumentOutOfRangeException(nameof(taskCount));
         if (scoring is not null && (!Scoring.IsValid(scoring.PerTask) || !Scoring.IsValid(scoring.PerHelp)))
@@ -85,6 +92,7 @@ public sealed class SessionService
             if (_active) return false;
             ResetState(active: true, lesson, helpVisible: helpVisible, scoring: scoring);
             for (var i = 1; i <= taskCount; i++) _tasks.Add(new TaskItem(i, null, RequiresApproval: requireApproval));
+            if (cls is not null) AddFromClass(cls);
             return true;
         });
     }
@@ -106,6 +114,8 @@ public sealed class SessionService
     {
         _active = active;
         _rosterOnly = rosterOnly;
+        _classId = null;
+        _classTaken.Clear();
         _helpVisible = helpVisible;
         _scoring = scoring ?? Scoring.Default;
         _classTask = null;
@@ -327,8 +337,43 @@ public sealed class SessionService
         {
             if (!_active || _students.FirstOrDefault(s => s.Id == id) is not { } student) return false;
             student.Category = normalized;
+            if (_classId is not null) groups?.Set(_classId, [(student.Name, normalized)]);
             return true;
         });
+    }
+
+    /// <summary>
+    /// Klasa zmieniła się w Zamku: jeśli trwająca lekcja ma jej listę, dopisuje nowych uczniów. Nikogo nie usuwa
+    /// (razem z uczniem zniknęłyby jego odpowiedzi) – to robi nauczyciel. False, gdy nic się nie zmieniło.
+    /// </summary>
+    public bool SyncClass(DoorClass cls) => Mutate(() => _active && _classId == cls.Id && AddFromClass(cls));
+
+    /// <summary>Klasa usunięta w Zamku: lekcja działa dalej z listą, którą już ma.</summary>
+    public bool DetachClass(string classId) => Mutate(() =>
+    {
+        if (!_active || _classId != classId) return false;
+        _classId = null;
+        _classTaken.Clear();
+        return true;
+    });
+
+    /// <summary>
+    /// Wiąże lekcję z klasą i dopisuje uczniów, których lekcja jeszcze z niej nie wzięła – jako „jeszcze nie weszli”, z grupą
+    /// zapamiętaną w pokoju. Kto wcześniej wpisał się sam, nie jest dublowany. Wołać pod blokadą.
+    /// </summary>
+    private bool AddFromClass(DoorClass cls)
+    {
+        _classId = cls.Id;
+        var changed = false;
+        foreach (var member in cls.Students)
+        {
+            if (!_classTaken.Add(member.Id)) continue;
+            changed = true;
+            if (_students.Any(s => SameName(s.Name, member.Name))) continue;
+            _students.Add(new LessonStudent(FileId.New(), null, member.Name, "") { Category = groups?.Get(cls.Id, member.Name) });
+        }
+        if (cls.Students.Count > 0 && !_rosterOnly) changed = _rosterOnly = true;
+        return changed;
     }
 
     /// <summary>
@@ -361,6 +406,7 @@ public sealed class SessionService
                 existing.Category = category;
                 taken.Add(existing);
             }
+            if (_classId is not null) groups?.Set(_classId, roster);
             _rosterOnly = true;
             _version++;
         }
@@ -465,6 +511,7 @@ public sealed class SessionService
     {
         foreach (var other in _students) other.Connections.Remove(connectionId);
         student.Token = FileId.New();
+        student.Joined = true;
         student.Connections.Clear();
         student.Connections.Add(connectionId);
         return student.Token;
@@ -877,7 +924,7 @@ public sealed class SessionService
                     ? new StudentTaskRow(t.Number, p.Status, IsLocked(s, t.Number), p.Text, p.Images.ToList(), p.Comment, p.SubmittedAt, p.Unlocked, HeldOnly(s, t.Number),
                         p.Seen, p.SubmittedAt is { } at ? (int)Math.Clamp((now - at).TotalSeconds, 0, int.MaxValue) : 0)
                     : new StudentTaskRow(t.Number, WorkStatus.New, IsLocked(s, t.Number), null, [], null, null, false, HeldOnly(s, t.Number))).ToList(),
-                s.PointsFor(_scoring))).ToList();
+                s.PointsFor(_scoring), s.Joined)).ToList();
             var stats = _tasks.Select(t =>
             {
                 var done = _students.Count(s => s.Approved(t.Number));
@@ -885,7 +932,7 @@ public sealed class SessionService
                 return new TaskStat(t.Number, done, percent, _students.Count(s => s.StatusOf(t.Number) == WorkStatus.Submitted));
             }).ToList();
             return new Dashboard(_version + _helpVersion, _active, _tasks.ToList(), students, stats, _files.ToList(), _rosterOnly,
-                _active ? _lesson : null, Hands(now), _helpVisible, Started(), _scoring, VisibleClassTask());
+                _active ? _lesson : null, Hands(now), _helpVisible, Started(), _scoring, VisibleClassTask(), _classId);
         }
 
         // Zablokowane tylko przez granicę klasy – poprzednie widoczne zadanie jest zatwierdzone.
@@ -925,7 +972,8 @@ public sealed class SessionService
         lock (_lock)
         {
             if (!_active || _lesson is not { } lesson) return null;
-            var state = LessonStateMapper.ToState(lesson, _rosterOnly, _tasks, _students, _files, _images, _resultImages, _scoring, _classTask);
+            var state = LessonStateMapper.ToState(lesson, _rosterOnly, _tasks, _students, _files, _images, _resultImages, _scoring, _classTask,
+                _classId, _classTaken);
             return new LessonSnapshot(_version, state, ExportCsv()); // Lock jest rekurencyjny
         }
     }
@@ -935,7 +983,11 @@ public sealed class SessionService
     /// False, gdy sesja już trwa; <see cref="FormatException"/> z opisem, gdy zapis jest błędny.
     /// Zawartość plików musi już leżeć w <see cref="FileStorage"/> pod ich Id – kopiuje ją wywołujący.
     /// </summary>
-    public bool Restore(LessonState state)
+    /// <param name="cls">
+    /// Klasa z Zamka: ta z zapisu (dopisuje uczniów dodanych do niej w międzyczasie) albo wybrana dla szablonu.
+    /// Null, gdy lekcja jest bez niej albo tej klasy już nie ma – zostaje lista z zapisu.
+    /// </param>
+    public bool Restore(LessonState state, DoorClass? cls = null)
     {
         var restored = LessonStateMapper.FromState(state);
         return Mutate(() =>
@@ -948,6 +1000,11 @@ public sealed class SessionService
             _files.AddRange(restored.Files);
             foreach (var (id, type) in restored.Images) _images[id] = type;
             foreach (var (id, owner) in restored.ResultImages) _resultImages[id] = owner;
+            if (cls is not null)
+            {
+                if (state.ClassId == cls.Id) _classTaken.UnionWith(state.ClassStudentIds ?? []);
+                AddFromClass(cls);
+            }
             return true;
         });
     }

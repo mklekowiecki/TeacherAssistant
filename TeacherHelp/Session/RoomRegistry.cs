@@ -26,7 +26,8 @@ public enum RoomDeleteResult { Ok, NotFound, LessonActive }
 /// </summary>
 public sealed class Room
 {
-    internal Room(string code, string name, DateTime created, SessionService session, LessonStore store, FileStorage files, LessonAutoSaver saver)
+    internal Room(string code, string name, DateTime created, SessionService session, LessonStore store, FileStorage files, LessonAutoSaver saver,
+        ClassGroups groups)
     {
         Code = code;
         Name = name;
@@ -35,6 +36,7 @@ public sealed class Room
         Store = store;
         Files = files;
         Saver = saver;
+        Groups = groups;
     }
 
     public string Code { get; }
@@ -44,6 +46,8 @@ public sealed class Room
     public LessonStore Store { get; }
     public FileStorage Files { get; }
     public LessonAutoSaver Saver { get; }
+    /// <summary>Grupy A/B/C zapamiętane dla klas z Zamka – następna lekcja z tą klasą od nich zaczyna.</summary>
+    public ClassGroups Groups { get; }
 
     /// <summary>Czy przy ostatniej zmianie lekcja trwała – zmiana oznacza, że trzeba odświeżyć listy pokoi.</summary>
     internal bool WasActive { get; set; }
@@ -141,11 +145,12 @@ public sealed partial class RoomRegistry : IHostedService
 
     private Room Open(RoomEntry entry)
     {
-        var session = new SessionService { Now = () => _clock.GetUtcNow().UtcDateTime };
         var store = new LessonStore(Path.Combine(_savesRoot, RoomsDir, entry.Code));
+        var groups = new ClassGroups(Path.Combine(store.Root, ClassGroups.FileName), _loggers.CreateLogger<ClassGroups>());
+        var session = new SessionService(groups) { Now = () => _clock.GetUtcNow().UtcDateTime };
         var files = new FileStorage(Path.Combine(_filesRoot, entry.Code));
         var saver = new LessonAutoSaver(session, store, _loggers.CreateLogger<LessonAutoSaver>(), files, _clock);
-        var room = new Room(entry.Code, entry.Name, entry.Created, session, store, files, saver);
+        var room = new Room(entry.Code, entry.Name, entry.Created, session, store, files, saver, groups);
         saver.StartAsync(CancellationToken.None);
         session.Changed += () => OnChanged(room);
         saver.Saved += status => Saved?.Invoke(room, status);
@@ -250,6 +255,21 @@ public sealed partial class RoomRegistry : IHostedService
         }
         RoomsChanged?.Invoke();
         return RoomDeleteResult.Ok;
+    }
+
+    /// <summary>
+    /// Klasa zmieniona (albo usunięta – <paramref name="cls"/> == null) w Zamku: nowi uczniowie trafiają od razu do trwających
+    /// lekcji z tą klasą. Podpięte do <see cref="DoorLockService.ClassChanged"/>.
+    /// </summary>
+    public void OnClassChanged(string classId, DoorClass? cls)
+    {
+        foreach (var room in All())
+            if (cls is not null) room.Session.SyncClass(cls);
+            else
+            {
+                room.Session.DetachClass(classId); // najpierw lekcja, żeby nie zapamiętała już grup usuniętej klasy
+                room.Groups.Forget(classId);
+            }
     }
 
     /// <summary>Zamknięte połączenie ucznia – nie wiemy, w którym był pokoju, więc zgłaszamy je wszystkim.</summary>

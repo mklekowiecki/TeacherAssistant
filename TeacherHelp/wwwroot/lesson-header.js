@@ -154,6 +154,9 @@ export function renderRosterState(d, groups) {
   $("roster-state").textContent = groups
     ? `(${counts.join(" · ")}${noGroup ? ` · bez grupy: ${noGroup}` : ""})`
     : "(nie wczytano)";
+  $("roster-class").classList.toggle("hidden", !d.classId);
+  $("roster-class-link").textContent = `„${d.lesson?.className ?? ""}”`;
+  $("roster-class-link").href = `#zamek/klasa/${encodeURIComponent(d.classId ?? "")}`;
 }
 
 $("roster-form").addEventListener("submit", async ev => {
