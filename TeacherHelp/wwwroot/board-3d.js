@@ -10,6 +10,7 @@
 import { THREE, createView } from "./chess-models.js";
 import { scan, paint, paintStamp, signature, STAMP_TURN } from "./board-3d-paint.js";
 import * as Models from "./board-3d-models.js";
+import { createWindow } from "./board-3d-window.js";
 
 const { U, PIN_DROP } = Models;
 const RAD = Math.PI / 180;
@@ -39,9 +40,10 @@ const randoms = key => { const h = hash(key); return [0, 8, 16, 24].map(s => (h 
  * i rodzajem item; chain – misje połączone włóczką. place(el) – położenie elementu na tablicy.
  * live – selektor części, której treść zostaje widocznym HTML-em położonym na bryle (dziennik nauczyciela: pola, listy i tabela).
  * Nad nią kamera stoi na wprost, a płótno przewija się razem ze stroną, żeby papier nie odjeżdżał spod tekstu.
+ * opens: { dialog, card } – okno, które otwiera się jako kartka zdjęta z tablicy (board-3d-window.js); card() – klucz tej kartki.
  * Bez WebGL rzuca wyjątek.
  */
-export function createBoard({ board, collect, motion, onReady, onLost, sway = SWAY, intro = INTRO, live: liveHtml = null }) {
+export function createBoard({ board, collect, motion, onReady, onLost, sway = SWAY, intro = INTRO, live: liveHtml = null, opens = null }) {
   const room = Object.assign(document.createElement("div"), { className: `mission-room${liveHtml ? " sliding" : ""}` });
   const canvas = document.createElement("canvas");
   room.setAttribute("aria-hidden", "true");
@@ -148,6 +150,12 @@ export function createBoard({ board, collect, motion, onReady, onLost, sway = SW
     ctx.lineWidth = 4;
     ctx.strokeRect(4, 4, w - 8, h - 8);
   }
+
+  /** Na jakiej wysokości leży przycisk p (piksele kartki). Kartka jest wygięta: szeroki musi wystawać ponad nią także przy podwiniętych rogach. */
+  const buttonHeight = (height, p) => {
+    const at = (kx, ky) => height((p.x + p.w * kx) / U, (p.y + p.h * ky) / U);
+    return Math.max(at(0.5, 0.5) + 0.004, Math.max(at(0, 0), at(1, 0), at(0, 1), at(1, 1)) - 0.035);
+  };
 
   /** Prawdziwy przycisk na kartce: plastikowa płytka, która się wciska. */
   function createButton(parent) {
@@ -428,6 +436,11 @@ export function createBoard({ board, collect, motion, onReady, onLost, sway = SW
       get el() { return data.el; },
       get stampPlace() { return data.stamp && { x: data.stamp.x / U - w / 2, y: PIN_DROP - data.stamp.y / U, w: data.stamp.w / U, h: data.stamp.h / U }; },
       get body() { return body; },
+      get sheet() { return sheet; },
+      get w() { return w; },
+      get h() { return h; },
+      /** Kartka zdjęta z tablicy (otwarta misja): zostaje po niej pinezka. */
+      take(off) { sheet.visible = shade.visible = !off; casters = true; },
       /** Niesie kartkę do punktu { x, y } sceny; null – puszcza, wraca na swoje miejsce. */
       hold(at) { held = at; },
       /** Zwraca na siebie uwagę: kartka się zakołysze. */
@@ -477,10 +490,7 @@ export function createBoard({ board, collect, motion, onReady, onLost, sway = SW
         while (buttons.length > keys.length) buttons.pop().dispose();
         keys.forEach((p, i) => {
           buttons[i] ??= createButton(body);
-          // Kartka jest wygięta: szeroki przycisk musi wystawać ponad nią także przy podwiniętych rogach.
-          const at = (kx, ky) => height((p.x + p.w * kx) / U, (p.y + p.h * ky) / U);
-          const z = Math.max(at(0.5, 0.5) + 0.004, Math.max(at(0, 0), at(1, 0), at(0, 1), at(1, 1)) - 0.035);
-          buttons[i].update(p, p.x / U - w * pinAt, PIN_DROP - p.y / U, z);
+          buttons[i].update(p, p.x / U - w * pinAt, PIN_DROP - p.y / U, buttonHeight(height, p));
         });
         // Odznaki dostają złoty rant.
         const medals = next.medals ?? [];
@@ -621,6 +631,7 @@ export function createBoard({ board, collect, motion, onReady, onLost, sway = SW
 
   function tickStamper(dt) {
     if (!strike) {
+      if (win?.active) return false;         // stempel czeka, aż kartka wróci na tablicę
       const item = strikes.shift();
       if (!item) return false;
       const place = item.stampPlace;
@@ -670,7 +681,12 @@ export function createBoard({ board, collect, motion, onReady, onLost, sway = SW
   // ===== HTML → scena =====
   const items = new Map();
   let layout = null;                        // tablica na stronie: left, top (od początku strony), w, h, band
-  let dialogOpen = false;
+  let dialogOpen = false;                   // otwarte jest jakieś okno
+  let covered = false;                      // …i to nie okno misji – ono jest częścią sceny
+  const win = opens && createWindow({
+    scene, M, S, addMesh, createFace, createButton, paintPaper, buttonHeight, motion,
+    item: key => items.get(key), live: () => live && !!layout, moved: () => { casters = true; },
+  }, opens);
 
   // Miganie zależy też od ustawień systemu, tak samo jak miganie komórek w tabeli (unseen-blink w style.css).
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -694,7 +710,7 @@ export function createBoard({ board, collect, motion, onReady, onLost, sway = SW
     for (const n of next) {
       let item = items.get(n.key);
       if (!item) { items.set(n.key, item = createItem(n.key, n.item)); casters = true; }
-      if (item.update(n, snap)) strikes.push(item);
+      if (item.update(n, snap) && strike?.item !== item && !strikes.includes(item)) strikes.push(item);
     }
     board.style.transform = own;            // dopiero tu: createButton().update() też czyta HTML
     layStrings(chain);
@@ -711,7 +727,7 @@ export function createBoard({ board, collect, motion, onReady, onLost, sway = SW
   let lit = "";
 
   function moveCamera(dt) {
-    const still = !motion() || quality === 0 || dialogOpen;
+    const still = !motion() || quality === 0 || covered || dialogOpen && !win?.active;
     const yaw = drag.on ? drag.yaw : still ? 0 : aim.yaw, pitch = drag.on ? drag.pitch : still ? 0 : aim.pitch;
     const near = 1 - Math.exp(-dt / (drag.on ? 0.05 : 0.22));
     const done = Math.abs(yaw - cam.yaw) < 0.01 && Math.abs(pitch - cam.pitch) < 0.01 && Math.abs(cam.zoom - 1) < 0.0005;
@@ -723,6 +739,15 @@ export function createBoard({ board, collect, motion, onReady, onLost, sway = SW
   }
 
   const target = new THREE.Vector3(), toPage = new THREE.Matrix4(), page = new THREE.Matrix4();
+  /** Przekształcenie CSS elementu, którego lewy górny róg jest w punkcie (left, top) okna; plane – z pikseli elementu do sceny. */
+  function css(plane, left, top) {
+    const W = canvas.clientWidth, H = canvas.clientHeight, V = liveHtml ? innerHeight : H;
+    page.set(W / 2, 0, 0, W / 2 - left, 0, -H / 2, 0, V / 2 - top, 0, 0, 1, 0, 0, 0, 0, 1);      // obraz → piksele od rogu elementu
+    toPage.copy(plane).premultiply(camera.matrixWorldInverse).premultiply(camera.projectionMatrix).premultiply(page);
+    return `matrix3d(${toPage.elements.map(v => v.toFixed(9)).join()})`;
+  }
+
+  const boardPlane = new THREE.Matrix4().makeScale(1 / U, -1 / U, 1 / U);
   function placeCamera() {
     // H – wysokość płótna; przy przewijanym (liveHtml) wystaje ono poza okno z góry i z dołu, a widok liczymy dla samego okna (V).
     const W = canvas.clientWidth, H = canvas.clientHeight, V = liveHtml ? innerHeight : H;
@@ -741,10 +766,9 @@ export function createBoard({ board, collect, motion, onReady, onLost, sway = SW
     camera.updateMatrixWorld();
 
     // Niewidoczny HTML leży dokładnie na narysowanej tablicy – inaczej przy odchylonej kamerze klikałoby się obok kartek.
-    if (!live || Math.abs(cam.yaw) < 0.01 && Math.abs(cam.pitch) < 0.01 && cam.zoom < 1.001) { board.style.transform = "none"; return; }
-    page.set(W / 2, 0, 0, W / 2 - left, 0, -H / 2, 0, V / 2 - top, 0, 0, 1, 0, 0, 0, 0, 1);      // obraz → piksele od rogu elementu
-    toPage.makeScale(1 / U, -1 / U, 1 / U).premultiply(camera.matrixWorldInverse).premultiply(camera.projectionMatrix).premultiply(page);
-    board.style.transform = `matrix3d(${toPage.elements.map(v => v.toFixed(9)).join()})`;
+    const straight = Math.abs(cam.yaw) < 0.01 && Math.abs(cam.pitch) < 0.01 && cam.zoom < 1.001;
+    board.style.transform = !live || straight ? "none" : css(boardPlane, left, top);
+    return { target, dist: dist / cam.zoom, W, V, straight, css };
   }
 
   /** Punkt sceny na wysokości z nad tablicą, który widać pod punktem okna (x, y). */
@@ -774,6 +798,9 @@ export function createBoard({ board, collect, motion, onReady, onLost, sway = SW
       box.bottom = Math.min(box.bottom, corner.y); box.top = Math.max(box.top, corner.y);
       box.near = Math.min(box.near, -corner.z); box.far = Math.max(box.far, -corner.z);
     }
+    // Kartka misji obraca się w locie wyżej niż wszystko inne – mapa musi ją objąć, żeby rzucała cały cień.
+    if (win) for (const cx of [x - halfW, x + halfW]) for (const cy of [y - halfH, y + halfH])
+      box.near = Math.min(box.near, -corner.set(cx, cy, 8).applyMatrix4(lightView).z);
     box.near = Math.max(0.5, box.near - 1);
     box.far += 1;
     Object.assign(sun.shadow.camera, box);
@@ -817,15 +844,17 @@ export function createBoard({ board, collect, motion, onReady, onLost, sway = SW
     if (closed) return;
     const passed = now - then, dt = clamp(passed / 1000, 0, 0.05);
     then = now;
-    if (stale) read();
+    if (stale) { read(); win?.refresh(); }
     room.classList.toggle("empty", !layout);
-    if (!layout) return;
+    if (!layout) { win?.drop(); return; }
     if (prepared !== "yes") { placeCamera(); aimSun(); prepare(); return; }
     let moving = moveCamera(dt);
     live = true;
-    placeCamera();
+    const shot = placeCamera();
     aimSun();
     for (const item of items.values()) if (item.tick(dt)) moving = true;
+    if (win?.tick(dt)) moving = true;
+    win?.place(shot);
     if (tickStamper(dt)) moving = true;
     if (tickFalling(dt)) moving = true;
     if (growing) {
@@ -866,11 +895,25 @@ export function createBoard({ board, collect, motion, onReady, onLost, sway = SW
   changes.observe(board, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["class", "disabled", "aria-valuenow", "aria-pressed"] });
   const themes = new MutationObserver(applyTheme);
   themes.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-  const dialogs = new MutationObserver(() => { dialogOpen = !!document.querySelector("dialog[open]"); wake(); });
+  const dialogs = new MutationObserver(() => {
+    const open = [...document.querySelectorAll("dialog[open]")];
+    dialogOpen = open.length > 0;
+    win?.sync();
+    covered = open.some(dialog => dialog !== win?.dialog);
+    aim.yaw = aim.pitch = 0;
+    wake();
+  });
   dialogs.observe(document.body, { subtree: true, attributes: true, attributeFilter: ["open"] });
   const sizes = new ResizeObserver(refresh);
   sizes.observe(board);
   sizes.observe(document.body);              // tablica przesuwa się też wtedy, gdy zmieni się wysokość nagłówka
+  const pages = new MutationObserver(refreshWindow);
+  if (win) {
+    pages.observe(win.dialog, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["class", "disabled", "aria-pressed"] });
+    sizes.observe(win.dialog);
+    for (const type of ["pointerover", "pointerout", "pointerdown", "pointerup", "focusin", "focusout", "keyup"]) on(win.dialog, type, refreshWindow);
+  }
+  function refreshWindow() { if (win.active) { win.refresh(); wake(); } }
   on(board, "load", refresh, { capture: true });                             // obrazki nagród
   on(board, "scroll", refresh, { capture: true, passive: true });            // lista przewijana na karteczce
   on(document, "animationend", e => { if (e.target.contains(board)) refresh(); });                // wejście sekcji przesuwa tablicę
@@ -881,6 +924,7 @@ export function createBoard({ board, collect, motion, onReady, onLost, sway = SW
   on(window, "scroll", wake, { passive: true });
   on(document, "visibilitychange", wake);
 
+  let settling = 0;
   on(window, "pointermove", e => {
     if (drag.on && e.pointerId === drag.id) {
       drag.yaw = clamp(drag.yaw - (e.clientX - drag.x) * 0.14, -DRAG.yaw, DRAG.yaw);
@@ -889,7 +933,10 @@ export function createBoard({ board, collect, motion, onReady, onLost, sway = SW
       drag.y = e.clientY;
       wake();
     } else if (e.pointerType === "mouse") {
-      const still = liveHtml && e.target.closest?.(liveHtml);
+      // Nad otwartą kartką kamera stoi na wprost; obok niej odchyla się, a gdy mysz się zatrzyma, wraca – tekst znów jest ostry.
+      const still = liveHtml && e.target.closest?.(liveHtml) || win?.active && (e.target !== win.dialog || document.activeElement?.localName === "textarea");
+      clearTimeout(settling);
+      if (win?.active) settling = setTimeout(() => { aim.yaw = aim.pitch = 0; wake(); }, 900);
       aim.yaw = still ? 0 : clamp(e.clientX / innerWidth * 2 - 1, -1, 1) * sway.yaw;
       aim.pitch = still ? 0 : -clamp(e.clientY / innerHeight * 2 - 1, -1, 1) * sway.pitch;
       wake();
@@ -899,7 +946,7 @@ export function createBoard({ board, collect, motion, onReady, onLost, sway = SW
   // Obrót: myszą za puste miejsce tablicy albo ściany, palcem – w poziomie, także zaczynając na kartce (pionowo strona się przewija).
   const area = board.parentElement;
   on(window, "pointerdown", e => {
-    if (e.button || !(area.contains(e.target) || e.target === document.body || e.target === document.documentElement || e.target === area.parentElement)) return;
+    if (e.button || !(win?.active && e.target === win.dialog || area.contains(e.target) || e.target === document.body || e.target === document.documentElement || e.target === area.parentElement)) return;
     if (e.pointerType === "mouse" && e.target.closest("a, button, input, textarea, [tabindex]")) return;
     if (e.target.closest("[draggable=true]") || liveHtml && e.target.closest(liveHtml)) return;
     Object.assign(drag, { on: true, id: e.pointerId, x: e.clientX, y: e.clientY, yaw: cam.yaw, pitch: cam.pitch });
@@ -939,8 +986,10 @@ export function createBoard({ board, collect, motion, onReady, onLost, sway = SW
     closed = true;
     cancelAnimationFrame(raf);
     clearTimeout(blinking);
+    clearTimeout(settling);
     stop.abort();
-    for (const o of [changes, themes, dialogs, sizes]) o.disconnect();
+    for (const o of [changes, themes, dialogs, sizes, pages]) o.disconnect();
+    win?.dispose();
     document.body.classList.remove("board-grabbed");
     board.style.transform = "";
     for (const item of items.values()) item.dispose();

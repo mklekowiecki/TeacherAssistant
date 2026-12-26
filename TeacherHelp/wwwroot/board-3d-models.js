@@ -230,6 +230,9 @@ const CURLS = {
     + (1 - t) ** 3 * Math.abs(u) ** 2 * (0.02 + 0.04 * c),
   strip: (u, t, [a, b]) => 0.02 + 0.012 * Math.sin(Math.PI * t) + 0.02 * t ** 2 * Math.abs(u) ** 2 * (u < 0 ? a : b),
   page: () => 0.085,
+  // Otwarta misja (board-3d-window.js): równa pod tekstem, wyraźnie podwinięte są tylko dolne rogi; c – jak mocno.
+  leaf: (u, t, [a, b, c]) => 0.02 + 0.03 * t ** 3 + t ** 9 * Math.abs(u) ** 12 * c * (u < 0 ? 0.3 + 0.15 * a : 0.12 + 0.08 * b),
+  memo: (u, t, [a]) => 0.012 + t ** 3 * (0.05 + 0.05 * a),
   backing: (u, t, [a, b]) => 0.012 + t ** 3 * Math.abs(u) ** 3 * (u < 0 ? 0.05 * a : 0.05 * b),
   flat: () => 0,
 };
@@ -240,7 +243,7 @@ const CURLS = {
  */
 export function sheetGeometry(w, h, curl, random) {
   const bend = CURLS[curl];
-  const N = curl === "flat" || curl === "page" ? 1 : 16;
+  const N = curl === "flat" || curl === "page" ? 1 : curl === "leaf" ? 40 : 16;
   const geometry = new THREE.PlaneGeometry(w, h, N, N).translate(0, PIN_DROP - h / 2, 0);
   const position = geometry.attributes.position;
   const height = (x, y) => bend(2 * x / w - 1, Math.min(1, Math.max(0, y / h)), random);
@@ -310,6 +313,20 @@ export function yarnGeometry(points, radius) {
   return geometry;
 }
 
+/** Spinacz wsunięty na górną krawędź kartki (y = 0): duża pętla z przodu, mała z tyłu, a łuk między nimi wystaje nad papier. */
+function clipGeometry() {
+  const FRONT = 0.03, BACK = -0.09, points = [];
+  const arc = (x, y, r, from, to, z0, z1) => {
+    for (let i = 0; i <= 8; i++) { const k = i / 8, a = from + (to - from) * k; points.push(new THREE.Vector3(x + r * Math.cos(a), y + r * Math.sin(a), z0 + (z1 - z0) * k)); }
+  };
+  points.push(new THREE.Vector3(0.095, -0.12, FRONT));
+  arc(0, -0.44, 0.095, 0, -Math.PI, FRONT, FRONT);
+  arc(-0.018, 0.07, 0.077, Math.PI, 0, FRONT, BACK);
+  arc(0.002, -0.34, 0.057, 0, -Math.PI, BACK, BACK);
+  points.push(new THREE.Vector3(-0.055, -0.1, BACK));
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points, false, "centripetal"), 140, 0.0145, 10);
+}
+
 /** Bryły używane wiele razy – jeden komplet na tablicę. */
 export function createShapes() {
   const shackle = new THREE.CurvePath();
@@ -329,6 +346,7 @@ export function createShapes() {
     screw: turned([[0.06, 0], [0.06, 0.012], [0.05, 0.026], [0.025, 0.034], [0, 0.036]], 28),
     slot: new THREE.PlaneGeometry(0.085, 0.014),
     ring: new THREE.TorusGeometry(1, 0.1, 10, 48),
+    clip: clipGeometry(),
     coil: new THREE.TorusGeometry(0.095, 0.013, 8, 24).rotateY(Math.PI / 2),
     rod: new THREE.CylinderGeometry(1, 1, 1, 24, 1, true).rotateZ(Math.PI / 2),
     ball: new THREE.SphereGeometry(1, 24, 16),

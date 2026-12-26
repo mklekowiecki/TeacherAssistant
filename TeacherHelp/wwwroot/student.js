@@ -60,6 +60,7 @@ async function showBoard3d() {
     board3d = createMissionBoard({
       board: $("tasks").querySelector(".board"),
       motion: () => motion,
+      opens: { dialog: $("task-view"), card: () => `note-${viewedTask}` }, // misja otwiera się jako kartka zdjęta z tablicy
       onReady: () => document.body.classList.add("board-live"),
       onLost: () => { board3d = null; document.body.classList.remove("board-live"); setTimeout(showBoard3d, 500); },
     });

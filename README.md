@@ -327,6 +327,12 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   Bez animacji („✨ Animacje” wyłączone) tablica jest nieruchoma. Rysowanie tylko przy zmianie. Kod: `wwwroot/board-3d.js` (scena),
   `board-3d-models.js` (bryły i materiały), `board-3d-paint.js` (treść kartek). Układ, treść i klikanie zostają w HTML –
   scena odczytuje je ze strony, więc zmiany w `student.js` i `style.css` działają w obu wersjach.
+- **Okno misji w 3D**: po kliknięciu kartka odrywa się od tablicy, odwraca w locie i staje przed uczniem jako strona z zeszytu
+  (podwinięte rogi, spinacz, wystające zakładki, wciskane przyciski, żółta karteczka z komentarzem nauczyciela, cień na tablicy);
+  po zamknięciu wraca pod swoją pinezkę i dopiero wtedy stempel przybija nowy status. Mysz obok kartki lekko odchyla widok,
+  a przeciągnięcie tła go obraca; gdy mysz się zatrzyma albo wróci na kartkę, widok staje na wprost i tekst jest ostry.
+  Treść, pole odpowiedzi i przewijanie to dalej zwykły HTML położony na papierze. Bez animacji okno otwiera się od razu,
+  a w płaskiej wersji wygląda jak dawniej. Kod: `wwwroot/board-3d-window.js`, style: `#task-view.in-scene` w `style.css`.
 - **Tablica lekcji nauczyciela w 3D** (`#lekcja/<kod>`): ta sama scena, a na niej przykręcona wizytówka lekcji, kartki misji z paskiem
   postępu, karteczki „Do sprawdzenia” i „Prośby o pomoc” oraz dziennik w kołonotatniku. Przy zmianie kolejności misji kartka
   odrywa się od tablicy i idzie za kursorem, a pozostałe się rozsuwają. Tabela dziennika, szukanie i listy grup to zwykły HTML
