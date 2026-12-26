@@ -1507,10 +1507,11 @@ body.tboard-live #session .students-card:not(.landed) > * { opacity: 0; }
 
 /* Okno misji w scenie 3D (board-3d-window.js): papier, zakładki, karteczkę, spinacz i przyciski rysuje scena pod oknem,
    a HTML – już bez teł – leży na papierze. Zamknięte okno zostaje na chwilę widoczne (display, overlay), bo kartka
-   z tekstem wraca na tablicę; dlatego position i inset są tu wprost, a nie z :modal. */
+   z tekstem wraca na tablicę; dlatego position i inset są tu wprost, a nie z :modal. Chowa je scena, gdy kartka doleci –
+   czas przejścia to tylko górna granica, z zapasem na wolny komputer. */
 #task-view.in-scene {
   position: fixed; inset: 0; margin: auto; transform-origin: 0 0; animation: none; touch-action: pan-y pinch-zoom;
-  transition: display .6s allow-discrete, overlay .6s allow-discrete;
+  transition: display 2s allow-discrete, overlay 2s allow-discrete;
   --paper: #fffdf8; --secret: #ddd8cc; --sticky: #ffea8c; --next-page: #f2ecdd; /* kolory papieru w świetle sceny, w obu motywach */
 }
 #task-view.in-scene:not([open]) { pointer-events: none; }

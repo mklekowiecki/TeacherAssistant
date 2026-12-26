@@ -181,6 +181,8 @@ export function createWindow(stage, { dialog, card }) {
     root.visible = dim.visible = false;
     dialog.classList.remove("in-scene");
     dialog.style.transform = dialog.style.opacity = "";
+    // Zdjęcie klasy nie przerywa przejścia display i overlay – bez tego na koniec mignęłoby płaskie okno z tłem.
+    if (!dialog.open) for (const showing of dialog.getAnimations()) showing.cancel();
     document.body.classList.remove("window-3d");
     stage.moved();
   }
