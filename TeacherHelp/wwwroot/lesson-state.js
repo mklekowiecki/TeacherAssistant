@@ -12,6 +12,8 @@ export const state = {
 };
 
 export const roomApi = () => `api/teacher/rooms/${encodeURIComponent(state.room)}`;
+// Adres strony pokoju w panelu, np. roomPage("klasy"); bez nazwy – lekcja.
+export const roomPage = (page = "", code = state.room) => `#lekcja/${encodeURIComponent(code)}${page ? `/${page}` : ""}`;
 export const roomLink = code => `${studentBase()}/lekcja?pokoj=${encodeURIComponent(code)}`;
 export const saveUrl = (name, action = "") => `${roomApi()}/saves/${encodeURIComponent(name)}${action}`;
 

@@ -1,47 +1,37 @@
-// Panel nauczyciela – „Zamek szyfrowy”: pilot paneli przy drzwiach (otwarcie wejścia dla klasy, zielony komunikat,
-// lista nieobecnych) i klasy (lista uczniów + ustawienia generatora zadań). #zamek – pilot, #zamek/klasa/<id|nowa> – edycja klasy,
-// #zamek/historia[/<id>] – zapisane sesje (kto wszedł, a kto nie).
+// Panel nauczyciela – „Zamek szyfrowy” (#zamek): tablety przy drzwiach, wspólne dla wszystkich pokoi – nazwy, komunikaty, stan
+// i usuwanie. Wejście otwiera się w pokoju (lesson-door.js); ten moduł ma połączenie z serwerem i kartę tabletu dla obu stron.
 import { $, el, api, dashboardHub, setTileInfo, studentBase, emptyState, shrinkImage } from "./teacher-common.js";
-import { TOPICS, generate, fmt } from "./zamek-zadania.js";
+import { state, roomPage } from "./lesson-state.js";
 import { renderNotice, fitNotice, imageUrl, TITLE_MAX, TEXT_MAX } from "./zamek-komunikat.js";
-import { showHistory, hideHistory, refreshHistory, lessonText } from "./teacher-door-history.js";
 
 const FLASH_MS = 4000;
 // Zdjęcie z aparatu (kilka MB) zmniejszamy w przeglądarce, zanim trafi na serwer i tablet.
 const IMAGE_SIDE = 1280;
 const IMAGE_MAX_BYTES = 3 * 1024 * 1024; // jak DoorLockService.MaxImageBytes
-const RANGES = [20, 100, 1000, 10000];
 
-let last = { panels: [], classes: [] };
+let last = null;           // stan z serwera { panels, classes }; null – jeszcze nie przyszedł
 const flashes = new Map(); // id panelu → { label, timer }
-let editing = null;        // edytowana klasa (null – nowa)
+const listeners = [];
 
 const hub = dashboardHub("hubs/door-teacher", render, {
   handlers: { entered: onEntered },
 });
 
 export const start = () => hub.start();
-export const stop = () => hub.stop();
+export const stop = () => { last = null; return hub.stop(); };
 export const addressPath = () => "/zamek";
 
+/** Tablety i klasy wszystkich pokoi (null przed połączeniem) – dla stron w pokoju. */
+export const doorState = () => last;
+/** listener() – po każdej zmianie stanu i gdy pojawia się albo znika zielony komunikat o wejściu. */
+export function onDoorChange(listener) { listeners.push(listener); }
+
 export function onShow(sub) {
-  const match = sub?.match(/^klasa\/(.+)$/);
-  const history = sub?.match(/^historia(?:\/(.+))?$/);
-  if (!history) hideHistory();
-  if (history) { showSection("door-history"); showHistory(history[1] ?? null); }
-  else if (match) openEditor(match[1] === "nowa" ? null : match[1]);
-  else showSection("door-main");
+  if (sub) location.replace("#zamek"); // dawne #zamek/klasa/… i #zamek/historia – klasy i historia są teraz w pokojach
+  else drawRoomLinks();
 }
 
-function showSection(id) {
-  for (const s of ["door-main", "door-class", "door-history"]) $(s).classList.toggle("hidden", s !== id);
-}
-
-const timeText = iso => iso ? new Date(iso).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" }) : "";
-// Rzeczownik męskoosobowy: 1 uczeń, 2 / 5 uczniów.
-const pupilsText = n => `${n} ${n === 1 ? "uczeń" : "uczniów"}`;
-
-// ---------- Pilot ----------
+export const timeText = iso => iso ? new Date(iso).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" }) : "";
 
 function render(d) {
   last = d;
@@ -50,25 +40,29 @@ function render(d) {
   setTileInfo("zamek", d.panels.length
     ? `Aktywne panele: ${active} z ${d.panels.length}` + (open.length ? ` · otwarte: ${open.map(p => p.className).join(", ")}` : "")
     : "Brak paneli – otwórz /zamek na tablecie", open.length > 0);
-  renderPanels(d);
-  renderClasses(d);
-  refreshHistory();
+  changed();
 }
 
-function renderPanels(d) {
-  const box = $("door-panels");
-  if (!d.panels.length) {
-    box.replaceChildren(emptyState({
-      icon: "🔒", title: "Brak paneli",
-      text: "Otwórz ten adres na tablecie przy drzwiach – pojawi się tutaj jako nowy panel.",
-      code: studentBase() + "/zamek",
-    }));
-    return;
-  }
-  box.replaceChildren(...d.panels.map(p => panelCard(p, d.classes)));
+function changed() {
+  if (!last) return;
+  $("door-panels").replaceChildren(...(last.panels.length ? last.panels.map(tabletCard) : [noPanels()]));
+  for (const listener of listeners) listener();
 }
 
-function panelCard(p, classes) {
+/** Skróty do Zamka w każdym pokoju (lista pokoi przychodzi z huba lekcji). */
+export function drawRoomLinks() {
+  $("door-rooms").replaceChildren(...(state.rooms.length
+    ? state.rooms.map(r => el("a", { className: "button-link secondary-link", href: roomPage("zamek", r.code), textContent: r.name }))
+    : [el("a", { className: "button-link", href: "#lekcja", textContent: "Dodaj pokój" })]));
+}
+
+export const noPanels = () => emptyState({
+  icon: "🔒", title: "Brak paneli",
+  text: "Otwórz ten adres na tablecie przy drzwiach – pojawi się tutaj jako nowy panel.",
+  code: studentBase() + "/zamek",
+});
+
+function tabletCard(p) {
   const rename = el("button", { type: "button", className: "btn-ghost icon-only", title: "Zmień nazwę" });
   rename.innerHTML = '<svg class="ic" aria-hidden="true"><use href="#i-edit"/></svg>';
   rename.addEventListener("click", async () => {
@@ -82,103 +76,32 @@ function panelCard(p, classes) {
     if (!await ui.confirm(`Usunąć ${p.name}?\nTablet, który jest w sieci, wróci na listę jako nowy panel (zamknięty i bez nazwy).`, { yes: "Usuń", danger: true })) return;
     try { await api("DELETE", `api/teacher/door/panels/${p.id}`); } catch (e) { ui.toast(e.message, "error"); }
   });
-  const status = el("span", { className: "live-pill" + (p.online ? "" : " door-offline"), textContent: p.online ? "aktywny" : "rozłączony" });
 
-  const head = el("div", { className: "door-panel-head" },
-    el("div", { className: "door-panel-title" },
-      el("b", { textContent: p.name }),
-      el("span", { className: "muted door-code", textContent: `kod ${p.code}` }),
-      status),
-    el("div", { className: "door-panel-tools" }, rename, remove));
-
-  const card = el("div", { className: "door-panel" + (p.classId ? " is-open" : "") }, head);
-  const flash = flashes.get(p.id);
-  if (flash) card.append(el("div", { className: "door-flash", role: "status" }, "✓ ", el("b", { textContent: flash.label }), " otworzył(a) drzwi"));
-  card.append(messageRow(p));
-
-  if (!p.classId) {
-    if (!classes.length) {
-      card.append(el("p", { className: "muted", textContent: "Najpierw dodaj klasę (niżej), żeby otworzyć wejście." }));
-      return card;
-    }
-    const select = el("select", { className: "door-select", ariaLabel: "Klasa" },
-      ...classes.map(c => el("option", { value: c.id, textContent: `${c.name} (${pupilsText(c.students)})` })));
-    if (classes.some(c => c.id === p.lastClassId)) select.value = p.lastClassId;
-    const openBtn = el("button", { type: "button", className: "success", textContent: "Otwórz wejście" });
-    openBtn.addEventListener("click", async () => {
-      openBtn.disabled = true;
-      try { await api("POST", `api/teacher/door/panels/${p.id}/open`, { classId: select.value }); }
-      catch (e) { ui.toast(e.message, "error"); openBtn.disabled = false; }
-    });
-    card.append(el("div", { className: "door-open-row" },
-      el("span", { className: "muted", textContent: "Zamknięte – panel pokazuje „Zamek nieczynny”." }), select, openBtn));
-    if (!p.online) card.append(el("p", { className: "muted door-note", textContent: "Tablet jest teraz rozłączony – wejście zadziała, gdy się połączy." }));
-    return card;
-  }
-
+  const card = panelCard(p, rename, remove);
   const total = p.present.length + p.absent.length;
-  const close = el("button", { type: "button", className: "danger", textContent: "Zamknij wejście" });
-  close.addEventListener("click", async () => {
-    if (!await ui.confirm(`Zamknąć wejście ${p.name}?\nLista obecności zostaje: wróci po ponownym otwarciu tej klasy na tej samej lekcji, a potem znajdziesz ją w historii.`, { yes: "Zamknij" })) return;
-    try { await api("POST", `api/teacher/door/panels/${p.id}/close`); } catch (e) { ui.toast(e.message, "error"); }
-  });
-  card.append(el("div", { className: "door-open-row" },
-    el("span", {}, "Klasa ", el("b", { textContent: p.className }), ` · ${lessonText(p.lesson)} · weszło `, el("b", { textContent: `${p.present.length} z ${total}` }),
-      p.opened ? ` · otwarte od ${timeText(p.opened)}` : ""),
-    el("span", { className: "spacer" }), close));
-  if (!p.online) card.append(el("p", { className: "error door-note", textContent: "Tablet rozłączony – uczniowie widzą „Zamek nieczynny”." }));
-  if (p.lockSeconds > 0) card.append(lockRow(p));
-
-  const chip = (s, present) => {
-    const b = el("button", { type: "button", className: "door-chip" + (present ? " present" : ""), textContent: present ? s.name : s.surnameFirst });
-    b.addEventListener("click", async () => {
-      const question = present
-        ? `Cofnąć wejście: ${s.name}?\nImię wróci na listę panelu.`
-        : `Zaznaczyć ${s.name} jako obecną/obecnego bez zadania?`;
-      if (!await ui.confirm(question, { yes: present ? "Cofnij" : "Zaznacz" })) return;
-      try { await api(present ? "DELETE" : "POST", `api/teacher/door/panels/${p.id}/present/${s.id}`); }
-      catch (e) { ui.toast(e.message, "error"); }
-    });
-    return b;
-  };
-  card.append(el("div", { className: "door-lists" },
-    el("div", {},
-      el("h4", {}, "Nieobecni ", el("span", { className: "door-count absent", textContent: p.absent.length })),
-      p.absent.length
-        ? el("div", { className: "door-chips" }, ...p.absent.map(s => chip(s, false)))
-        : el("p", { className: "door-all", textContent: "Wszyscy są w klasie 🎉" })),
-    el("div", {},
-      el("h4", {}, "Weszli ", el("span", { className: "door-count", textContent: p.present.length })),
-      p.present.length
-        ? el("div", { className: "door-chips" }, ...p.present.slice().reverse().map(s => chip(s, true)))
-        : el("p", { className: "muted", textContent: "Jeszcze nikt." }))));
-  card.append(el("p", { className: "muted door-note", textContent: "Kliknij imię, aby poprawić obecność ręcznie (np. ktoś wybrał nie swoje imię)." }));
+  card.append(p.classId
+    ? el("p", { className: "door-busy" }, "Otwarty dla klasy ", el("b", { textContent: p.className }), ", pokój ",
+        el("a", { href: roomPage("zamek", p.room), textContent: p.roomName }), ` · weszło ${p.present.length} z ${total}`,
+        p.opened ? ` · od ${timeText(p.opened)}` : "")
+    : el("p", { className: "muted door-note", textContent: "Zamknięty – tablet pokazuje „Zamek nieczynny”." }));
   return card;
 }
 
-// Kara za zbyt szybkie zgadywanie: odliczanie i „Pomiń karę” (panel od razu wraca do zadania, licznik od zera).
-function lockRow(p) {
-  const left = el("b", { className: "door-lock-left", textContent: `${p.lockSeconds} s` });
-  left.dataset.until = Date.now() + p.lockSeconds * 1000;
-  const skip = el("button", { type: "button", className: "secondary", textContent: "Pomiń karę" });
-  skip.addEventListener("click", async () => {
-    skip.disabled = true;
-    try { await api("POST", `api/teacher/door/panels/${p.id}/unlock`); }
-    catch (e) { ui.toast(e.message, "error"); skip.disabled = false; }
-  });
-  return el("div", { className: "door-lock-row", role: "status" },
-    el("span", {}, "⏳ Panel zablokowany za zbyt szybkie zgadywanie – jeszcze "), left,
-    el("span", { className: "spacer" }), skip);
+/** Początek karty tabletu: nazwa, stan, zielony komunikat o wejściu i komunikat na ekranie. tools – przyciski obok nazwy. */
+export function panelCard(p, ...tools) {
+  const status = el("span", { className: "live-pill" + (p.online ? "" : " door-offline"), textContent: p.online ? "aktywny" : "rozłączony" });
+  const card = el("div", { className: "door-panel" + (p.classId ? " is-open" : "") },
+    el("div", { className: "door-panel-head" },
+      el("div", { className: "door-panel-title" },
+        el("b", { textContent: p.name }),
+        el("span", { className: "muted door-code", textContent: `kod ${p.code}` }),
+        status),
+      el("div", { className: "door-panel-tools" }, ...tools)));
+  const flash = flashes.get(p.id);
+  if (flash) card.append(el("div", { className: "door-flash", role: "status" }, "✓ ", el("b", { textContent: flash.label }), " otworzył(a) drzwi"));
+  card.append(messageRow(p));
+  return card;
 }
-
-// Odliczanie kar na kartach (stan przychodzi z pulpitem tylko przy zmianach).
-setInterval(() => {
-  for (const left of document.querySelectorAll(".door-lock-left[data-until]")) {
-    const s = Math.ceil((Number(left.dataset.until) - Date.now()) / 1000);
-    if (s <= 0) left.closest(".door-lock-row")?.remove();
-    else left.textContent = `${s} s`;
-  }
-}, 1000);
 
 // Komunikat na ekranie zamkniętego panelu (tytuł, tekst, obrazek) – wisi, dopóki go nie skasujemy.
 function messageRow(p) {
@@ -296,123 +219,7 @@ function onEntered(panelId, label) {
   if (old) clearTimeout(old.timer);
   flashes.set(panelId, {
     label,
-    timer: setTimeout(() => { flashes.delete(panelId); renderPanels(last); }, FLASH_MS),
+    timer: setTimeout(() => { flashes.delete(panelId); changed(); }, FLASH_MS),
   });
-  renderPanels(last);
+  changed();
 }
-
-function renderClasses(d) {
-  const box = $("door-classes");
-  if (!d.classes.length) {
-    box.replaceChildren(emptyState({ icon: "👩‍🎓", title: "Brak klas", text: "Dodaj klasę: listę uczniów i rodzaje zadań na panelu." }));
-    return;
-  }
-  box.replaceChildren(...d.classes.map(c => el("a", { className: "door-class-row", href: `#zamek/klasa/${c.id}` },
-    el("b", { textContent: c.name }),
-    el("span", { className: "muted", textContent: pupilsText(c.students) }),
-    el("span", { className: "door-class-edit", textContent: "Edytuj →" }))));
-}
-
-// ---------- Edycja klasy ----------
-
-function buildTopics() {
-  $("door-topics").replaceChildren(...Object.entries(TOPICS).map(([key, label]) =>
-    el("label", { className: "door-check" }, el("input", { type: "checkbox", value: key }), " " + label)));
-  $("door-range").replaceChildren(...RANGES.map(n => el("option", { value: n, textContent: `do ${fmt(n)}` })));
-}
-
-async function openEditor(id) {
-  showSection("door-class");
-  if (!$("door-topics").children.length) buildTopics();
-  $("door-class-error").textContent = "";
-  editing = null;
-  let cls = { name: "", students: [], settings: { topics: ["add", "sub"], maxNumber: 100, decimals: false, newTaskAfterError: false } };
-  if (id) {
-    try {
-      cls = await (await api("GET", `api/teacher/door/classes/${encodeURIComponent(id)}`)).json();
-      editing = cls;
-    } catch (e) {
-      ui.toast(e.message, "error");
-      location.hash = "#zamek";
-      return;
-    }
-  }
-  $("door-class-title").textContent = editing ? `Klasa ${cls.name}` : "Nowa klasa";
-  $("door-class-delete").classList.toggle("hidden", !editing);
-  $("door-name").value = cls.name;
-  $("door-students").value = cls.students.map(s => s.name).join("\n");
-  for (const box of $("door-topics").querySelectorAll("input")) box.checked = cls.settings.topics.includes(box.value);
-  if (![...$("door-range").options].some(o => Number(o.value) === cls.settings.maxNumber))
-    $("door-range").append(el("option", { value: cls.settings.maxNumber, textContent: `do ${fmt(cls.settings.maxNumber)}` }));
-  $("door-range").value = String(cls.settings.maxNumber);
-  $("door-decimals").checked = cls.settings.decimals;
-  $(cls.settings.newTaskAfterError ? "door-after-new" : "door-after-same").checked = true;
-  updateCount();
-  renderSamples();
-  $("door-name").focus();
-}
-
-function formSettings() {
-  return {
-    topics: [...$("door-topics").querySelectorAll("input:checked")].map(b => b.value),
-    maxNumber: Number($("door-range").value),
-    decimals: $("door-decimals").checked,
-    newTaskAfterError: $("door-after-new").checked,
-  };
-}
-
-const studentLines = () => $("door-students").value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
-
-function updateCount() {
-  $("door-students-count").textContent = pupilsText(studentLines().length);
-}
-
-function renderSamples() {
-  const s = formSettings();
-  if (!s.topics.length) {
-    $("door-samples").replaceChildren(el("li", { className: "error", textContent: "Wybierz co najmniej jeden rodzaj zadań." }));
-    return;
-  }
-  $("door-samples").replaceChildren(...Array.from({ length: 4 }, () => {
-    const t = generate(s);
-    return el("li", {}, `${t.prompt} = `, el("b", { textContent: fmt(t.answer) }), t.unit ? ` ${t.unit}` : "");
-  }));
-}
-
-// Z dziennika lista często jest „Nazwisko Imię” – panel pokazuje „Imię N.”, więc odwracamy kolejność.
-$("door-swap").addEventListener("click", () => {
-  $("door-students").value = studentLines().map(line => {
-    const words = line.split(/\s+/);
-    // „Kowalski Jan Maria” → „Jan Maria Kowalski”: nazwisko (pierwsze słowo) na koniec.
-    return words.length < 2 ? line : [...words.slice(1), words[0]].join(" ");
-  }).join("\n");
-});
-$("door-students").addEventListener("input", updateCount);
-$("door-settings").addEventListener("change", renderSamples);
-$("door-samples-more").addEventListener("click", renderSamples);
-
-$("door-class-form").addEventListener("submit", async ev => {
-  ev.preventDefault();
-  $("door-class-error").textContent = "";
-  const body = { name: $("door-name").value, students: studentLines(), settings: formSettings() };
-  try {
-    await api(editing ? "PUT" : "POST", editing ? `api/teacher/door/classes/${editing.id}` : "api/teacher/door/classes", body);
-    ui.toast("Zapisano klasę.", "success");
-    location.hash = "#zamek";
-  } catch (e) {
-    $("door-class-error").textContent = e.message;
-  }
-});
-
-$("door-class-delete").addEventListener("click", async () => {
-  if (!editing) return;
-  const openOn = last.panels.filter(p => p.classId === editing.id).map(p => p.name);
-  const extra = openOn.length ? `\nWejście jest teraz otwarte dla tej klasy (${openOn.join(", ")}) – zostanie zamknięte.` : "";
-  if (!await ui.confirm(`Usunąć klasę ${editing.name} z listą uczniów?${extra}`, { yes: "Usuń", danger: true })) return;
-  try {
-    await api("DELETE", `api/teacher/door/classes/${editing.id}`);
-    location.hash = "#zamek";
-  } catch (e) {
-    ui.toast(e.message, "error");
-  }
-});

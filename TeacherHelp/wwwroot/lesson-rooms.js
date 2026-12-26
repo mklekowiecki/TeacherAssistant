@@ -1,6 +1,6 @@
 // Panel nauczyciela, aplikacja „Lekcja” – lista pokoi (#lekcja): kafelki, dodanie, zmiana nazwy, usunięcie.
 import { $, el, api, setTileInfo } from "./teacher-common.js";
-import { state, roomLink, lastRoom } from "./lesson-state.js";
+import { state, roomLink, roomPage, lastRoom } from "./lesson-state.js";
 import { icon, copyLink } from "./lesson-ui.js";
 
 // Obietnica pierwszej listy pokoi – wejście z adresu #lekcja/<kod> czeka na nią.
@@ -79,7 +79,8 @@ export function renderRoomBar(r) {
   $("room-code").textContent = r.code;
   $("crumb-room").textContent = r.name;
   $("session-code").textContent = r.code;
-  $("room-awards").href = `#lekcja/${encodeURIComponent(r.code)}/nagrody`;
+  // Linki do stron tego pokoju wpisane w teacher.html (data-page="klasy"; puste – lekcja).
+  for (const link of document.querySelectorAll("a[data-page]")) link.href = roomPage(link.dataset.page, r.code);
 }
 
 // Akcja na pokojach z błędem pod listą; po udanej lista jest pobierana od nowa.
@@ -111,6 +112,6 @@ async function renameRoom(r) {
 }
 
 async function deleteRoom(r) {
-  if (!await ui.confirm(`Usunąć pokój „${r.name}” (${r.code})?\nZniknie z listy, a link dla uczniów przestanie działać. Zapisy lekcji zostają na dysku – administrator może przywrócić pokój w pliku pokoje.json.`, { yes: "Usuń pokój", danger: true })) return;
+  if (!await ui.confirm(`Usunąć pokój „${r.name}” (${r.code})?\nZniknie z listy razem ze swoimi klasami, a link dla uczniów przestanie działać. Wejścia Zamka otwarte dla tych klas zostaną zamknięte. Klasy i zapisy lekcji zostają na dysku – administrator może przywrócić pokój w pliku pokoje.json.`, { yes: "Usuń pokój", danger: true })) return;
   await roomsAction(() => api("DELETE", `api/teacher/rooms/${encodeURIComponent(r.code)}`));
 }

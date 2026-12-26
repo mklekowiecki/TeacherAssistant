@@ -43,12 +43,11 @@ static string DefaultSavesPath()
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton(sp =>
 {
-    var rooms = new RoomRegistry(savesPath, Path.Combine(Path.GetTempPath(), "TeacherHelp", "files"),
+    return new RoomRegistry(savesPath, Path.Combine(Path.GetTempPath(), "TeacherHelp", "files"),
         sp.GetRequiredService<ILoggerFactory>(), sp.GetRequiredService<TimeProvider>());
-    // Lista klasy jest wspólna z Zamkiem: uczeń dopisany tam trafia od razu do trwających lekcji z tą klasą.
-    sp.GetRequiredService<DoorLockService>().ClassChanged += rooms.OnClassChanged;
-    return rooms;
 });
+// Klasy należą do pokoi; Zamek i mBot2 są wspólne i wskazują klasę po id.
+builder.Services.AddSingleton<IClassDirectory>(sp => sp.GetRequiredService<RoomRegistry>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<RoomRegistry>());
 builder.Services.Configure<RouteOptions>(o => o.SetParameterPolicy<RoomRouteConstraint>("room"));
 builder.Services.Configure<FormOptions>(o => o.MultipartBodyLengthLimit = UploadLimits.MaxUploadBytes);
@@ -72,12 +71,21 @@ builder.Services.AddSingleton(new ChessClockStore(Path.Combine(savesPath, "szach
 builder.Services.AddHostedService<ChessClockWatcher>();
 // mBot2 – wspólne plansze (/mbot): lista w mbot/plansze.json, pozycje robotów tylko w pamięci, rozsyłane 20 razy na sekundę.
 builder.Services.AddSingleton(sp => new MbotBoards(Path.Combine(savesPath, "mbot"), sp.GetRequiredService<TimeProvider>(),
-    sp.GetRequiredService<DoorLockService>().GetClass));
+    id => sp.GetRequiredService<IClassDirectory>().FindClass(id)?.Class));
 builder.Services.AddSingleton(new MbotScenarios(Path.Combine(savesPath, "mbot")));
 builder.Services.AddHostedService<MbotBroadcaster>();
-// Zamek szyfrowy: klasy, panele przy drzwiach i obecność w zamek/*.json – przetrwają restart serwera.
-builder.Services.AddSingleton(sp => new DoorLockService(Path.Combine(savesPath, "zamek"), sp.GetRequiredService<TimeProvider>(),
-    sp.GetRequiredService<BellScheduleStore>().Schedule));
+// Klasy sprzed podziału na pokoje (zamek/klasy.json) – przenosimy je, zanim wystartuje Zamek.
+builder.Services.AddSingleton(sp => new UnassignedClasses(sp.GetRequiredService<RoomRegistry>(), Path.Combine(savesPath, "zamek"),
+    sp.GetRequiredService<ILogger<UnassignedClasses>>()));
+// Zamek szyfrowy: panele przy drzwiach, zadania na tablet i obecność w zamek/*.json – przetrwają restart serwera.
+builder.Services.AddSingleton(sp =>
+{
+    var unassigned = sp.GetRequiredService<UnassignedClasses>();
+    var doors = new DoorLockService(Path.Combine(savesPath, "zamek"), sp.GetRequiredService<IClassDirectory>(),
+        sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<BellScheduleStore>().Schedule);
+    unassigned.Attach(doors);
+    return doors;
+});
 builder.Services.AddHostedService<DoorNotifier>();
 builder.Services.AddHostedService<SelfAssessmentNotifier>();
 // Dzwonek i monitor Zamka: wspólny schemat godzin lekcji (dzwonek/schemat.json) i ustawienia monitora (zamek/monitor.json).
@@ -215,6 +223,9 @@ secured.MapGet("/tiles", (TileCatalog catalog) => Results.Ok(catalog.Load()));
 var roomApi = secured.MapRoomEndpoints().MapGroup("/{room:room}");
 roomApi.MapLessonEndpoints();
 roomApi.MapAwardEndpoints();
+roomApi.MapRoomClassEndpoints();
+roomApi.MapRoomDoorEndpoints();
+secured.MapClassEndpoints();
 secured.MapSurveyEndpoints();
 secured.MapBudgetEndpoints();
 secured.MapChessTeacherEndpoints();

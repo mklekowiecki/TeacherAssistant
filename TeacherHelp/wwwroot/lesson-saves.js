@@ -57,7 +57,7 @@ function onStartSubmit(formId, errorId, run, done) {
       if (await run(ev)) done?.();
     } catch (e) {
       $(errorId).textContent = e.message;
-      loadClasses(); // wybraną klasę mógł ktoś właśnie usunąć w Zamku
+      loadClasses(); // wybraną klasę mógł ktoś właśnie usunąć
     }
   });
 }

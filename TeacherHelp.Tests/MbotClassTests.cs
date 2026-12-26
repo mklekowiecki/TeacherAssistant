@@ -8,23 +8,27 @@ public class MbotClassTests : IDisposable
     private static readonly string[] Names = ["Anna Nowak", "Zofia Lis", "Anna Kowalska"];
 
     private readonly string _root = Path.Combine(Path.GetTempPath(), "TeacherHelpTests", Guid.NewGuid().ToString("N"));
-    private readonly DoorLockService _doors;
-    private readonly DoorClass _class;
+    private readonly TestRooms _rooms;
+    private readonly SchoolClass _class;
     private readonly MbotBoards _boards;
     private readonly string _code;
 
     public MbotClassTests()
     {
-        _doors = new DoorLockService(Path.Combine(_root, "zamek"));
-        _class = _doors.SaveClass(null, "7b", Names, null)!;
+        _rooms = new TestRooms(_root);
+        _class = _rooms.Class("7b", Names);
         _boards = Boards();
         _code = _boards.Create("Grupa A", classId: _class.Id).Code;
     }
 
-    private MbotBoards Boards() => new(Path.Combine(_root, "mbot"), getClass: _doors.GetClass);
+    private MbotBoards Boards() => new(Path.Combine(_root, "mbot"), getClass: id => _rooms.Registry.FindClass(id)?.Class);
     private string Id(string name) => _class.Students.Single(s => s.Name == name).Id;
 
-    public void Dispose() => Directory.Delete(_root, true);
+    public void Dispose()
+    {
+        _rooms.Dispose();
+        Directory.Delete(_root, true);
+    }
 
     [Fact]
     public void Student_has_to_pick_themselves_from_the_list()
@@ -144,7 +148,7 @@ public class MbotClassTests : IDisposable
         Assert.Equal("7b", restarted.List()[0].ClassName);
         Assert.Equal(_class.Id, restarted.View(_code)!.ClassId);
 
-        _doors.DeleteClass(_class.Id);
+        _rooms.Room.Classes.Delete(_class.Id);
 
         Assert.Null(restarted.List()[0].ClassName);
         Assert.Equal(MbotJoinStatus.Ok, restarted.Join("a", _code).Status);

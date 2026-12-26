@@ -2,6 +2,8 @@
 
 Status: wdrożone (ustalone w dyskusji 2026-11-25).
 
+> Później do pokoju doszły też klasy i Zamek – patrz `klasy-w-pokoju.md`.
+
 ## Problem
 
 Moduł Lekcja ma dziś jedną sesję na cały serwer (`SessionService` jako singleton). Gdy jeden nauczyciel

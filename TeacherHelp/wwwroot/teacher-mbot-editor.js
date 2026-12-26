@@ -1,5 +1,6 @@
 // Panel nauczyciela, mBot2 – edytor jednej wspólnej planszy: układ zmieniany na żywo (także w trakcie jazdy), podgląd robotów,
-// gotowe rozstawienia, scenariusze i lista uczniów (klasy są wspólne z Zamkiem szyfrowym). Plansza rysuje się tym samym kodem co u ucznia (mbot-arena.js, tryb shared).
+// gotowe rozstawienia, scenariusze i lista uczniów (klasa z dowolnego pokoju). Plansza rysuje się tym samym kodem co u ucznia (mbot-arena.js, tryb shared).
+import { fillClassSelect } from "./class-select.js";
 import { $, api, el } from "./teacher-common.js";
 import { fromServer, showText } from "./mbot-show.js";
 import { createArena } from "./mbot-arena.js";
@@ -11,7 +12,7 @@ let hub = null;
 let scenarios = null;      // { list, changed(lista) } – wspólne z listą plansz (teacher-mbot.js)
 let show = null;           // pokaz (mbot-show.js)
 let people = [];           // lista uczniów z serwera
-let classes = [];          // klasy z Zamka szyfrowego: { id, name, students }
+let classes = [];          // klasy podzielone na pokoje: [{ code, name, classes: [{ id, name, students }] }]
 let classId = null;        // klasa otwartej planszy
 const chosen = new Set();  // numery zaznaczonych robotów
 let arena = null;
@@ -81,15 +82,14 @@ export async function watch() {
   await showPeople();
 }
 
-/** Klasy mogły się zmienić w Zamku szyfrowym. */
+/** Klasy mogły się zmienić w pokojach. */
 export function setClasses(list) {
   classes = list;
   if (board) renderClasses();
 }
 
 export function fillClasses(select, value) {
-  select.replaceChildren(new Option("bez listy (same numery)", ""), ...classes.map(c => new Option(`${c.name} (${c.students.length})`, c.id)));
-  select.value = classes.some(c => c.id === value) ? value : "";
+  fillClassSelect(select, classes, { value: value ?? "", empty: "bez listy (same numery)" });
 }
 
 function renderClasses() {

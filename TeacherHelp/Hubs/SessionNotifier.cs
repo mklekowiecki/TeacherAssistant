@@ -19,6 +19,7 @@ public sealed class SessionNotifier(
         rooms.Saved += OnSaved;
         rooms.RoomsChanged += OnRoomsChanged;
         rooms.AwardsChanged += OnAwardsChanged;
+        rooms.ClassesChanged += OnClassesChanged;
         return Task.CompletedTask;
     }
 
@@ -28,6 +29,7 @@ public sealed class SessionNotifier(
         rooms.Saved -= OnSaved;
         rooms.RoomsChanged -= OnRoomsChanged;
         rooms.AwardsChanged -= OnAwardsChanged;
+        rooms.ClassesChanged -= OnClassesChanged;
         return Task.CompletedTask;
     }
 
@@ -48,6 +50,10 @@ public sealed class SessionNotifier(
         await teachers.Clients.Group(TeacherHub.Group(room.Code)).SendAsync("awards", room.Code);
         await students.Clients.Group(StudentHub.Group(room.Code)).SendAsync("changed");
     });
+
+    // Tylko nauczyciele w pokoju: strona „Klasy” i wybór klasy w oknie startowym pobierają listę od nowa.
+    private void OnClassesChanged(Room room) =>
+        _ = SendSafeAsync(() => teachers.Clients.Group(TeacherHub.Group(room.Code)).SendAsync("classes", room.Code));
 
     private void OnRoomsChanged() => _ = SendSafeAsync(async () =>
     {

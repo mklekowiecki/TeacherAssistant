@@ -2,7 +2,7 @@ using TeacherHelp.Session;
 
 namespace TeacherHelp.Tests;
 
-/// <summary>Nagrody w pokoju: katalog, odznaki uczniów klas z Zamka, link dla uczniów i trwałość pliku.</summary>
+/// <summary>Nagrody w pokoju: katalog, odznaki uczniów klas pokoju, link dla uczniów i trwałość pliku.</summary>
 public class ClassAwardsTests : IDisposable
 {
     private sealed class Clock(DateTimeOffset now) : TimeProvider
@@ -15,15 +15,12 @@ public class ClassAwardsTests : IDisposable
     private static readonly byte[] Png = [0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3];
     private readonly string _root = Path.Combine(Path.GetTempPath(), "TeacherHelpTests", Guid.NewGuid().ToString("N"));
     private readonly Clock _clock = new(new DateTimeOffset(2026, 12, 26, 10, 0, 0, TimeSpan.Zero));
-    private readonly DoorLockService _doors;
     private readonly RoomRegistry _rooms;
     private readonly Room _room;
 
     public ClassAwardsTests()
     {
-        _doors = new DoorLockService(Path.Combine(_root, "zapisy", "zamek"));
         _rooms = new RoomRegistry(Path.Combine(_root, "zapisy"), Path.Combine(_root, "pliki"), clock: _clock);
-        _doors.ClassChanged += _rooms.OnClassChanged; // jak w Program.cs
         _room = _rooms.Create("Sala 12");
     }
 
@@ -34,14 +31,14 @@ public class ClassAwardsTests : IDisposable
     }
 
     private string AwardsFile => Path.Combine(_room.Store.Root, ClassAwards.FileName);
-    private DoorClass Class(params string[] students) => _doors.SaveClass(null, "7b", students, null)!;
-    private DoorClass Change(DoorClass cls, string name, params string[] students) => _doors.SaveClass(cls.Id, name, students, null)!;
-    private AwardsOverview Overview() => _room.Awards.Overview(_doors.Classes());
+    private SchoolClass Class(params string[] students) => _room.Classes.Save(null, "7b", students)!;
+    private SchoolClass Change(SchoolClass cls, string name, params string[] students) => _room.Classes.Save(cls.Id, name, students)!;
+    private AwardsOverview Overview() => _room.Awards.Overview(_room.Classes.All());
     private AwardKind Kind(string title) => Overview().Kinds.Single(k => k.Title == title);
-    private static string Id(DoorClass cls, string name) => cls.Students.Single(s => s.Name == name).Id;
-    private void Give(DoorClass cls, string name, string title = "Pomagam innym", string? note = null) =>
+    private static string Id(SchoolClass cls, string name) => cls.Students.Single(s => s.Name == name).Id;
+    private void Give(SchoolClass cls, string name, string title = "Pomagam innym", string? note = null) =>
         Assert.True(_room.Awards.Give(Kind(title).Id, cls, Id(cls, name), note, _room.Session.TopicFor(cls.Id)));
-    private IReadOnlyList<AwardView> Awards(DoorClass cls, string name) => _room.Awards.For(Id(cls, name))!.Awards;
+    private IReadOnlyList<AwardView> Awards(SchoolClass cls, string name) => _room.Awards.For(Id(cls, name))!.Awards;
     /// <summary>Ten sam pokój po restarcie serwera.</summary>
     private ClassAwards Reopened() => new(_room.Store.Root, _clock);
 
@@ -73,7 +70,7 @@ public class ClassAwardsTests : IDisposable
     public void Note_is_optional_and_topic_comes_only_from_a_running_lesson_of_the_class()
     {
         var cls = Class("Anna Nowak");
-        var other = _doors.SaveClass(null, "8a", ["Jan Kowalski"], null)!;
+        var other = _room.Classes.Save(null, "8a", ["Jan Kowalski"])!;
         Give(cls, "Anna Nowak");
         Assert.True(Awards(cls, "Anna Nowak")[0] is { Note: null, Topic: null });
 
@@ -133,11 +130,11 @@ public class ClassAwardsTests : IDisposable
         var cls = Class("Anna Nowak");
         Give(cls, "Anna Nowak");
         var key = _room.Awards.NewLink(cls.Id);
-        _doors.DeleteClass(cls.Id);
+        _room.Classes.Delete(cls.Id);
 
         var orphan = Overview().Orphans.Single();
         Assert.Equal("Anna Nowak", orphan.Name);
-        Assert.Null(_doors.GetClass(_room.Awards.ClassOfLink(key)!)); // link prowadzi donikąd
+        Assert.Null(_room.Classes.Get(_room.Awards.ClassOfLink(key)!)); // link prowadzi donikąd
         Assert.True(_room.Awards.RemoveStudent(orphan.Id));
         Assert.Empty(Overview().Orphans);
     }
@@ -230,7 +227,7 @@ public class ClassAwardsTests : IDisposable
         Assert.Null(rows["Piotr Kowlaski"]);
         Assert.Equal(Id(cls, "Piotr Kowalski"), rows["Piotr Kowalski"]);
 
-        _doors.DeleteClass(cls.Id);
+        _room.Classes.Delete(cls.Id);
         Assert.Null(_room.Session.ClassMemberOf(token));
         Assert.Null(_room.Session.TopicFor(cls.Id));
     }
@@ -266,7 +263,7 @@ public class ClassAwardsTests : IDisposable
         Assert.Single(Awards(cls, "Anna Nowak"));
         var other = _rooms.Create("Sala 7");
         Assert.Null(other.Awards.For(Id(cls, "Anna Nowak")));
-        Assert.Empty(other.Awards.Overview(_doors.Classes()).Classes.Single().Students.Single().Awards);
+        Assert.Empty(other.Awards.Overview(_room.Classes.All()).Classes.Single().Students.Single().Awards);
     }
 
     [Fact]
@@ -296,14 +293,14 @@ public class ClassAwardsTests : IDisposable
 
         var awards = Reopened();
         Assert.Null(awards.For(Id(cls, "Anna Nowak"))); // lekcja działa, tylko bez nagród
-        Assert.Throws<InvalidOperationException>(() => awards.Overview(_doors.Classes()));
+        Assert.Throws<InvalidOperationException>(() => awards.Overview(_room.Classes.All()));
         Assert.Throws<InvalidOperationException>(() => awards.SaveKind(null, "Nowa", "🏅"));
         Assert.Throws<InvalidOperationException>(() => awards.NewLink(cls.Id));
         awards.MarkSeen(Id(cls, "Anna Nowak"), ["x"]);
         Assert.Equal(good[..(good.Length / 2)], File.ReadAllText(AwardsFile));
 
         File.WriteAllText(AwardsFile, good); // naprawiony plik działa bez restartu
-        Assert.Single(awards.Overview(_doors.Classes()).Classes.Single().Students.Single().Awards);
+        Assert.Single(awards.Overview(_room.Classes.All()).Classes.Single().Students.Single().Awards);
         Assert.Single(awards.For(Id(cls, "Anna Nowak"))!.Awards);
     }
 

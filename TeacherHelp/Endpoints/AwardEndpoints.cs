@@ -6,20 +6,20 @@ namespace TeacherHelp.Endpoints;
 internal sealed record PublicAwardClass(string ClassName, IReadOnlyList<DoorPanelStudent> Students);
 
 /// <summary>
-/// Nagrody: katalog pokoju, przyznawanie uczniom klas z Zamka i link dla uczniów. Działa także bez trwającej lekcji.
+/// Nagrody: katalog pokoju, przyznawanie uczniom klas pokoju i link dla uczniów. Działa także bez trwającej lekcji.
 /// Po każdej zmianie nauczyciele w tym pokoju dostają przez hub sygnał "awards".
 /// </summary>
 internal static class AwardEndpoints
 {
     private const string NoSuchStudent = "Nie ma już takiej nagrody albo ucznia na liście klasy.";
-    private const string NoSuchClass = "Nie ma już takiej klasy w Zamku szyfrowym.";
+    private const string NoSuchClass = "Nie ma już takiej klasy w tym pokoju.";
 
     /// <summary>Dla nauczyciela, w grupie pokoju (<c>/rooms/{room}/awards</c>).</summary>
     public static IEndpointRouteBuilder MapAwardEndpoints(this IEndpointRouteBuilder roomApi)
     {
         var awards = roomApi.MapGroup("/awards");
 
-        awards.MapGet("", (Room room, DoorLockService doors) => Try(() => Results.Ok(room.Awards.Overview(doors.Classes()))));
+        awards.MapGet("", (Room room) => Try(() => Results.Ok(room.Awards.Overview(room.Classes.All()))));
 
         // Katalog. Formularz: title, emoji albo plik image, keepImage=1 (zostaje dotychczasowy obrazek).
         // Czytamy go ręcznie (bez bindowania IFormFile), żeby nie wymagać tokenów antiforgery.
@@ -29,24 +29,24 @@ internal static class AwardEndpoints
             Try(() => room.Awards.RemoveKind(id) ? Results.NoContent() : Results.NotFound("Tej nagrody nie ma już w katalogu.")));
 
         // Przyznanie; temat zapisujemy, gdy w pokoju trwa lekcja tej klasy.
-        awards.MapPost("/classes/{classId}/students/{studentId}", (string classId, string studentId, AwardGiveRequest body, Room room, DoorLockService doors) =>
-            Try(() => doors.GetClass(classId) is { } cls && room.Awards.Give(body.KindId, cls, studentId, body.Note, room.Session.TopicFor(classId))
+        awards.MapPost("/classes/{classId}/students/{studentId}", (string classId, string studentId, AwardGiveRequest body, Room room) =>
+            Try(() => room.Classes.Get(classId) is { } cls && room.Awards.Give(body.KindId, cls, studentId, body.Note, room.Session.TopicFor(classId))
                 ? Results.NoContent() : Results.NotFound(NoSuchStudent)));
         awards.MapDelete("/given/{id}", (string id, Room room) =>
             Try(() => room.Awards.TakeBack(id) ? Results.NoContent() : Results.NotFound("Tej odznaki już nie ma.")));
 
         // Odznaki ucznia, którego nie ma na żadnej liście: przeniesienie na innego albo trwałe usunięcie.
-        awards.MapPost("/orphans/{studentId}/move", (string studentId, AwardMoveRequest body, Room room, DoorLockService doors) => Try(() =>
-            IsListed(studentId, doors) ? Results.Conflict("Ten uczeń jest na liście klasy – jego nagrody zostają przy nim.")
-            : doors.GetClass(body.ClassId ?? "") is { } cls && room.Awards.Move(studentId, cls, body.StudentId ?? "")
+        awards.MapPost("/orphans/{studentId}/move", (string studentId, AwardMoveRequest body, Room room) => Try(() =>
+            IsListed(studentId, room) ? Results.Conflict("Ten uczeń jest na liście klasy – jego nagrody zostają przy nim.")
+            : room.Classes.Get(body.ClassId ?? "") is { } cls && room.Awards.Move(studentId, cls, body.StudentId ?? "")
                 ? Results.NoContent() : Results.NotFound("Nie ma już tych odznak albo ucznia, na którego chcesz je przenieść.")));
-        awards.MapDelete("/orphans/{studentId}", (string studentId, Room room, DoorLockService doors) => Try(() =>
-            IsListed(studentId, doors) ? Results.Conflict("Ten uczeń jest na liście klasy – cofnij jego odznaki pojedynczo.")
+        awards.MapDelete("/orphans/{studentId}", (string studentId, Room room) => Try(() =>
+            IsListed(studentId, room) ? Results.Conflict("Ten uczeń jest na liście klasy – cofnij jego odznaki pojedynczo.")
             : room.Awards.RemoveStudent(studentId) ? Results.NoContent() : Results.NotFound("Tych odznak już nie ma.")));
 
         // Link dla uczniów: pierwszy albo nowy (stary przestaje działać).
-        awards.MapPost("/classes/{classId}/link", (string classId, Room room, DoorLockService doors) =>
-            Try(() => doors.GetClass(classId) is null ? Results.NotFound(NoSuchClass) : Results.Ok(new { key = room.Awards.NewLink(classId) })));
+        awards.MapPost("/classes/{classId}/link", (string classId, Room room) =>
+            Try(() => room.Classes.Get(classId) is null ? Results.NotFound(NoSuchClass) : Results.Ok(new { key = room.Awards.NewLink(classId) })));
 
         return roomApi;
     }
@@ -67,30 +67,30 @@ internal static class AwardEndpoints
             return Results.File(image.Path, image.ContentType);
         });
 
-        api.MapGet("/{key}", (string key, RoomRegistry rooms, DoorLockService doors) =>
+        api.MapGet("/{key}", (string key, RoomRegistry rooms) =>
         {
-            if (Open(key, rooms, doors) is not { } link) return Results.NotFound();
-            var labels = DoorLockService.Labels(link.Class.Students);
+            if (Open(key, rooms) is not { } link) return Results.NotFound();
+            var labels = StudentNames.Labels(link.Class.Students);
             return Results.Ok(new PublicAwardClass(link.Class.Name, link.Class.Students.Select(s => new DoorPanelStudent(s.Id, labels[s.Id]))
                 .OrderBy(s => s.Label, StringComparer.Create(new("pl-PL"), ignoreCase: true)).ToList()));
         });
 
-        api.MapGet("/{key}/students/{id}", (string key, string id, RoomRegistry rooms, DoorLockService doors) =>
-            Open(key, rooms, doors) is { } link && link.Class.Students.Any(s => s.Id == id) && link.Awards.For(id) is { } awards
+        api.MapGet("/{key}/students/{id}", (string key, string id, RoomRegistry rooms) =>
+            Open(key, rooms) is { } link && link.Class.Students.Any(s => s.Id == id) && link.Awards.For(id) is { } awards
                 ? Results.Ok(awards) : Results.NotFound());
 
         return app;
     }
 
-    private static (ClassAwards Awards, DoorClass Class)? Open(string key, RoomRegistry rooms, DoorLockService doors)
+    private static (ClassAwards Awards, SchoolClass Class)? Open(string key, RoomRegistry rooms)
     {
         foreach (var room in rooms.All())
             if (room.Awards.ClassOfLink(key) is { } classId)
-                return doors.GetClass(classId) is { } cls ? (room.Awards, cls) : null;
+                return room.Classes.Get(classId) is { } cls ? (room.Awards, cls) : null;
         return null;
     }
 
-    private static bool IsListed(string studentId, DoorLockService doors) => doors.Classes().Any(c => c.Students.Any(s => s.Id == studentId));
+    private static bool IsListed(string studentId, Room room) => room.Classes.All().Any(c => c.Students.Any(s => s.Id == studentId));
 
     private static async Task<IResult> SaveKind(string? id, HttpRequest request, Room room, CancellationToken ct)
     {

@@ -5,9 +5,9 @@ using System.Text.Json;
 namespace TeacherHelp.Session;
 
 /// <summary>
-/// Grupy A/B/C zapamiętane w pokoju, osobno dla każdej klasy z Zamka (<c>pokoje/&lt;kod&gt;/grupy.json</c>): następna lekcja
+/// Grupy A/B/C zapamiętane w pokoju, osobno dla każdej jego klasy (<c>pokoje/&lt;kod&gt;/grupy.json</c>): następna lekcja
 /// z tą klasą zaczyna od ostatnio ustawionych. Pokój ma zwykle jeden nauczyciel, więc nikt inny nie zmieni mu podziału.
-/// Kluczem jest nazwisko (<see cref="LessonInput.NameKey"/>), bo uczeń lekcji nie ma id z Zamka. Thread-safe.
+/// Kluczem jest nazwisko (<see cref="LessonInput.NameKey"/>), bo uczeń lekcji nie ma id z listy klasy. Thread-safe.
 /// </summary>
 public sealed class ClassGroups
 {
@@ -52,7 +52,13 @@ public sealed class ClassGroups
         }
     }
 
-    /// <summary>Klasa usunięta w Zamku – jej grupy nie są już potrzebne.</summary>
+    /// <summary>Czy pokój pamięta grupy tej klasy.</summary>
+    public bool Knows(string classId)
+    {
+        lock (_lock) return _groups.ContainsKey(classId);
+    }
+
+    /// <summary>Klasa usunięta – jej grupy nie są już potrzebne.</summary>
     public void Forget(string classId)
     {
         lock (_lock)

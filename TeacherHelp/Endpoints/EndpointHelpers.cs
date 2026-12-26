@@ -25,7 +25,7 @@ internal static class Messages
     public const string BadScoring = "Punkty za zadanie i za pomoc muszą być od 0 do 10.";
     public const string UnsupportedImage = "Obsługiwane obrazki: PNG, JPEG, GIF, WebP.";
     public const string NoSuchSave = "Nie ma takiego zapisu.";
-    public const string NoSuchClass = "Nie ma już takiej klasy w Zamku szyfrowym – wybierz inną.";
+    public const string NoSuchClass = "Nie ma już takiej klasy w tym pokoju – wybierz inną.";
 }
 
 /// <summary>Jeden plik CSV z formularza: cały formularz (inne pola) i odczytana treść.</summary>

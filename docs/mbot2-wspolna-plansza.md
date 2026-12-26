@@ -138,9 +138,9 @@ nie dodał jeszcze planszy, `/mbot` czeka na nią i proponuje pracę w wersji dl
   Wczytanie na jedną albo wszystkie plansze zatrzymuje programy i odstawia roboty na start.
 - **Rozstawienia:** dookoła, w rzędach, na jednej linii, losowo; omijają przeszkody. Do 40 miejsc, plansza do 10 × 10 m.
 - **„Wszyscy na start”** zatrzymuje programy na tej planszy i odstawia roboty.
-- **Lista klasy** jest wspólna z „Zamkiem szyfrowym”: plansza pamięta tylko, której klasy używa. Można ją wybrać przy zakładaniu
+- **Lista klasy** to klasa z dowolnego pokoju (`klasy-w-pokoju.md`): plansza pamięta tylko, której klasy używa, a lista wyboru jest podzielona na pokoje. Można ją wybrać przy zakładaniu
   planszy albo później (uczniowie wchodzą wtedy od nowa). Bez listy roboty mają same numery. Kilka plansz może mieć tę samą klasę,
-  a jeden uczeń jest naraz tylko na jednej. Usunięcie klasy w Zamku nie psuje planszy.
+  a jeden uczeń jest naraz tylko na jednej. Usunięcie klasy albo jej pokoju nie psuje planszy.
 - **Wybór ucznia** pamięta karta przeglądarki do zamknięcia, więc odświeżenie strony i uśpienie laptopa oddają to samo imię i miejsce,
   a następna klasa zaczyna od nowa. Bez hasła: kto kliknie cudze imię, tego nauczyciel zdejmuje z planszy.
 - **Lista „Uczniowie”** w panelu pokazuje całą klasę z nieobecnymi. Zaznaczonych można odstawić na start (program staje tylko im)

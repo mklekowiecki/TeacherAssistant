@@ -17,26 +17,29 @@ public class DoorSessionTests : IDisposable
     private const string PanelId = "0123456789abcdef0123456789abcdef";
     private readonly string _root = Path.Combine(Path.GetTempPath(), "TeacherHelpTests", Guid.NewGuid().ToString("N"));
     private readonly LocalClock _clock = new("2026-12-07 09:47"); // poniedziałek, przerwa przed lekcją 3
+    private readonly TestRooms _rooms;
     private readonly DoorLockService _doors;
-    private readonly DoorClass _a;
-    private readonly DoorClass _b;
+    private readonly SchoolClass _a;
+    private readonly SchoolClass _b;
 
     public DoorSessionTests()
     {
+        _rooms = new TestRooms(_root);
         _doors = NewService();
         _doors.Connect("c1", PanelId);
-        _a = _doors.SaveClass(null, "4a", ["Anna Żak", "Jan Kowalski", "Ola Lis"], DoorSettings.Default)!;
-        _b = _doors.SaveClass(null, "5b", ["Ewa Nowak"], DoorSettings.Default)!;
+        _a = _rooms.Room.Classes.Save(null, "4a", ["Anna Żak", "Jan Kowalski", "Ola Lis"])!;
+        _b = _rooms.Room.Classes.Save(null, "5b", ["Ewa Nowak"])!;
     }
 
     public void Dispose()
     {
+        _rooms.Dispose();
         if (Directory.Exists(_root)) Directory.Delete(_root, true);
     }
 
-    private DoorLockService NewService() => new(_root, _clock);
+    private DoorLockService NewService() => new(_root, _rooms.Registry, _clock);
     private DoorPanelDashboard Panel => _doors.Dashboard().Panels.Single();
-    private void Enter(DoorClass cls, int index) => Assert.Equal(DoorEnterStatus.Ok, _doors.Enter(PanelId, cls.Students[index].Id));
+    private void Enter(SchoolClass cls, int index) => Assert.Equal(DoorEnterStatus.Ok, _doors.Enter(PanelId, cls.Students[index].Id));
 
     [Theory]
     [InlineData("2026-12-07 07:30", 1)]
@@ -61,7 +64,7 @@ public class DoorSessionTests : IDisposable
         _doors.Open(PanelId, _a.Id);
         Assert.Equal(["Anna Żak"], Panel.Present.Select(s => s.Name));
         Assert.Equal(3, Panel.Lesson);
-        Assert.Equal("4a", Assert.Single(_doors.Sessions()).ClassName); // pusta sesja 5b nie trafia do historii
+        Assert.Equal("4a", Assert.Single(_doors.Sessions(_rooms.Room.Code)).ClassName); // pusta sesja 5b nie trafia do historii
     }
 
     [Fact]
@@ -78,7 +81,7 @@ public class DoorSessionTests : IDisposable
         _doors.Open(PanelId, _a.Id);
         Assert.Empty(Panel.Present);
         Enter(_a, 2);
-        Assert.Equal([4, 3], _doors.Sessions().Select(s => s.Lesson));
+        Assert.Equal([4, 3], _doors.Sessions(_rooms.Room.Code).Select(s => s.Lesson));
     }
 
     [Fact]
@@ -108,7 +111,7 @@ public class DoorSessionTests : IDisposable
 
         _doors.Open(PanelId, _a.Id);
         Assert.Empty(Panel.Present);
-        Assert.Equal(1, Assert.Single(_doors.Sessions()).Present);
+        Assert.Equal(1, Assert.Single(_doors.Sessions(_rooms.Room.Code)).Present);
     }
 
     [Fact]
@@ -117,8 +120,8 @@ public class DoorSessionTests : IDisposable
         _doors.Open(PanelId, _a.Id);
         Enter(_a, 0);
         _doors.Close(PanelId);
-        var id = _doors.Sessions().Single().Id;
-        _doors.SaveClass(_a.Id, "4a", ["Anna Żak"], DoorSettings.Default);
+        var id = _doors.Sessions(_rooms.Room.Code).Single().Id;
+        _rooms.Room.Classes.Save(_a.Id, "4a", ["Anna Żak"]);
 
         var restarted = NewService();
         Assert.Equal(["Kowalski Jan", "Lis Ola"], restarted.Session(id)!.Absent.Select(s => s.SurnameFirst));
@@ -128,10 +131,10 @@ public class DoorSessionTests : IDisposable
         Assert.Equal(["Kowalski Jan", "Żak Anna"], NewService().Session(id)!.Present.Select(s => s.SurnameFirst));
         Assert.True(restarted.SetPresent(id, _a.Students[1].Id, false));
 
-        Assert.True(restarted.DeleteClass(_a.Id));
+        Assert.True(_rooms.Room.Classes.Delete(_a.Id));
         Assert.NotNull(restarted.Session(id));
         Assert.Equal(DoorSessionDelete.Ok, restarted.DeleteSession(id));
-        Assert.Empty(NewService().Sessions());
+        Assert.Empty(NewService().Sessions(_rooms.Room.Code));
     }
 
     [Fact]
@@ -139,7 +142,7 @@ public class DoorSessionTests : IDisposable
     {
         _doors.Open(PanelId, _a.Id);
         Enter(_a, 0);
-        var id = _doors.Sessions().Single().Id;
+        var id = _doors.Sessions(_rooms.Room.Code).Single().Id;
         Assert.Equal(DoorSessionDelete.Open, _doors.DeleteSession(id));
         _doors.SetPresent(id, _a.Students[1].Id, true);
         Assert.Equal(2, Panel.Present.Count);
@@ -153,10 +156,10 @@ public class DoorSessionTests : IDisposable
         Enter(_a, 0);
         _clock.Now = "2027-08-30 12:00";
         _doors.Maintain();
-        Assert.Single(_doors.Sessions());
+        Assert.Single(_doors.Sessions(_rooms.Room.Code));
         _clock.Now = "2027-08-31 00:01";
         _doors.Maintain();
-        Assert.Empty(_doors.Sessions());
+        Assert.Empty(_doors.Sessions(_rooms.Room.Code));
         Assert.Empty(Directory.GetFiles(Path.Combine(_root, "sesje")));
     }
 }

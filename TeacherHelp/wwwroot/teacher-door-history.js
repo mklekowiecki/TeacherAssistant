@@ -1,6 +1,7 @@
-// Panel nauczyciela – historia zamka: zapisane sesje (klasa, data, lekcja) i w każdej, kto wszedł, a kto nie.
+// Panel nauczyciela – historia Zamka w pokoju (#lekcja/<kod>/zamek/historia): zapisane sesje jego klas (klasa, data, lekcja) i w każdej, kto wszedł, a kto nie.
 // Służy do uzupełnienia dziennika: kopiowanie nieobecnych i ręczna zmiana obecności, bez statystyk.
 import { $, el, api, emptyState } from "./teacher-common.js";
+import { roomApi, roomPage } from "./lesson-state.js";
 import { selfResults } from "./teacher-self-results.js";
 
 const PAGE = 30;
@@ -20,7 +21,7 @@ export function showHistory(id) {
   limit = PAGE;
   $("door-history-title").textContent = id ? "Sesja" : "Historia";
   $("door-history-info").textContent = "";
-  $("door-history-back").href = id ? "#zamek/historia" : "#zamek";
+  $("door-history-back").href = roomPage(id ? "zamek/historia" : "zamek");
   $("door-history-body").replaceChildren();
   load();
 }
@@ -34,7 +35,7 @@ async function load() {
   const mine = ++request;
   const id = sessionId;
   try {
-    const data = await (await api("GET", `api/teacher/door/sessions${id ? `/${encodeURIComponent(id)}` : ""}`)).json();
+    const data = await (await api("GET", `${roomApi()}/door/sessions${id ? `/${encodeURIComponent(id)}` : ""}`)).json();
     if (mine !== request || !shown) return;
     if (id) renderSession(data); else renderList(data);
   } catch (e) {
@@ -59,7 +60,7 @@ function renderList(sessions) {
   filter.addEventListener("change", () => { classFilter = filter.value; limit = PAGE; renderList(sessions); });
 
   const matching = sessions.filter(s => !classFilter || s.className === classFilter);
-  const rows = matching.slice(0, limit).map(s => el("a", { className: "door-class-row", href: `#zamek/historia/${s.id}` },
+  const rows = matching.slice(0, limit).map(s => el("a", { className: "door-class-row", href: roomPage(`zamek/historia/${s.id}`) },
     el("span", { className: "door-history-when", textContent: dateText(s.date) }),
     el("b", { textContent: s.className }),
     el("span", { className: "muted", textContent: `${lessonText(s.lesson)} · ${s.panelName}${s.open ? " · trwa" : ""}` }),
@@ -88,8 +89,8 @@ function renderSession(s) {
   remove.addEventListener("click", async () => {
     if (!await ui.confirm(`Usunąć tę sesję z historii${s.self ? " razem z samooceną" : ""}?\nNie da się tego cofnąć.`, { yes: "Usuń", danger: true })) return;
     try {
-      await api("DELETE", `api/teacher/door/sessions/${s.id}`);
-      location.hash = "#zamek/historia";
+      await api("DELETE", `${roomApi()}/door/sessions/${s.id}`);
+      location.hash = roomPage("zamek/historia");
     } catch (e) { ui.toast(e.message, "error"); }
   });
 
@@ -117,7 +118,7 @@ function chip(s, student, present) {
     const question = `Zmienić status: ${student.surnameFirst} – ${present ? "nieobecny/a" : "obecny/a"}?`
       + (lastOne ? "\nNikt nie będzie obecny, więc sesja zniknie z historii." : "");
     if (!await ui.confirm(question, { yes: "Zmień" })) return;
-    try { await api(present ? "DELETE" : "POST", `api/teacher/door/sessions/${s.id}/present/${student.id}`); }
+    try { await api(present ? "DELETE" : "POST", `${roomApi()}/door/sessions/${s.id}/present/${student.id}`); }
     catch (e) { ui.toast(e.message, "error"); }
     if (shown) load();
   });

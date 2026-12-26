@@ -1,7 +1,7 @@
 // Panel nauczyciela, aplikacja „Lekcja” – nagłówek trwającej lekcji: tytuł, stan autozapisu, kod pokoju, menu „⋯”
 // oraz okna „Pliki dla uczniów” i „Lista klasy i grupy”.
 import { $, el, api, errorText, unauthorized } from "./teacher-common.js";
-import { state, roomApi, roomLink, saveUrl } from "./lesson-state.js";
+import { state, roomApi, roomLink, roomPage, saveUrl } from "./lesson-state.js";
 import { taskLabel, formatSize, formatDate, groupsLabel } from "./lesson-format.js";
 import { openMenu, copyLink } from "./lesson-ui.js";
 import { setHelpVisible } from "./lesson-hands.js";
@@ -61,7 +61,9 @@ $("lesson-menu").addEventListener("click", () => {
     { label: `Punktacja… (zadanie ${d?.scoring?.perTask ?? 1} · pomoc ${d?.scoring?.perHelp ?? 1})`,
       title: "Ile punktów za zatwierdzone zadanie i za pomoc koledze", onClick: openScoring },
     { label: "Nagrody", title: "Nagrody klasy z całego roku i katalog nagród",
-      onClick: () => { location.hash = `#lekcja/${encodeURIComponent(state.room)}/nagrody`; } },
+      onClick: () => { location.hash = roomPage("nagrody"); } },
+    { label: "Klasy", title: "Listy uczniów w tym pokoju", onClick: () => { location.hash = roomPage("klasy"); } },
+    { label: "Zamek", title: "Tablet przy drzwiach: otwarcie wejścia, obecność i historia", onClick: () => { location.hash = roomPage("zamek"); } },
     ...boardMenu(),
     "-",
     { label: "Zakończ lekcję", danger: true, onClick: endLesson },
@@ -160,7 +162,7 @@ export function renderRosterState(d, groups) {
     : "(nie wczytano)";
   $("roster-class").classList.toggle("hidden", !d.classId);
   $("roster-class-link").textContent = `„${d.lesson?.className ?? ""}”`;
-  $("roster-class-link").href = `#zamek/klasa/${encodeURIComponent(d.classId ?? "")}`;
+  $("roster-class-link").href = roomPage(`klasy/${encodeURIComponent(d.classId ?? "")}`);
 }
 
 $("roster-form").addEventListener("submit", async ev => {

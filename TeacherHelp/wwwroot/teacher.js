@@ -1,6 +1,6 @@
 // Panel nauczyciela: wspólne logowanie, wybór aplikacji (kafelki) i przełączanie między nimi.
 // Aplikacja jest wybierana adresem (#lekcja, #ankieta, #obwod, #mbot, #kaprekar, #liczymy, #budzet, #wyscig, #szachy, #zamek, #samoocena), więc działa „Wstecz” i odświeżenie strony.
-// Lekcja ma pokoje: #lekcja to lista pokoi, #lekcja/<kod> – lekcja w pokoju. Szachy: #szachy/<id> – edycja zestawu figur.
+// Lekcja ma pokoje: #lekcja to lista pokoi, #lekcja/<kod> – lekcja w pokoju, #lekcja/<kod>/klasy, /zamek i /nagrody – jego strony. Szachy: #szachy/<id> – edycja zestawu figur.
 // Po zalogowaniu wszystkie huby są połączone naraz – kafelki pokazują na żywo stan lekcji i ankiety.
 import { $, setUnauthorizedHandler, setStatusError, resetStatus, setStudentBases, setAddressHandler } from "./teacher-common.js";
 import { loadTiles } from "./teacher-tiles.js";

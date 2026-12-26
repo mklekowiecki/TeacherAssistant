@@ -7,18 +7,22 @@ public class DoorLockServiceTests : IDisposable
     private const string PanelId = "0123456789abcdef0123456789abcdef";
     private readonly string _root = Path.Combine(Path.GetTempPath(), "TeacherHelpTests", Guid.NewGuid().ToString("N"));
 
+    private readonly TestRooms _rooms;
+
+    public DoorLockServiceTests() => _rooms = new TestRooms(_root);
+
     public void Dispose()
     {
+        _rooms.Dispose();
         if (Directory.Exists(_root)) Directory.Delete(_root, true);
     }
 
-    private static DoorClass AddClass(DoorLockService doors, params string[] students) =>
-        doors.SaveClass(null, "4a", students, DoorSettings.Default)!;
+    private SchoolClass AddClass(params string[] students) => _rooms.Class("4a", students);
 
     [Fact]
     public void New_panel_is_registered_closed_with_next_free_name()
     {
-        var doors = new DoorLockService(_root);
+        var doors = new DoorLockService(_root, _rooms.Registry);
         var view = doors.Connect("c1", PanelId)!;
 
         Assert.Equal("Panel 1", view.Name);
@@ -34,8 +38,8 @@ public class DoorLockServiceTests : IDisposable
     [Fact]
     public void Deleted_online_panel_comes_back_reset_and_offline_one_returns_on_reconnect()
     {
-        var doors = new DoorLockService(_root);
-        var cls = AddClass(doors, "Anna Nowak");
+        var doors = new DoorLockService(_root, _rooms.Registry);
+        var cls = AddClass("Anna Nowak");
         doors.Connect("c1", PanelId);
         doors.RenamePanel(PanelId, "Sala 12");
         doors.Open(PanelId, cls.Id);
@@ -62,13 +66,13 @@ public class DoorLockServiceTests : IDisposable
     [Fact]
     public void Student_enters_once_and_leaves_absent_list()
     {
-        var doors = new DoorLockService(_root);
+        var doors = new DoorLockService(_root, _rooms.Registry);
         doors.Connect("c1", PanelId);
-        var cls = AddClass(doors, "Anna Nowak", "Jan Kowalski");
+        var cls = AddClass("Anna Nowak", "Jan Kowalski");
         var ania = cls.Students.Single(s => s.Name == "Anna Nowak").Id;
 
         Assert.Equal(DoorEnterStatus.Closed, doors.Enter(PanelId, ania));
-        Assert.True(doors.Open(PanelId, cls.Id));
+        Assert.Equal(DoorOpenStatus.Ok, doors.Open(PanelId, cls.Id));
         Assert.Equal(["Anna N.", "Jan K."], doors.PanelView(PanelId)!.Waiting.Select(s => s.Label));
 
         string? entered = null;
@@ -87,9 +91,9 @@ public class DoorLockServiceTests : IDisposable
     [Fact]
     public void Absent_list_is_surname_first_and_sorted_by_surname()
     {
-        var doors = new DoorLockService(_root);
+        var doors = new DoorLockService(_root, _rooms.Registry);
         doors.Connect("c1", PanelId);
-        var cls = AddClass(doors, "Adam Żak", "Zofia Nowak", "Anna Nowakowska", "Jan Maria Kowalski", "Ola", "Ewa Łoś", "Adam Nowak", "Piotr Lis");
+        var cls = AddClass("Adam Żak", "Zofia Nowak", "Anna Nowakowska", "Jan Maria Kowalski", "Ola", "Ewa Łoś", "Adam Nowak", "Piotr Lis");
         doors.Open(PanelId, cls.Id);
         doors.Enter(PanelId, cls.Students.Single(s => s.Name == "Piotr Lis").Id);
 
@@ -101,13 +105,13 @@ public class DoorLockServiceTests : IDisposable
     public void Attendance_survives_restart_and_close()
     {
         var clock = new LocalClock("2026-12-07 09:10");
-        var doors = new DoorLockService(_root, clock);
+        var doors = new DoorLockService(_root, _rooms.Registry, clock);
         doors.Connect("c1", PanelId);
-        var cls = AddClass(doors, "Anna Nowak");
+        var cls = AddClass("Anna Nowak");
         doors.Open(PanelId, cls.Id);
         doors.Enter(PanelId, cls.Students[0].Id);
 
-        var restarted = new DoorLockService(_root, clock);
+        var restarted = new DoorLockService(_root, _rooms.Registry, clock);
         Assert.Single(restarted.Dashboard().Panels.Single().Present);
         Assert.False(restarted.Dashboard().Panels.Single().Online);
 
@@ -120,13 +124,13 @@ public class DoorLockServiceTests : IDisposable
     [Fact]
     public void Editing_class_keeps_ids_of_remaining_students_and_drops_removed_from_attendance()
     {
-        var doors = new DoorLockService(_root);
+        var doors = new DoorLockService(_root, _rooms.Registry);
         doors.Connect("c1", PanelId);
-        var cls = AddClass(doors, "Anna Nowak", "Jan Kowalski");
+        var cls = AddClass("Anna Nowak", "Jan Kowalski");
         doors.Open(PanelId, cls.Id);
         foreach (var s in cls.Students) doors.Enter(PanelId, s.Id);
 
-        var edited = doors.SaveClass(cls.Id, "4a", ["  anna   nowak ", "Ola Wiśniewska"], DoorSettings.Default)!;
+        var edited = _rooms.Room.Classes.Save(cls.Id, "4a", ["  anna   nowak ", "Ola Wiśniewska"])!;
         Assert.Equal(cls.Students[0].Id, edited.Students[0].Id);
         var panel = doors.Dashboard().Panels.Single();
         Assert.Equal([cls.Students[0].Id], panel.Present.Select(p => p.Id));
@@ -136,9 +140,9 @@ public class DoorLockServiceTests : IDisposable
     [Fact]
     public void Attempts_and_returns_are_reported_only_while_open()
     {
-        var doors = new DoorLockService(_root);
+        var doors = new DoorLockService(_root, _rooms.Registry);
         doors.Connect("c1", PanelId);
-        var cls = AddClass(doors, "Anna Nowak");
+        var cls = AddClass("Anna Nowak");
         var attempts = new List<(bool Ok, string Text)>();
         var returns = 0;
         doors.Attempted += (_, ok, text) => attempts.Add((ok, text));
@@ -161,9 +165,9 @@ public class DoorLockServiceTests : IDisposable
     [Fact]
     public void Current_task_is_shown_while_open_and_cleared_on_close()
     {
-        var doors = new DoorLockService(_root);
+        var doors = new DoorLockService(_root, _rooms.Registry);
         doors.Connect("c1", PanelId);
-        var cls = AddClass(doors, "Anna Nowak");
+        var cls = AddClass("Anna Nowak");
         DoorTask? shown = null;
         doors.TaskShown += (_, task) => shown = task;
 
@@ -181,9 +185,9 @@ public class DoorLockServiceTests : IDisposable
     [Fact]
     public void New_task_can_be_requested_only_for_open_panel()
     {
-        var doors = new DoorLockService(_root);
+        var doors = new DoorLockService(_root, _rooms.Registry);
         doors.Connect("c1", PanelId);
-        var cls = AddClass(doors, "Anna Nowak");
+        var cls = AddClass("Anna Nowak");
         var requested = new List<string>();
         doors.NewTaskRequested += requested.Add;
 
@@ -197,9 +201,9 @@ public class DoorLockServiceTests : IDisposable
     [Fact]
     public void Message_stays_through_open_close_and_restart_until_cleared()
     {
-        var doors = new DoorLockService(_root);
+        var doors = new DoorLockService(_root, _rooms.Registry);
         doors.Connect("c1", PanelId);
-        var cls = AddClass(doors, "Anna Nowak");
+        var cls = AddClass("Anna Nowak");
         var changed = 0;
         doors.PanelChanged += _ => changed++;
 
@@ -213,9 +217,9 @@ public class DoorLockServiceTests : IDisposable
         Assert.Equal("Dzisiaj mamy Dzień Matki!", doors.PanelView(PanelId)!.Message);
         Assert.Equal("Dzisiaj mamy Dzień Matki!", doors.Dashboard().Panels.Single().Message);
         doors.Close(PanelId);
-        doors.DeleteClass(cls.Id);
+        _rooms.Room.Classes.Delete(cls.Id);
 
-        var restarted = new DoorLockService(_root);
+        var restarted = new DoorLockService(_root, _rooms.Registry);
         Assert.Equal("Dzisiaj mamy Dzień Matki!", restarted.Connect("c2", PanelId)!.Message);
 
         Assert.True(restarted.SetMessage(PanelId, "   "));
@@ -232,7 +236,7 @@ public class DoorLockServiceTests : IDisposable
         Assert.Throws<ArgumentException>(() => DoorLockService.CleanMessage(new string('a', DoorLockService.MaxMessageLength + 1)));
         Assert.NotNull(DoorLockService.CleanMessage(new string('a', DoorLockService.MaxMessageLength)));
 
-        var doors = new DoorLockService(_root);
+        var doors = new DoorLockService(_root, _rooms.Registry);
         doors.Connect("c1", PanelId);
         doors.SetMessage(PanelId, "Dzień Matki");
         Assert.Throws<ArgumentException>(() => doors.SetMessage(PanelId, new string('a', 500)));
@@ -247,7 +251,7 @@ public class DoorLockServiceTests : IDisposable
     [Fact]
     public void Notice_with_title_text_and_image_is_set_and_cleared_as_a_whole()
     {
-        var doors = new DoorLockService(_root);
+        var doors = new DoorLockService(_root, _rooms.Registry);
         doors.Connect("c1", PanelId);
 
         Assert.True(doors.SetMessage(PanelId, " Dzień  Matki \n\n z 4a", "Apel o 10:00", new DoorImageUpload(Png), false));
@@ -279,7 +283,7 @@ public class DoorLockServiceTests : IDisposable
         Assert.Equal([second], Directory.GetFiles(ImagesDir).Select(Path.GetFileName));
 
         // Po restarcie obrazek zostaje; wszystko puste kasuje komunikat.
-        var restarted = new DoorLockService(_root);
+        var restarted = new DoorLockService(_root, _rooms.Registry);
         Assert.Equal(second, restarted.PanelView(PanelId)!.Image);
         Assert.True(restarted.SetMessage(PanelId, " ", "", null, false));
         var cleared = restarted.PanelView(PanelId)!;
@@ -290,7 +294,7 @@ public class DoorLockServiceTests : IDisposable
     [Fact]
     public void Notice_rejects_bad_image_or_title_and_keeps_the_old_one()
     {
-        var doors = new DoorLockService(_root);
+        var doors = new DoorLockService(_root, _rooms.Registry);
         doors.Connect("c1", PanelId);
         doors.SetMessage(PanelId, "Stary", null, new DoorImageUpload(Png), false);
         var image = doors.PanelView(PanelId)!.Image;
@@ -313,12 +317,12 @@ public class DoorLockServiceTests : IDisposable
     [Fact]
     public void Deleting_panel_removes_its_image_and_orphans_are_cleaned_on_start()
     {
-        var doors = new DoorLockService(_root);
+        var doors = new DoorLockService(_root, _rooms.Registry);
         doors.Connect("c1", PanelId);
         doors.SetMessage(PanelId, null, null, new DoorImageUpload(Png), false);
         File.WriteAllBytes(Path.Combine(ImagesDir, "sierota.png"), Png);
 
-        _ = new DoorLockService(_root);
+        _ = new DoorLockService(_root, _rooms.Registry);
         Assert.Single(Directory.GetFiles(ImagesDir));
 
         doors.DeletePanel(PanelId);
@@ -328,35 +332,36 @@ public class DoorLockServiceTests : IDisposable
     [Fact]
     public void Deleting_open_class_closes_the_door()
     {
-        var doors = new DoorLockService(_root);
+        var doors = new DoorLockService(_root, _rooms.Registry);
         doors.Connect("c1", PanelId);
-        var cls = AddClass(doors, "Anna Nowak");
+        var cls = AddClass("Anna Nowak");
         doors.Open(PanelId, cls.Id);
 
-        Assert.True(doors.DeleteClass(cls.Id));
+        Assert.True(_rooms.Room.Classes.Delete(cls.Id));
         Assert.False(doors.PanelView(PanelId)!.Open);
     }
 
     [Fact]
     public void Invalid_settings_are_rejected()
     {
-        var doors = new DoorLockService(_root);
-        Assert.Throws<ArgumentException>(() => doors.SaveClass(null, "4a", [], new DoorSettings([], 100, false, false)));
-        Assert.Throws<ArgumentException>(() => doors.SaveClass(null, "4a", [], new DoorSettings(["add"], 5, false, false)));
-        Assert.Throws<ArgumentException>(() => doors.SaveClass(null, " ", [], DoorSettings.Default));
-        var saved = doors.SaveClass(null, "4a", [], new DoorSettings(["time", "nieznany", "add"], 20, true, true))!;
-        Assert.Equal(["add", "time"], saved.Settings.Topics);
+        var doors = new DoorLockService(_root, _rooms.Registry);
+        var cls = AddClass();
+        Assert.Throws<ArgumentException>(() => doors.SetSettings(cls.Id, new DoorSettings([], 100, false, false)));
+        Assert.Throws<ArgumentException>(() => doors.SetSettings(cls.Id, new DoorSettings(["add"], 5, false, false)));
+        Assert.Equal(DoorSettings.Default, doors.SettingsOf(cls.Id));
+        Assert.Equal(["add", "time"], doors.SetSettings(cls.Id, new DoorSettings(["time", "nieznany", "add"], 20, true, true))!.Topics);
+        Assert.Null(doors.SetSettings("obca", DoorSettings.Default));
     }
 
     [Fact]
     public void Labels_are_extended_until_unique()
     {
-        var students = new List<DoorStudent>
+        var students = new List<ClassStudent>
         {
             new("1", "Anna Kowalska"), new("2", "Anna Krawczyk"), new("3", "Jan Nowak"), new("4", "Ola"),
             new("5", "Piotr Lis"), new("6", "Piotr Lis"), new("7", "Jan Maria Wójcik"),
         };
-        var labels = DoorLockService.Labels(students);
+        var labels = StudentNames.Labels(students);
         Assert.Equal("Anna Ko.", labels["1"]);
         Assert.Equal("Anna Kr.", labels["2"]);
         Assert.Equal("Jan N.", labels["3"]);
@@ -371,12 +376,12 @@ public class DoorLockServiceTests : IDisposable
     private const int Fast = 1_000;  // szybciej niż FastAttemptMs – zgadywanie
     private const int Slow = 8_000;  // po namyśle – niewiedza, nie zgadywanie
 
-    private (DoorLockService Doors, ManualClock Clock, DoorClass Class) OpenDoor()
+    private (DoorLockService Doors, ManualClock Clock, SchoolClass Class) OpenDoor()
     {
         var clock = new ManualClock { Now = new DateTimeOffset(2026, 12, 16, 8, 0, 0, TimeSpan.Zero) };
-        var doors = new DoorLockService(_root, clock);
+        var doors = new DoorLockService(_root, _rooms.Registry, clock);
         doors.Connect("c1", PanelId);
-        var cls = AddClass(doors, "Anna Nowak", "Tomek Lis");
+        var cls = AddClass("Anna Nowak", "Tomek Lis");
         doors.Open(PanelId, cls.Id);
         return (doors, clock, cls);
     }

@@ -6,6 +6,7 @@
 // lekcji/przerwy ze wspólnego schematu Dzwonka; dotknięcie albo próba wraca do poprzedniego widoku.
 // Sygnał przed końcem lekcji gra w każdym widoku (ustawienia osobne od Dzwonka, na serwerze).
 import { pad, fmtHM, fmtLeft, fmtDuration, defaultLessons, fetchLessons, stateAt, SOUNDS, playSound, audioReady, unlockAudio, createSignal } from "./bell-core.js";
+import { fillClassSelect, byRoom } from "./class-select.js";
 
 const PANEL_KEY = "teacherHelp.doorMonitorPanel";
 const DENIED_MS = 5000;
@@ -236,16 +237,15 @@ function renderClosed(panel) {
       : "Panel przy drzwiach pokazuje „Zamek nieczynny”.";
   const cls = $("class-select");
   const keep = cls.value;
-  cls.replaceChildren(...dashboard.classes.map(c => el("option", { value: c.id, textContent: `${c.name} (${c.students})` })));
   // Podpowiadamy klasę z ostatniej dzisiejszej sesji (raz po zamknięciu), żeby łatwo do niej wrócić.
   const last = `${panel?.id}:${panel?.lastClassId}`;
   const suggest = panel?.lastClassId && suggested !== last ? panel.lastClassId : keep;
   suggested = last;
-  if (dashboard.classes.some(c => c.id === suggest)) cls.value = suggest;
+  fillClassSelect(cls, byRoom(dashboard.classes), { value: suggest });
   const can = !!panel && dashboard.classes.length > 0;
   cls.classList.toggle("hidden", !can);
   $("open").classList.toggle("hidden", !can);
-  if (panel && !dashboard.classes.length) $("closed-hint").textContent = "Najpierw dodaj klasę w panelu nauczyciela (Zamek szyfrowy → Klasy).";
+  if (panel && !dashboard.classes.length) $("closed-hint").textContent = "Najpierw dodaj klasę w panelu nauczyciela (Lekcja → pokój → Klasy).";
 }
 
 function setStatus(kind, big, name, text, ms) {

@@ -18,9 +18,9 @@ public sealed record SelfStudentView(string State, string? SessionId, string? Cl
 
 public sealed record SelfAssessmentRow(string StudentId, string Name, int Grade, string Reason);
 
-/// <summary>Wyniki jednej sesji dla nauczyciela. Missing – obecni, którzy jeszcze nie wysłali. Obie listy wg nazwiska.</summary>
+/// <summary>Wyniki jednej sesji dla nauczyciela. Missing – obecni, którzy jeszcze nie wysłali. Obie listy wg nazwiska. Room, RoomName – pokój klasy (null – nie wskazano albo usunięty).</summary>
 public sealed record SelfSessionView(string Id, string ClassName, int? Lesson, string PanelName, bool Active,
-    IReadOnlyList<SelfAssessmentRow> Sent, IReadOnlyList<string> Missing);
+    IReadOnlyList<SelfAssessmentRow> Sent, IReadOnlyList<string> Missing, string? Room = null, string? RoomName = null);
 
 /// <summary>Sessions – dzisiejsze sesje zamka od najnowszej.</summary>
 public sealed record SelfDashboard(IReadOnlyList<SelfSessionView> Sessions, IReadOnlyList<string> Descriptions);
@@ -59,7 +59,7 @@ public sealed partial class DoorLockService
             if (!_sessions.TryGetValue(sessionId, out var s)) return false;
             if (_self.ActiveSessionId == sessionId) return true;
             if (ActiveSelf is { } other)
-                throw new ArgumentException($"Trwa samoocena klasy {other.ClassName} – najpierw ją zakończ.");
+                throw new ArgumentException($"Trwa samoocena klasy {other.ClassName}{(_directory.RoomName(other.Room) is { } room ? $" (pokój {room})" : "")} – najpierw ją zakończ.");
             if (s.Date != Today) throw new ArgumentException("Samoocenę można rozpocząć tylko w dzisiejszej sesji.");
             if (s.Present.Count == 0) throw new ArgumentException("Nikt nie jest zaznaczony jako obecny.");
             SaveSelf(_self with { ActiveSessionId = sessionId });
@@ -86,7 +86,7 @@ public sealed partial class DoorLockService
         {
             if (ActiveSelf is not { } s) return new SelfStudentView("waiting", null, null, [], []);
             if (AssessmentsOf(s).Any(a => a.BrowserId == browserId)) return new SelfStudentView("sent", s.Id, s.ClassName, [], []);
-            var labels = Labels(s.Students);
+            var labels = StudentNames.Labels(s.Students);
             var waiting = s.Students.Where(x => s.Present.Contains(x.Id) && !HasAssessment(s, x.Id))
                 .Select(x => new DoorPanelStudent(x.Id, labels[x.Id])).OrderBy(x => x.Label, Polish).ToList();
             return new SelfStudentView("open", s.Id, s.ClassName, waiting, _self.Descriptions);
@@ -108,7 +108,7 @@ public sealed partial class DoorLockService
             if (s.Students.FirstOrDefault(x => x.Id == studentId) is not { } student || !s.Present.Contains(student.Id))
                 return SelfSubmitStatus.UnknownStudent;
             if (HasAssessment(s, student.Id)) return SelfSubmitStatus.StudentAlreadySent;
-            var entry = new SelfAssessment(student.Id, SurnameFirst(student.Name), grade, text, browserId!, Now);
+            var entry = new SelfAssessment(student.Id, StudentNames.SurnameFirst(student.Name), grade, text, browserId!, Now);
             SaveSession(s with { Assessments = [.. AssessmentsOf(s), entry] });
         }
         SelfAssessmentChanged?.Invoke();
@@ -157,7 +157,8 @@ public sealed partial class DoorLockService
 
     private SelfSessionView SelfView(DoorSession s) => new(s.Id, s.ClassName, s.Lesson, s.PanelName, _self.ActiveSessionId == s.Id,
         AssessmentsOf(s).OrderBy(a => a.Name, Polish).Select(a => new SelfAssessmentRow(a.StudentId, a.Name, a.Grade, a.Reason)).ToList(),
-        BySurname(s.Students).Where(x => s.Present.Contains(x.Id) && !HasAssessment(s, x.Id)).Select(x => SurnameFirst(x.Name)).ToList());
+        BySurname(s.Students).Where(x => s.Present.Contains(x.Id) && !HasAssessment(s, x.Id)).Select(x => StudentNames.SurnameFirst(x.Name)).ToList(),
+        _directory.RoomName(s.Room) is null ? null : s.Room, _directory.RoomName(s.Room));
 
     private void SaveSelf(SelfAssessmentState state)
     {

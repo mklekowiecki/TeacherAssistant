@@ -2,31 +2,20 @@ using TeacherHelp.Session;
 
 namespace TeacherHelp.Endpoints;
 
-public sealed record DoorClassRequest(string? Name, List<string?>? Students, DoorSettings? Settings);
 public sealed record DoorPanelRequest(string? Name);
-public sealed record DoorOpenRequest(string? ClassId);
+/// <summary>TakeOver: nauczyciel potwierdził przejęcie tabletu otwartego dla klasy z innego pokoju.</summary>
+public sealed record DoorOpenRequest(string? ClassId, bool TakeOver = false);
 public sealed record DoorMessageRequest(string? Text);
 
 /// <summary>
-/// „Zamek szyfrowy” – pilot nauczyciela (za hasłem): klasy z listami uczniów i ustawieniami zadań,
-/// panele przy drzwiach (nazwa, otwarcie wejścia dla klasy, zamknięcie) i ręczna poprawka obecności.
+/// „Zamek szyfrowy” – pilot nauczyciela (za hasłem). Panele przy drzwiach (nazwa, otwarcie wejścia dla klasy, zamknięcie, ręczna
+/// poprawka obecności) są wspólne; zadania na tablet i historia obecności należą do pokoju.
 /// </summary>
 internal static class DoorEndpoints
 {
     public static IEndpointRouteBuilder MapDoorEndpoints(this IEndpointRouteBuilder secured)
     {
         var door = secured.MapGroup("/door");
-
-        var classes = door.MapGroup("/classes");
-        classes.MapGet("", (DoorLockService doors) => Results.Ok(doors.Classes()));
-        classes.MapGet("/{id}", (string id, DoorLockService doors) =>
-            doors.GetClass(id) is { } c ? Results.Ok(c) : Results.NotFound());
-        classes.MapPost("", (DoorClassRequest body, DoorLockService doors) =>
-            Save(() => doors.SaveClass(null, body.Name, body.Students, body.Settings)));
-        classes.MapPut("/{id}", (string id, DoorClassRequest body, DoorLockService doors) =>
-            Save(() => doors.SaveClass(id, body.Name, body.Students, body.Settings)));
-        classes.MapDelete("/{id}", (string id, DoorLockService doors) =>
-            doors.DeleteClass(id) ? Results.NoContent() : Results.NotFound());
 
         var panels = door.MapGroup("/panels");
         panels.MapPut("/{id}", (string id, DoorPanelRequest body, DoorLockService doors) =>
@@ -63,8 +52,13 @@ internal static class DoorEndpoints
         });
         panels.MapDelete("/{id}", (string id, DoorLockService doors) =>
             doors.DeletePanel(id) ? Results.NoContent() : Results.NotFound());
-        panels.MapPost("/{id}/open", (string id, DoorOpenRequest body, DoorLockService doors) =>
-            body.ClassId is { } classId && doors.Open(id, classId) ? Results.NoContent() : Results.NotFound());
+        // Pokój wynika z klasy. 409 – tablet jest zajęty przez inny pokój (panel pyta wtedy o przejęcie).
+        panels.MapPost("/{id}/open", (string id, DoorOpenRequest body, DoorLockService doors) => doors.Open(id, body.ClassId ?? "", body.TakeOver) switch
+        {
+            DoorOpenStatus.Ok => Results.NoContent(),
+            DoorOpenStatus.Busy => Results.Conflict("Ten tablet jest teraz otwarty dla klasy z innego pokoju."),
+            _ => Results.NotFound("Nie ma już tego tabletu albo klasy."),
+        });
         panels.MapPost("/{id}/close", (string id, DoorLockService doors) =>
             doors.Close(id) ? Results.NoContent() : Results.NotFound());
         panels.MapPost("/{id}/new-task", (string id, DoorLockService doors) =>
@@ -77,23 +71,46 @@ internal static class DoorEndpoints
         panels.MapDelete("/{id}/present/{studentId}", (string id, string studentId, DoorLockService doors) =>
             doors.Unmark(id, studentId) ? Results.NoContent() : Results.NotFound());
 
+        return secured;
+    }
+
+    /// <summary>W grupie pokoju (<c>/rooms/{room}/door</c>): zadania na tablet jego klas i historia obecności.</summary>
+    public static IEndpointRouteBuilder MapRoomDoorEndpoints(this IEndpointRouteBuilder roomApi)
+    {
+        var door = roomApi.MapGroup("/door");
+
+        door.MapPut("/classes/{id}/settings", (string id, DoorSettings body, Room room, DoorLockService doors) =>
+        {
+            try { return room.Classes.Get(id) is not null && doors.SetSettings(id, body) is { } s ? Results.Ok(s) : Results.NotFound("Nie ma już takiej klasy w tym pokoju."); }
+            catch (ArgumentException e) { return Results.BadRequest(e.Message); }
+        });
+
         // Historia: sesje (klasa + data + lekcja) z listą obecnych i nieobecnych, do uzupełnienia dziennika.
         var sessions = door.MapGroup("/sessions");
-        sessions.MapGet("", (DoorLockService doors) => Results.Ok(doors.Sessions()));
-        sessions.MapGet("/{id}", (string id, DoorLockService doors) =>
+        sessions.MapGet("", (Room room, DoorLockService doors) => Results.Ok(doors.Sessions(room.Code)));
+        // Sesja z innego pokoju jest tu nieznana.
+        var session = sessions.MapGroup("/{id}").AddEndpointFilter(async (context, next) =>
+        {
+            var services = context.HttpContext.RequestServices;
+            var values = context.HttpContext.Request.RouteValues;
+            var room = services.GetRequiredService<RoomRegistry>().Get(values["room"] as string);
+            return room is not null && services.GetRequiredService<DoorLockService>().RoomOfSession(values["id"] as string ?? "") == room.Code
+                ? await next(context) : Results.NotFound("Nie ma takiej sesji w tym pokoju.");
+        });
+        session.MapGet("", (string id, DoorLockService doors) =>
             doors.Session(id) is { } s ? Results.Ok(s) : Results.NotFound());
-        sessions.MapDelete("/{id}", (string id, DoorLockService doors) => doors.DeleteSession(id) switch
+        session.MapDelete("", (string id, DoorLockService doors) => doors.DeleteSession(id) switch
         {
             DoorSessionDelete.Ok => Results.NoContent(),
             DoorSessionDelete.Open => Results.BadRequest("Ta sesja trwa – najpierw zamknij wejście."),
             _ => Results.NotFound(),
         });
-        sessions.MapPost("/{id}/present/{studentId}", (string id, string studentId, DoorLockService doors) =>
+        session.MapPost("/present/{studentId}", (string id, string studentId, DoorLockService doors) =>
             doors.SetPresent(id, studentId, true) ? Results.NoContent() : Results.NotFound());
-        sessions.MapDelete("/{id}/present/{studentId}", (string id, string studentId, DoorLockService doors) =>
+        session.MapDelete("/present/{studentId}", (string id, string studentId, DoorLockService doors) =>
             doors.SetPresent(id, studentId, false) ? Results.NoContent() : Results.NotFound());
 
-        return secured;
+        return roomApi;
     }
 
     /// <summary>
@@ -110,11 +127,5 @@ internal static class DoorEndpoints
             return Results.File(image.Path, image.ContentType);
         });
         return app;
-    }
-
-    private static IResult Save(Func<DoorClass?> save)
-    {
-        try { return save() is { } c ? Results.Ok(c) : Results.NotFound(); }
-        catch (ArgumentException e) { return Results.BadRequest(e.Message); }
     }
 }

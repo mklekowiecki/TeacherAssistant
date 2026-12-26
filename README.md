@@ -163,7 +163,8 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   od niego zależą link dla uczniów i katalog zapisów; nazwę można zmieniać i nie musi być unikalna.
 - Wejście do pokoju z trwającą lekcją pyta „Na pewno wejść?” – chyba że ta przeglądarka była ostatnio w tym pokoju.
   Adres panelu: `#lekcja` (lista pokoi), `#lekcja/<kod>` (pokój).
-- Usunięcie pokoju to tylko status `deleted` w pliku; pokoju z trwającą lekcją nie da się usunąć. Przywraca administrator:
+- Usunięcie pokoju to tylko status `deleted` w pliku; pokoju z trwającą lekcją nie da się usunąć. Razem z pokojem znikają z widoku
+  jego klasy (otwarte dla nich wejścia Zamka się zamykają), ale wszystko zostaje na dysku. Przywraca administrator:
   `"status": "active"` w `pokoje.json` i restart serwera.
 - Lista pokoi leży w `<katalog zapisów>/pokoje.json`, zapisy pokoju w `<katalog zapisów>/pokoje/<kod>/`.
   Uszkodzony `pokoje.json` zatrzymuje start serwera (zamiast nadpisania pustą listą).
@@ -176,8 +177,8 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 
 **Sesja**
 - Nauczyciel loguje się hasłem i rozpoczyna lekcję, podając **klasę** (np. `7b`), **temat** i liczbę zadań – powstają zadania 1…N.
-- Klasę można wybrać z **listy klas Zamka szyfrowego** (z uczniami) albo wpisać samą nazwę („Bez listy”, domyślnie) – patrz
-  „Lista klasy z Zamka”. Tak samo przy lekcji z szablonu.
+- Klasę można wybrać z **listy klas pokoju** (z uczniami) albo wpisać samą nazwę („Bez listy”, domyślnie) – patrz
+  „Klasy w pokoju”. Tak samo przy lekcji z szablonu.
 - W trakcie sesji można dopisywać kolejne zadania (z opcjonalnym tytułem). Kliknięcie kafelka zadania
   albo nagłówka kolumny otwiera **panel zadania**: tytuł i **treść dla ucznia** w edytorze z paskiem
   (pogrubienie, kursywa, podkreślenie, nagłówek, listy, link, obrazek, „Wyczyść”).
@@ -252,26 +253,33 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 - W trakcie lekcji pliki leżą w katalogu roboczym (`%TEMP%/TeacherHelp/files`, czyszczony po zakończeniu lekcji
   i przy starcie serwera); autozapis kopiuje je do `pliki/` zapisu, a wczytanie zapisu – z powrotem.
 
-**Lista klasy z Zamka** (szczegóły: `docs/lista-klasy-w-lekcji.md`)
-- Lista klas jest wspólna z Zamkiem szyfrowym, Samooceną i mBot2; dodaje się je i zmienia w Zamku (`#zamek/klasa/<id>`).
+**Klasy w pokoju** (szczegóły: `docs/klasy-w-pokoju.md`, `docs/lista-klasy-w-lekcji.md`)
+- Klasa to nazwa i lista uczniów. Należy do **pokoju** i zmienia się ją tylko tam: `#lekcja/<kod>/klasy` (przyciski na pasku pokoju
+  albo menu „⋯” lekcji). Listę wkleja się po jednym uczniu w wierszu; przycisk zamienia „Nazwisko Imię” → „Imię Nazwisko”.
+- Kto potrzebuje tej samej 7b, tworzy ją u siebie – listy w dwóch pokojach nic o sobie nie wiedzą.
+- W pokoju (nowa lekcja, Nagrody, Zamek) widać tylko jego klasy. Poza pokojem (mBot2, monitor Zamka) lista jest podzielona na pokoje.
+- **Klasy ze starszej wersji** (jedna lista w `zamek/klasy.json`) przechodzą do pokoju same, gdy jest dokładnie jeden. Przy kilku
+  nauczyciel wskazuje pokój w karcie „Klasy bez pokoju” nad listą pokoi; bez żadnego czekają na pierwszy. Grupy, nagrody, linki
+  i historia obecności zostają przy klasie. Kopia sprzed zmiany: `zamek/klasy-kopia.json`.
+- Zapis: `<katalog zapisów>/pokoje/<kod>/klasy.json`. Uszkodzony plik wyłącza klasy pokoju do czasu naprawy, serwer go nie nadpisuje.
 - Cała klasa jest od razu w tabeli i w procentach, a uczniowie wybierają siebie z listy. Kto tego jeszcze nie zrobił, ma w tabeli
   „Jeszcze nie wszedł”, a kto był i zamknął stronę – „Rozłączony”. Wejść przez drzwi Lekcja nie sprawdza.
-- Uczeń dopisany do klasy w Zamku od razu pojawia się w trwającej lekcji (także we wczytanym zapisie). Lekcja nikogo sama nie usuwa:
+- Uczeń dopisany do klasy od razu pojawia się w trwającej lekcji (także we wczytanym zapisie). Lekcja nikogo sama nie usuwa:
   po poprawieniu literówki widać obie wersje nazwiska, zbędną usuwa nauczyciel. Usunięty z lekcji nie wraca.
 - Grupy A/B/C ustawione w takiej lekcji pamięta **pokój**, osobno dla każdej klasy (`<katalog zapisów>/pokoje/<kod>/grupy.json`) –
   następna lekcja z tą klasą od nich zaczyna. Uczeń bez zapamiętanej grupy zaczyna bez grupy.
-- Usunięcie klasy w Zamku nie rusza trwającej lekcji ani zapisów – zostaje w nich lista, którą już mają.
+- Usunięcie klasy nie rusza trwającej lekcji ani zapisów – zostaje w nich lista, którą już mają.
 
 **Nagrody** (szczegóły: `docs/nagrody-w-lekcji.md`)
-- Nauczyciel przyznaje je uznaniowo uczniom klas z Zamka: w lekcji z menu „⋯” ucznia, poza lekcją na stronie „Nagrody” w pokoju
+- Nauczyciel przyznaje je uznaniowo uczniom klas pokoju: w lekcji z menu „⋯” ucznia, poza lekcją na stronie „Nagrody” w pokoju
   (`#lekcja/<kod>/nagrody`). Można dopisać, za co. Program niczego nie liczy ani nie przyznaje sam.
 - Katalog (tytuł i emoji albo własny obrazek) należy do pokoju. Tę samą nagrodę można dostać wiele razy – każda ma swoją datę.
 - Nową nagrodę widzi tylko nagrodzony uczeń, a wszystkie swoje – w ramce „Moje nagrody” na tablicy misji.
 - Poza lekcją uczniowie oglądają nagrody z linku klasy, który tworzy nauczyciel. **Kto ma link, zobaczy nagrody i opisy każdego
   ucznia tej klasy** (nazwiska skrócone: „Ania K.”). „Zmień link” unieważnia poprzedni.
-- Po poprawieniu nazwiska w Zamku odznaki czekają na stronie „Nagrody” w „Bez ucznia na liście” – trzeba je przenieść ręcznie.
+- Po poprawieniu nazwiska na liście klasy odznaki czekają na stronie „Nagrody” w „Bez ucznia na liście” – trzeba je przenieść ręcznie.
 - Zapis: `<katalog zapisów>/pokoje/<kod>/nagrody.json` i obrazki w `.nagrody/` – osobno od lekcji, więc usunięcie lekcji ich nie kasuje.
-  Do kopii zapasowej potrzebny jest też `zapisy/zamek/klasy.json`: odznaki są przypisane do uczniów z tej listy.
+  Do kopii zapasowej potrzebny jest też `klasy.json` z tego samego katalogu: odznaki są przypisane do uczniów z tej listy.
 
 **Grupy A/B/C i lista klasy z pliku**
 - W trakcie sesji nauczyciel może też wczytać listę klasy („Lista klasy i grupy”): CSV z dwiema kolumnami
@@ -530,10 +538,13 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   z kodem (4 znaki widoczne na tablecie) i stanem „aktywny / rozłączony”. Nauczyciel nadaje mu nazwę (np. „Sala 12”).
   Panel w sieci jest zawsze na liście: usunięcie połączonego tabletu tylko go resetuje (wraca jako nowy „Panel N”,
   zamknięty, bez nazwy i komunikatu), a rozłączony znika do czasu, aż tablet znów się połączy.
-- Pilot (`#zamek`, hub `/hubs/door-teacher`): wybór klasy i „Otwórz wejście”, zielony komunikat „✓ Anna N. otworzył(a) drzwi”,
+- Tablet jest **wspólny** dla wszystkich pokoi: pokój wynika z klasy, dla której ktoś otworzył wejście. Kafelek „Zamek szyfrowy”
+  (`#zamek`, hub `/hubs/door-teacher`) pokazuje same tablety: nazwę, stan, komunikat, usuwanie i dla kogo są otwarte.
+- Pilot jest w pokoju (`#lekcja/<kod>/zamek`): wybór klasy tego pokoju i „Otwórz wejście”, zielony komunikat „✓ Anna N. otworzył(a) drzwi”,
   listy nieobecnych („Nazwisko Imię”, alfabetycznie wg nazwiska) i obecnych (kliknięcie imienia poprawia obecność ręcznie), „Zamknij wejście” blokuje tylko drzwi – obecność zostaje w sesji.
-  Klasy (`#zamek/klasa/<id>`): lista uczniów wklejona po jednym w wierszu (przycisk zamienia „Nazwisko Imię” → „Imię Nazwisko”),
-  ustawienia zadań i podgląd przykładowych zadań.
+  Tablet otwarty dla innego pokoju jest „Zajęty: 7b, pokój …”; można go przejąć po potwierdzeniu, a obecność zostaje w historii tamtego pokoju.
+- Zadania na tablet ustawia się w Zamku pokoju, osobno dla każdej klasy, z podglądem przykładowych zadań. Nowa klasa ma dodawanie
+  i odejmowanie do 100, więc wejście można otworzyć od razu.
 - Komunikat na panelu (przycisk „📢 Komunikat na panelu” na karcie panelu, `PUT /api/teacher/door/panels/<id>/message`):
   tytuł, tekst i obrazek, ustawiane razem w jednym oknie z podglądem ekranu panelu. Przy zamkniętym wejściu komunikat staje się
   głównym napisem („Zamek nieczynny” maleje do małej linijki), przy otwartym jest schowany. Układ (`zamek-komunikat.js/.css`,
@@ -565,12 +576,12 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   i dzień. Ponowne otwarcie tej samej klasy na tej samej lekcji przywraca listę, także gdy w międzyczasie otwarta była inna
   klasa. Dopóki wejście jest otwarte, sesja trwa mimo dzwonka; zmiana daty kończy ją i zamyka wejście. Datę i godzinę podaje
   zegar serwera, więc musi mieć ustawioną polską strefę czasową.
-- Historia (`#zamek/historia`, tylko panel nauczyciela): sesje od najnowszej, w każdej nieobecni i obecni („Nazwisko Imię”,
+- Historia (`#lekcja/<kod>/zamek/historia`, tylko panel nauczyciela): sesje klas tego pokoju od najnowszej, w każdej nieobecni i obecni („Nazwisko Imię”,
   alfabetycznie wg nazwiska), kopiowanie nieobecnych do dziennika, ręczna zmiana obecności i usuwanie sesji. Bez godzin wejścia
   i prób. Sesja pamięta skład klasy z dnia lekcji. Sesje, w których nikt nie wszedł, nie są pokazywane (znikają następnego dnia),
   a historia roku szkolnego kasuje się 31 sierpnia. Sesje są w `zapisy/zamek/sesje/<id>.json` (`Session/DoorSessions.cs`).
-- Zapis: `zapisy/zamek/klasy.json` i `zapisy/zamek/panele.json` (`Session/DoorLockService.cs`) – klasy, panele i obecność
-  przetrwają restart serwera. Panel dostaje tylko skrócone imiona („Anna N.”, przy powtórkach „Anna Ko.”).
+- Zapis: `zapisy/zamek/panele.json` i `zapisy/zamek/zadania.json` (`Session/DoorLockService.cs`) – panele, zadania klas i obecność
+  przetrwają restart serwera. Listy uczniów są w pokojach. Panel dostaje tylko skrócone imiona („Anna N.”, przy powtórkach „Anna Ko.”).
 
 **Samoocena (powiązana z Zamkiem)**
 - Uczniowie na własnych urządzeniach otwierają `/samoocena` (pliki `samoocena.html`, `samoocena.js`): wybierają siebie z listy
@@ -579,7 +590,7 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   Nauczyciel może cofnąć wpis – imię i przeglądarka znów są wolne.
 - Panel (`#samoocena`, `teacher-self.js`): „Rozpocznij samoocenę” / „Zakończ” przy dzisiejszych sesjach, także po zamknięciu drzwi
   i po dzwonku. Naraz trwa jedna; zakończoną można wznowić tego samego dnia, a zmiana daty kończy ją sama.
-- Wyniki są domyślnie ukryte (panel bywa na rzutniku) – widać tylko licznik, reszta po „Pokaż wyniki”. Poprzednie dni: historia Zamka.
+- Wyniki są domyślnie ukryte (panel bywa na rzutniku) – widać tylko licznik, reszta po „Pokaż wyniki”. Przy sesji jest nazwa pokoju. Poprzednie dni: historia Zamka w pokoju klasy.
 - Opisy ocen są jedne dla wszystkich klas, edytowane w panelu (domyślnie nazwy ocen szkolnych).
 - Strona ucznia działa bez hasła: skrócone imiona obecnych widzi każdy, kto zna adres, ale tylko gdy samoocena trwa.
 - Zapis: wpisy w pliku sesji `zapisy/zamek/sesje/<id>.json` (znikają razem z sesją, historia kasuje się 31 sierpnia), opisy
@@ -631,8 +642,9 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   `Session/LessonAutoSaver.cs` (autozapis po zmianach i przy zakończeniu lekcji).
 - `Session/FileStorage.cs` – zawartość udostępnionych plików na dysku (metadane trzyma `SessionService`).
 - `Session/RoomRegistry.cs` – pokoje lekcji (`pokoje.json`); każdy `Room` ma własne `SessionService`, `LessonStore`,
-  `FileStorage`, `LessonAutoSaver` i `ClassGroups` (grupy zapamiętane dla klas). Zmiana klasy w Zamku (`DoorLockService.ClassChanged`)
-  trafia przez rejestr do trwających lekcji. `Session/RoomRouteConstraint.cs` – trasa `{room:room}` pasuje tylko do istniejącego pokoju.
+  `FileStorage`, `LessonAutoSaver`, `RoomClasses` (klasy pokoju), `ClassGroups` (grupy zapamiętane dla klas) i `ClassAwards`.
+  Zmiana klasy trafia przez rejestr do trwającej lekcji. Zamek i mBot2 są wspólne dla serwera, więc pytają rejestr o klasę po id
+  (`Session/ClassDirectory.cs`). `Session/UnassignedClasses.cs` przenosi klasy ze starszej wersji do pokoi. `Session/RoomRouteConstraint.cs` – trasa `{room:room}` pasuje tylko do istniejącego pokoju.
 - `Hubs/StudentHub.cs` – uczeń: `GetRooms` (pokoje z lekcją), `GetView(pokój, token)`, `Join(pokój, imię, nazwisko)`,
   `Claim(pokój, id)` (powrót do sesji), `Submit(pokój, …)`, `Withdraw(pokój, …)`.
 - `Hubs/TeacherHub.cs` – nauczyciel (wymaga logowania): `GetRooms`, `GetDashboard(pokój)` (połączenie obserwuje jeden pokój),
@@ -665,7 +677,15 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 | POST   | `/api/teacher/rooms` `{name}` | nowy pokój (serwer losuje kod) |
 | PUT    | `/api/teacher/rooms/{kod}` `{name}` | zmiana nazwy pokoju |
 | DELETE | `/api/teacher/rooms/{kod}` | usunięcie pokoju (status w `pokoje.json`; 409, gdy trwa lekcja) |
-| POST   | `/api/teacher/rooms/{kod}/session/start` `{taskCount, className, classId, topic, overwrite}` | nowa lekcja; `classId` – klasa z Zamka zamiast `className` (409 `{exists}`, gdy zapis już jest) |
+| GET / POST | `/api/teacher/rooms/{kod}/classes` `{name, students}` | klasy pokoju / nowa klasa |
+| GET / PUT / DELETE | `/api/teacher/rooms/{kod}/classes/{id}` | klasa pokoju |
+| PUT    | `/api/teacher/rooms/{kod}/door/classes/{id}/settings` | zadania na tablet dla klasy |
+| GET    | `/api/teacher/rooms/{kod}/door/sessions[/{id}]` | historia obecności pokoju |
+| GET    | `/api/teacher/classes` | klasy wszystkich pokoi, podzielone na pokoje |
+| GET    | `/api/teacher/classes/unassigned` | klasy ze starszej wersji, które czekają na pokój |
+| POST   | `/api/teacher/classes/unassigned/{id}` `{room}` | wskazanie pokoju dla takiej klasy |
+| POST   | `/api/teacher/door/panels/{id}/open` `{classId, takeOver}` | otwarcie wejścia (409, gdy tablet zajmuje inny pokój, a nie ma `takeOver`) |
+| POST   | `/api/teacher/rooms/{kod}/session/start` `{taskCount, className, classId, topic, overwrite}` | nowa lekcja; `classId` – klasa tego pokoju zamiast `className` (409 `{exists}`, gdy zapis już jest) |
 | POST   | `/api/teacher/rooms/{kod}/session/import` (multipart: `file`, `className`, `topic`, `overwrite`) | wznowienie lekcji z CSV |
 | POST   | `/api/teacher/rooms/{kod}/session/end` | koniec lekcji (po końcowym zapisie) |
 | GET    | `/api/teacher/rooms/{kod}/saves` | zapisane lekcje `{path, saves}` |

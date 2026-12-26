@@ -27,7 +27,7 @@ public enum RoomDeleteResult { Ok, NotFound, LessonActive }
 public sealed class Room
 {
     internal Room(string code, string name, DateTime created, SessionService session, LessonStore store, FileStorage files, LessonAutoSaver saver,
-        ClassGroups groups, ClassAwards awards)
+        RoomClasses classes, ClassGroups groups, ClassAwards awards)
     {
         Code = code;
         Name = name;
@@ -36,6 +36,7 @@ public sealed class Room
         Store = store;
         Files = files;
         Saver = saver;
+        Classes = classes;
         Groups = groups;
         Awards = awards;
     }
@@ -47,7 +48,9 @@ public sealed class Room
     public LessonStore Store { get; }
     public FileStorage Files { get; }
     public LessonAutoSaver Saver { get; }
-    /// <summary>Grupy A/B/C zapamiętane dla klas z Zamka – następna lekcja z tą klasą od nich zaczyna.</summary>
+    /// <summary>Klasy pokoju z listami uczniów. Inne pokoje mają własne.</summary>
+    public RoomClasses Classes { get; }
+    /// <summary>Grupy A/B/C zapamiętane dla klas pokoju – następna lekcja z tą klasą od nich zaczyna.</summary>
     public ClassGroups Groups { get; }
     /// <summary>Katalog nagród pokoju i odznaki uczniów – niezależne od lekcji i jej zapisów.</summary>
     public ClassAwards Awards { get; }
@@ -66,7 +69,7 @@ public sealed class Room
 /// Lista pokoi lekcji zapisywana w <c>pokoje.json</c> w katalogu zapisów (katalog programu bywa tylko do odczytu).
 /// Plik jest wczytywany przy starcie; ręczna edycja (np. przywrócenie usuniętego pokoju) wymaga restartu serwera.
 /// </summary>
-public sealed partial class RoomRegistry : IHostedService
+public sealed partial class RoomRegistry : IHostedService, IClassDirectory
 {
     public const string ConfigFile = "pokoje.json";
     public const string RoomsDir = "pokoje";
@@ -98,6 +101,10 @@ public sealed partial class RoomRegistry : IHostedService
     public event Action<Room, SaveStatus>? Saved;
     /// <summary>Zmieniły się nagrody w pokoju albo klasy, do których należą uczniowie.</summary>
     public event Action<Room>? AwardsChanged;
+    /// <summary>Zmieniły się klasy pokoju – strona „Klasy” i wybór klasy w oknie startowym.</summary>
+    public event Action<Room>? ClassesChanged;
+    /// <inheritdoc />
+    public event Action<string, ClassChange>? ClassChanged;
     /// <summary>Zmieniła się lista pokoi albo w którymś pokoju zaczęła się / skończyła lekcja.</summary>
     public event Action? RoomsChanged;
 
@@ -151,14 +158,16 @@ public sealed partial class RoomRegistry : IHostedService
     private Room Open(RoomEntry entry)
     {
         var store = new LessonStore(Path.Combine(_savesRoot, RoomsDir, entry.Code));
+        var classes = new RoomClasses(store.Root, _clock, _loggers.CreateLogger<RoomClasses>());
         var groups = new ClassGroups(Path.Combine(store.Root, ClassGroups.FileName), _loggers.CreateLogger<ClassGroups>());
         var awards = new ClassAwards(store.Root, _clock, _loggers.CreateLogger<ClassAwards>());
         var session = new SessionService(groups) { Now = () => _clock.GetUtcNow().UtcDateTime };
         var files = new FileStorage(Path.Combine(_filesRoot, entry.Code));
         var saver = new LessonAutoSaver(session, store, _loggers.CreateLogger<LessonAutoSaver>(), files, _clock);
-        var room = new Room(entry.Code, entry.Name, entry.Created, session, store, files, saver, groups, awards);
+        var room = new Room(entry.Code, entry.Name, entry.Created, session, store, files, saver, classes, groups, awards);
         saver.StartAsync(CancellationToken.None);
         session.Changed += () => OnChanged(room);
+        classes.Changed += (id, cls) => OnClassChanged(room, id, cls);
         awards.Changed += () => AwardsChanged?.Invoke(room);
         saver.Saved += status => Saved?.Invoke(room, status);
         _rooms[entry.Code] = room;
@@ -242,9 +251,11 @@ public sealed partial class RoomRegistry : IHostedService
     /// <summary>Usunięcie = status Deleted w pliku; zapisy zostają na dysku. Pokoju z trwającą lekcją nie da się usunąć.</summary>
     public RoomDeleteResult Delete(string? code)
     {
+        Room? room;
         lock (_lock)
         {
-            if (Get(code) is not { } room) return RoomDeleteResult.NotFound;
+            room = Get(code);
+            if (room is null) return RoomDeleteResult.NotFound;
             if (room.Session.IsActive) return RoomDeleteResult.LessonActive;
             var index = _entries.FindIndex(e => e.Code == room.Code);
             var previous = _entries[index];
@@ -260,27 +271,43 @@ public sealed partial class RoomRegistry : IHostedService
             room.Saver.Dispose();
             room.Files.Clear();
         }
+        // Klasy znikają razem z pokojem: Zamek zamyka otwarte dla nich wejścia. Pliki zostają, więc wrócą po przywróceniu pokoju.
+        foreach (var cls in room.Classes.AllOrEmpty()) ClassChanged?.Invoke(cls.Id, ClassChange.Hidden);
         RoomsChanged?.Invoke();
         return RoomDeleteResult.Ok;
     }
 
     /// <summary>
-    /// Klasa zmieniona (albo usunięta – <paramref name="cls"/> == null) w Zamku: nowi uczniowie trafiają od razu do trwających
-    /// lekcji z tą klasą. Podpięte do <see cref="DoorLockService.ClassChanged"/>.
+    /// Klasa zmieniona (albo usunięta – <paramref name="cls"/> == null) w pokoju: nowi uczniowie trafiają od razu do trwającej
+    /// w nim lekcji z tą klasą. Inne pokoje mają własne klasy, więc nic się w nich nie zmienia.
     /// </summary>
-    public void OnClassChanged(string classId, DoorClass? cls)
+    private void OnClassChanged(Room room, string classId, SchoolClass? cls)
     {
-        foreach (var room in All())
+        if (cls is not null) room.Session.SyncClass(cls);
+        else
         {
-            if (cls is not null) room.Session.SyncClass(cls);
-            else
-            {
-                room.Session.DetachClass(classId); // najpierw lekcja, żeby nie zapamiętała już grup usuniętej klasy
-                room.Groups.Forget(classId);
-            }
-            AwardsChanged?.Invoke(room); // nagrody zostają – strona nauczyciela pokaże je pod nową listą uczniów
+            room.Session.DetachClass(classId); // najpierw lekcja, żeby nie zapamiętała już grup usuniętej klasy
+            room.Groups.Forget(classId);
         }
+        ClassesChanged?.Invoke(room);
+        AwardsChanged?.Invoke(room); // nagrody zostają – strona nauczyciela pokaże je pod nową listą uczniów
+        ClassChanged?.Invoke(classId, cls is null ? ClassChange.Deleted : ClassChange.Saved);
     }
+
+    // ---------- Klasy wszystkich pokoi ----------
+
+    public RoomClass? FindClass(string? classId)
+    {
+        if (string.IsNullOrEmpty(classId)) return null;
+        foreach (var room in All())
+            if (room.Classes.Get(classId) is { } cls) return new RoomClass(room.Code, room.Name, cls);
+        return null;
+    }
+
+    public IReadOnlyList<RoomClass> AllClasses() =>
+        All().SelectMany(r => r.Classes.AllOrEmpty().Select(c => new RoomClass(r.Code, r.Name, c))).ToList();
+
+    public string? RoomName(string? code) => Get(code)?.Name;
 
     /// <summary>Zamknięte połączenie ucznia – nie wiemy, w którym był pokoju, więc zgłaszamy je wszystkim.</summary>
     public void Disconnect(string connectionId)

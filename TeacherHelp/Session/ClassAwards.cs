@@ -13,7 +13,7 @@ namespace TeacherHelp.Session;
 public sealed record AwardKind(string Id, string Title, string? Emoji, string? Image = null, bool Removed = false);
 
 /// <summary>
-/// Przyznana odznaka. StudentId – id ucznia z Zamka; nazwisko i klasa z dnia przyznania, żeby dało się ją rozpoznać, gdy ucznia
+/// Przyznana odznaka. StudentId – id ucznia z listy klasy; nazwisko i klasa z dnia przyznania, żeby dało się ją rozpoznać, gdy ucznia
 /// nie ma już na liście. Topic – temat lekcji, jeśli trwała. Seen – uczeń widział już animację.
 /// </summary>
 public sealed record Award(string Id, string KindId, string ClassId, string ClassName, string StudentId, string StudentName,
@@ -30,7 +30,7 @@ public sealed record AwardStudent(string Id, string Name, IReadOnlyList<AwardVie
 /// <summary>LinkKey: klucz linku dla uczniów (null = nauczyciel jeszcze go nie utworzył).</summary>
 public sealed record AwardClass(string Id, string Name, string? LinkKey, IReadOnlyList<AwardStudent> Students);
 
-/// <summary>Odznaki ucznia, którego nie ma na żadnej liście w Zamku (poprawione nazwisko, inna klasa, usunięta klasa).</summary>
+/// <summary>Odznaki ucznia, którego nie ma na żadnej liście w pokoju (poprawione nazwisko, inna klasa, usunięta klasa).</summary>
 public sealed record AwardOrphan(string Id, string Name, string ClassName, IReadOnlyList<AwardView> Awards);
 
 /// <summary>Strona „Nagrody” nauczyciela.</summary>
@@ -94,8 +94,8 @@ public sealed class ClassAwards
 
     // ---------- Odczyt ----------
 
-    /// <summary>Katalog, klasy z Zamka z odznakami uczniów i odznaki uczniów spoza list. Uszkodzony plik próbujemy tu odczytać ponownie.</summary>
-    public AwardsOverview Overview(IReadOnlyList<DoorClass> classes)
+    /// <summary>Katalog, klasy pokoju z odznakami uczniów i odznaki uczniów spoza list. Uszkodzony plik próbujemy tu odczytać ponownie.</summary>
+    public AwardsOverview Overview(IReadOnlyList<SchoolClass> classes)
     {
         lock (_lock)
         {
@@ -124,6 +124,12 @@ public sealed class ClassAwards
     {
         if (string.IsNullOrEmpty(key)) return null;
         lock (_lock) return _data.Links.Where(l => l.Value == key).Select(l => l.Key).FirstOrDefault();
+    }
+
+    /// <summary>Czy uczniowie tej klasy mają w pokoju odznaki albo link do nich.</summary>
+    public bool Knows(string classId)
+    {
+        lock (_lock) return _data.Links.ContainsKey(classId) || _data.Awards.Any(a => a.ClassId == classId);
     }
 
     /// <summary>Obrazek nagrody z katalogu (także usuniętej – odznaki zostają): ścieżka i typ.</summary>
@@ -199,7 +205,7 @@ public sealed class ClassAwards
     // ---------- Odznaki ----------
 
     /// <summary>Przyznaje nagrodę uczniowi z klasy. Tę samą można dać wiele razy. False – nie ma już takiej nagrody albo ucznia.</summary>
-    public bool Give(string? kindId, DoorClass cls, string studentId, string? note = null, string? topic = null)
+    public bool Give(string? kindId, SchoolClass cls, string studentId, string? note = null, string? topic = null)
     {
         var cleanNote = Clean(note, "Opis", MaxNoteLength);
         if (cls.Students.FirstOrDefault(s => s.Id == studentId) is not { } student) return false;
@@ -214,7 +220,7 @@ public sealed class ClassAwards
         Change(d => d.Awards.Any(a => a.Id == awardId) ? WithoutAwards(d, a => a.Id == awardId) : null);
 
     /// <summary>Przenosi wszystkie odznaki na ucznia z klasy (po poprawieniu literówki albo zmianie klasy).</summary>
-    public bool Move(string fromStudentId, DoorClass cls, string toStudentId)
+    public bool Move(string fromStudentId, SchoolClass cls, string toStudentId)
     {
         if (cls.Students.FirstOrDefault(s => s.Id == toStudentId) is not { } student) return false;
         return Change(d => d.Awards.Any(a => a.StudentId == fromStudentId)

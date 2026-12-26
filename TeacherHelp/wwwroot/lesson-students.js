@@ -84,7 +84,7 @@ function studentRow(d, s) {
     icon("i-more"));
   menu.addEventListener("click", () => openMenu(menu, [
     { label: "Przyznaj nagrodę…", onClick: () => openGive({ classId: d.classId, studentId: s.memberId, name: s.name }), disabled: !s.memberId,
-      hint: s.memberId ? "" : d.classId ? "Tego nazwiska nie ma na liście klasy w Zamku" : "Tylko w lekcji z klasą wybraną z Zamka" },
+      hint: s.memberId ? "" : d.classId ? "Tego nazwiska nie ma na liście klasy w tym pokoju" : "Tylko w lekcji z klasą wybraną z listy" },
     ...(s.connected ? [{ label: "Odłącz od komputera", title: "Uczeń wybierze siebie z listy na ekranie logowania – postęp zostaje",
       onClick: () => disconnectStudent(s) }] : []),
     ...(hand ? [{ label: "Opuść rękę", onClick: () => lowerHand(hand) }] : []),

@@ -6,13 +6,13 @@ using System.Text.Json.Serialization;
 namespace TeacherHelp.Session;
 
 /// <summary>
-/// Opis lekcji podawany przy starcie: klasa (np. „7b” albo nazwa z Zamka „7b – grupa 1”), temat i dzień rozpoczęcia.
+/// Opis lekcji podawany przy starcie: klasa (np. „7b” albo „7b – grupa 1”), temat i dzień rozpoczęcia.
 /// Z nich powstaje nazwa zapisu <c>klasa_RRRR-MM-DD_temat</c> – autozapis zawsze trafia do niej.
 /// </summary>
 public sealed record LessonInfo(string ClassName, string Topic, DateOnly Date)
 {
-    /// <summary>Tyle samo co nazwa klasy w Zamku – lekcja przejmuje ją bez zmian.</summary>
-    public const int MaxClassLength = DoorLockService.MaxNameLength;
+    /// <summary>Tyle samo co nazwa klasy w pokoju – lekcja przejmuje ją bez zmian.</summary>
+    public const int MaxClassLength = RoomClasses.MaxNameLength;
     public const int MaxTopicLength = 100;
     /// <summary>Klasa i temat razem w nazwie katalogu: Linux przyjmuje 255 bajtów, a polska litera to dwa.</summary>
     private const int MaxSaveNameText = 110;
@@ -64,7 +64,7 @@ public sealed record LessonInfo(string ClassName, string Topic, DateOnly Date)
 /// ResultImages: obrazki z rezultatów uczniów, w <c>rezultaty/{Id}</c> (Format 2).
 /// ClassTask: granica trybu „Klasa idzie razem” (null = wyłączony).
 /// PointsPerTask/PointsPerHelp: punktacja lekcji (null w starszych zapisach = domyślna, po 1 punkcie).
-/// ClassId: klasa z Zamka, z której jest lista uczniów (null = bez niej); ClassStudentIds: kogo lekcja już z niej wzięła.
+/// ClassId: klasa pokoju, z której jest lista uczniów (null = bez niej); ClassStudentIds: kogo lekcja już z niej wzięła.
 /// </summary>
 public sealed record LessonState(
     int Format,

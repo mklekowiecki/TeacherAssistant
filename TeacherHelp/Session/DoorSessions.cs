@@ -6,10 +6,12 @@ namespace TeacherHelp.Session;
 /// Sesja zamka: klasa na jednej lekcji jednego dnia przy jednym panelu. Lesson – numer lekcji z Dzwonka ustalony przy otwarciu
 /// wejścia (null – poza planem). Students – skład klasy z dnia lekcji (późniejsze zmiany klasy go nie ruszają),
 /// Present – id obecnych w kolejności wejścia, Opened – ostatnie otwarcie wejścia. Ręcznie zaznaczony niczym się nie różni od tego, który wszedł kluczem.
-/// Assessments – samooceny uczniów (null – nikt jeszcze nie wysłał).
+/// Assessments – samooceny uczniów (null – nikt jeszcze nie wysłał). Room – pokój, do którego należy klasa: w nim jest historia.
+/// Null tylko w sesjach sprzed podziału klas na pokoje, dopóki klasa nie dostanie swojego (<see cref="UnassignedClasses"/>).
 /// </summary>
 public sealed record DoorSession(string Id, string PanelId, string PanelName, string ClassId, string ClassName, DateOnly Date, int? Lesson,
-    DateTime Opened, IReadOnlyList<DoorStudent> Students, IReadOnlyList<string> Present, IReadOnlyList<SelfAssessment>? Assessments = null);
+    DateTime Opened, IReadOnlyList<ClassStudent> Students, IReadOnlyList<string> Present, IReadOnlyList<SelfAssessment>? Assessments = null,
+    string? Room = null);
 
 /// <summary>Sesja na liście historii. Open – wejście jest teraz otwarte dla tej sesji.</summary>
 public sealed record DoorSessionSummary(string Id, DateOnly Date, int? Lesson, string ClassName, string PanelName, bool Open, int Present, int Absent);
@@ -76,15 +78,37 @@ public sealed partial class DoorLockService
         if (selfEnded) SelfAssessmentChanged?.Invoke();
     }
 
-    /// <summary>Historia od najnowszej sesji; bez sesji, w których nikt nie wszedł (np. pomyłkowo otwarta klasa).</summary>
-    public IReadOnlyList<DoorSessionSummary> Sessions()
+    /// <summary>Historia pokoju od najnowszej sesji; bez sesji, w których nikt nie wszedł (np. pomyłkowo otwarta klasa).</summary>
+    public IReadOnlyList<DoorSessionSummary> Sessions(string room)
     {
         lock (_lock)
-            return _sessions.Values.Where(s => !IsEmpty(s))
+            return _sessions.Values.Where(s => s.Room == room && !IsEmpty(s))
                 .OrderByDescending(s => s.Date).ThenByDescending(s => s.Opened)
                 .Select(s => new DoorSessionSummary(s.Id, s.Date, s.Lesson, s.ClassName, s.PanelName, IsOpen(s.Id),
                     s.Present.Count, s.Students.Count - s.Present.Count))
                 .ToList();
+    }
+
+    /// <summary>Kod pokoju, w którego historii jest sesja; null, gdy nie ma sesji albo pokoju jeszcze nie wskazano.</summary>
+    public string? RoomOfSession(string id)
+    {
+        lock (_lock) return _sessions.GetValueOrDefault(id)?.Room;
+    }
+
+    /// <summary>Historia bez pokoju: sesje klas usuniętych, zanim klasy trafiły do pokoi. Id klasy, jej ostatnia nazwa i liczba sesji.</summary>
+    public IReadOnlyList<(string ClassId, string Name, int Sessions)> HistoryWithoutRoom()
+    {
+        lock (_lock)
+            return _sessions.Values.Where(s => s.Room is null && !IsEmpty(s)).GroupBy(s => s.ClassId)
+                .Select(g => (g.Key, g.MaxBy(s => s.Opened)!.ClassName, g.Count())).ToList();
+    }
+
+    /// <summary>Przypisuje do pokoju historię klasy, która jeszcze go nie miała.</summary>
+    public void AssignHistory(string classId, string room)
+    {
+        lock (_lock)
+            foreach (var s in _sessions.Values.Where(s => s.ClassId == classId && s.Room is null).ToList())
+                SaveSession(s with { Room = room });
     }
 
     public DoorSessionView? Session(string id)
@@ -92,7 +116,7 @@ public sealed partial class DoorLockService
         lock (_lock)
         {
             if (!_sessions.TryGetValue(id, out var s)) return null;
-            var sorted = BySurname(s.Students).ToLookup(x => s.Present.Contains(x.Id), x => new DoorSessionStudent(x.Id, SurnameFirst(x.Name)));
+            var sorted = BySurname(s.Students).ToLookup(x => s.Present.Contains(x.Id), x => new DoorSessionStudent(x.Id, StudentNames.SurnameFirst(x.Name)));
             return new DoorSessionView(s.Id, s.Date, s.Lesson, s.ClassName, s.PanelName, IsOpen(id), sorted[true].ToList(), sorted[false].ToList(),
                 AssessmentsOf(s).Count > 0 || _self.ActiveSessionId == id ? SelfView(s) : null);
         }
@@ -140,18 +164,19 @@ public sealed partial class DoorLockService
     private IReadOnlyList<string> PresentOf(DoorPanel panel) => SessionOf(panel)?.Present ?? [];
 
     /// <summary>Sesja klasy przy tym panelu na bieżącej lekcji: istniejąca (z aktualnym składem klasy) albo nowa.</summary>
-    private DoorSession ResumeOrCreate(DoorPanel panel, DoorClass cls)
+    private DoorSession ResumeOrCreate(DoorPanel panel, RoomClass open)
     {
+        var cls = open.Class;
         var today = Today;
         var lesson = LessonAt(_clock.GetLocalNow().DateTime, _schedule());
         var old = _sessions.Values.FirstOrDefault(s => s.PanelId == panel.Id && s.ClassId == cls.Id && s.Date == today && s.Lesson == lesson);
-        var session = WithRoster(old is not null ? old with { Opened = Now } : new DoorSession(NewId(), panel.Id, panel.Name, cls.Id, cls.Name, today, lesson, Now, [], []), cls);
+        var session = WithRoster(old is not null ? old with { Opened = Now } : new DoorSession(NewId(), panel.Id, panel.Name, cls.Id, cls.Name, today, lesson, Now, [], [], Room: open.Room), cls);
         SaveSession(session);
         return session;
     }
 
     /// <summary>Skład klasy w trwającej sesji idzie za zmianami klasy; usunięci z listy znikają też z obecności.</summary>
-    private static DoorSession WithRoster(DoorSession s, DoorClass cls)
+    private static DoorSession WithRoster(DoorSession s, SchoolClass cls)
     {
         var ids = cls.Students.Select(x => x.Id).ToHashSet();
         return s with { ClassName = cls.Name, Students = cls.Students, Present = s.Present.Where(ids.Contains).ToList() };
@@ -181,6 +206,6 @@ public sealed partial class DoorLockService
         return result;
     }
 
-    private static IEnumerable<DoorStudent> BySurname(IEnumerable<DoorStudent> students) =>
-        students.OrderBy(s => SplitName(s.Name).Last, Polish).ThenBy(s => SplitName(s.Name).First, Polish);
+    private static IEnumerable<ClassStudent> BySurname(IEnumerable<ClassStudent> students) =>
+        students.OrderBy(s => StudentNames.Split(s.Name).Last, Polish).ThenBy(s => StudentNames.Split(s.Name).First, Polish);
 }

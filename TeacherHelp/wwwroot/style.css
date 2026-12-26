@@ -919,9 +919,13 @@ td.locked { color: var(--muted); opacity: .6; }
   .room-tile { transition: none; }
   .room-tile:hover .app-icon { transform: none; }
 }
+.rooms-unassigned { margin-bottom: 16px; border-color: var(--warn); }
+#rooms .rooms-unassigned > p.muted { margin: 0 0 12px; }
 .room-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 .room-bar #room-name { font-size: 1.1rem; }
 .room-bar code { user-select: all; }
+.room-nav { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+.room-nav [aria-current] { background: var(--accent); color: var(--accent-text); }
 /* Uczeń: wybór pokoju – te same kafelki co w panelu nauczyciela, cały kafelek jest przyciskiem. */
 .room-pick-card { max-width: 860px; }
 .room-picks { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); margin-top: 16px; text-align: left; }
@@ -1806,9 +1810,14 @@ body.tboard-live #session .students-card:not(.landed) > * { opacity: 0; }
 
 /* ---------- Zamek szyfrowy (pilot nauczyciela) ---------- */
 .door-card { max-width: 1000px; margin: 0 auto 16px; }
+.door-card > h2 { margin: 0 0 4px; }
+.door-card > p { margin: 0 0 12px; }
+#room-door > .awards-head { margin-bottom: 14px; }
 .door-panels, .door-classes { display: grid; gap: 12px; }
 .door-panel { border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; display: grid; gap: 12px; }
 .door-panel.is-open { border-color: var(--done); box-shadow: inset 4px 0 0 var(--done); }
+/* Tablet otwarty dla klasy z innego pokoju. */
+.door-panel.is-busy { border-color: var(--warn); box-shadow: inset 4px 0 0 var(--warn); }
 .door-panel-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .door-panel-title { display: flex; align-items: center; gap: 10px; flex: 1; flex-wrap: wrap; min-width: 0; }
 .door-panel-title b { font-size: 1.1rem; }
@@ -1819,6 +1828,7 @@ body.tboard-live #session .students-card:not(.landed) > * { opacity: 0; }
 .door-open-row .spacer { flex: 1; }
 .door-select { font: inherit; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); min-height: 40px; }
 .door-note { margin: 0; font-size: .88rem; }
+.door-busy { margin: 0; }
 .door-message-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .door-message-row.has-message { padding: 10px 12px; border-radius: 10px; background: var(--warn-bg); }
 .door-message-icon { font-size: 1.3rem; }
@@ -1876,9 +1886,8 @@ button.door-chip:hover:not(:disabled) { filter: none; border-color: currentColor
 .door-field { display: grid; gap: 6px; font-weight: 600; }
 .door-field input, .door-field textarea { font: inherit; font-weight: 400; }
 .door-field textarea { padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); resize: vertical; }
-.door-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
-.door-settings { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin: 0; gap: 10px; }
-.door-settings legend { padding: 0 6px; }
+.door-tasks { gap: 12px; }
+.door-tasks .door-topics { grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); }
 .door-topics { display: grid; gap: 4px; }
 .door-check { display: flex; align-items: center; gap: 8px; font-weight: 400; cursor: pointer; }
 .door-check input { width: 18px; height: 18px; margin: 0; }
@@ -1890,7 +1899,7 @@ button.door-chip:hover:not(:disabled) { filter: none; border-color: currentColor
 .door-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .door-row .spacer { flex: 1; }
 @media (max-width: 720px) {
-  .door-lists, .door-columns { grid-template-columns: 1fr; }
+  .door-lists { grid-template-columns: 1fr; }
 }
 
 /* Samoocena – uczeń i nauczyciel */

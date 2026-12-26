@@ -34,7 +34,7 @@ public sealed record MbotLayoutResult(bool Found, string? Problem = null, int Re
 /// <summary>
 /// Wspólne plansze mBot2 (docs/mbot2-wspolna-plansza.md): nauczyciel zakłada je w panelu, uczeń jest zawsze na jednej.
 /// Lista z układami leży w <c>mbot/plansze.json</c> w katalogu zapisów; roboty i imiona przy nich są tylko w pamięci.
-/// Listy uczniów są wspólne z „Zamkiem szyfrowym” (klasy w <see cref="DoorLockService"/>) – plansza pamięta tylko id klasy.
+/// Lista uczniów to klasa z dowolnego pokoju (<see cref="IClassDirectory"/>) – plansza pamięta tylko id klasy.
 /// </summary>
 public sealed class MbotBoards
 {
@@ -67,10 +67,10 @@ public sealed class MbotBoards
     private HashSet<string> _peeked = [];                          // uczniowie, których strony wiedzą, że mają przysyłać podgląd
     private readonly string _file;
     private readonly TimeProvider _clock;
-    private readonly Func<string, DoorClass?> _getClass;
+    private readonly Func<string, SchoolClass?> _getClass;
     private bool _listChanged;
 
-    public MbotBoards(string root, TimeProvider? clock = null, Func<string, DoorClass?>? getClass = null)
+    public MbotBoards(string root, TimeProvider? clock = null, Func<string, SchoolClass?>? getClass = null)
     {
         _getClass = getClass ?? (_ => null);
         _file = Path.Combine(root, FileName);
@@ -150,7 +150,7 @@ public sealed class MbotBoards
         lock (_lock)
         {
             if (Find(code) is not { } open || ClassOf(open) is not { } cls) return null;
-            var labels = DoorLockService.Labels(cls.Students);
+            var labels = StudentNames.Labels(cls.Students);
             var taken = _boards.SelectMany(b => b.Board.Visitors()).Select(v => v.Who.StudentId).ToHashSet();
             return [.. cls.Students.Select(s => new MbotStudentChoice(s.Id, labels[s.Id], taken.Contains(s.Id)))
                 .OrderBy(s => s.Label, StringComparer.Create(new("pl-PL"), true))];
@@ -441,8 +441,8 @@ public sealed class MbotBoards
     private MbotBoardSummary Summary(Open b) =>
         new(b.Code, b.Name, b.Board.Count, b.Board.Layout.Starts.Count, b.Created, ClassOf(b)?.Name);
 
-    // Klasa usunięta w „Zamku szyfrowym” – plansza działa dalej, bez listy.
-    private DoorClass? ClassOf(Open b) => b.ClassId is { } id ? _getClass(id) : null;
+    // Klasa usunięta (sama albo z pokojem) – plansza działa dalej, bez listy.
+    private SchoolClass? ClassOf(Open b) => b.ClassId is { } id ? _getClass(id) : null;
 
     private void CheckClass(string? classId)
     {
@@ -450,11 +450,11 @@ public sealed class MbotBoards
     }
 
     /// <summary>Podpis robota: samo imię, a gdy w klasie się powtarza – z początkiem nazwiska („Anna N.”).</summary>
-    private static string BoardName(DoorClass cls, DoorStudent student)
+    private static string BoardName(SchoolClass cls, ClassStudent student)
     {
-        static string First(DoorStudent s) => s.Name.Split(' ', 2)[0];
+        static string First(ClassStudent s) => s.Name.Split(' ', 2)[0];
         return cls.Students.Count(s => string.Equals(First(s), First(student), StringComparison.CurrentCultureIgnoreCase)) == 1
-            ? First(student) : DoorLockService.Labels(cls.Students)[student.Id];
+            ? First(student) : StudentNames.Labels(cls.Students)[student.Id];
     }
 
     private Open? Find(string? code) =>

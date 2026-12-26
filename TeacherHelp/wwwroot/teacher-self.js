@@ -1,5 +1,6 @@
 // Panel nauczyciela – „Samoocena” (#samoocena): start i koniec w dzisiejszych sesjach Zamka, wyniki na żywo i opisy ocen 1–6.
 import { $, el, api, dashboardHub, setTileInfo, emptyState } from "./teacher-common.js";
+import { roomPage } from "./lesson-state.js";
 import { lessonText, refreshHistory } from "./teacher-door-history.js";
 import { selfResults, sentText } from "./teacher-self-results.js";
 
@@ -18,7 +19,7 @@ function render() {
   $("self-sessions").replaceChildren(...(last.sessions.length
     ? last.sessions.map(s => sessionCard(s, active))
     : [emptyState({ icon: "🔒", title: "Dziś nie było jeszcze lekcji w Zamku",
-        text: "Otwórz wejście dla klasy w Zamku szyfrowym. Sesja pojawi się tutaj, gdy ktoś wejdzie." })]));
+        text: "Otwórz wejście dla klasy w Zamku jej pokoju. Sesja pojawi się tutaj, gdy ktoś wejdzie." })]));
   if (!dirty) fillDescriptions();
 }
 
@@ -26,7 +27,7 @@ function sessionCard(s, active) {
   const button = s.active
     ? el("button", { type: "button", className: "danger", textContent: "Zakończ" })
     : el("button", { type: "button", className: "success", textContent: s.sent.length ? "Wznów samoocenę" : "Rozpocznij samoocenę",
-        disabled: !!active, title: active ? `Najpierw zakończ samoocenę klasy ${active.className}` : "" });
+        disabled: !!active, title: active ? `Najpierw zakończ samoocenę klasy ${active.className}${active.roomName ? ` (pokój ${active.roomName})` : ""}` : "" });
   button.addEventListener("click", async () => {
     button.disabled = true;
     try { await api("POST", `api/teacher/self-assessment/sessions/${s.id}/${s.active ? "end" : "start"}`); }
@@ -34,7 +35,8 @@ function sessionCard(s, active) {
   });
   const card = el("div", { className: "door-panel" + (s.active ? " is-open" : "") },
     el("div", { className: "door-open-row" },
-      el("span", {}, "Klasa ", el("b", { textContent: s.className }), ` · ${lessonText(s.lesson)} · ${s.panelName}`),
+      el("span", {}, "Klasa ", el("b", { textContent: s.className }), ` · ${lessonText(s.lesson)} · ${s.panelName}`,
+        ...(s.room ? [" · pokój ", el("a", { href: roomPage(`zamek/historia/${s.id}`, s.room), textContent: s.roomName ?? s.room })] : [])),
       ...(s.active ? [el("span", { className: "live-pill", textContent: "trwa" })] : []),
       el("span", { className: "spacer" }), button));
   if (s.active || s.sent.length) card.append(selfResults(s, render));

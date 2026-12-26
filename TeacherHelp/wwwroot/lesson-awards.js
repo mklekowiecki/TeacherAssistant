@@ -41,7 +41,6 @@ async function load() {
 
 export async function openAwards() {
   pageOpen = true;
-  $("awards-back").href = `#lekcja/${encodeURIComponent(state.room)}`;
   $("awards-error").textContent = "";
   if (dataRoom !== state.room) {
     data = null;
@@ -63,7 +62,7 @@ async function refresh() {
   }
 }
 
-// Sygnał z serwera (code – pokój): ktoś zmienił nagrody albo klasę w Zamku; także po odzyskaniu połączenia.
+// Sygnał z serwera (code – pokój): ktoś zmienił nagrody albo klasę; także po odzyskaniu połączenia.
 export function onAwardsChanged(code) {
   if (pageOpen && code === state.room) refresh();
 }
@@ -99,7 +98,7 @@ function renderClass() {
   $("awards-summary").textContent = !cls.students.length ? "" : without ? `Bez nagrody: ${without} z ${cls.students.length}` : "Każdy ma nagrodę";
   renderLink(cls);
   $("awards-students").replaceChildren(...(cls.students.length ? cls.students.map(s => studentRow(cls, s))
-    : [emptyState({ icon: "👩‍🎓", title: "Ta klasa nie ma uczniów", text: "Dopisz ich w Zamku szyfrowym." })]));
+    : [emptyState({ icon: "👩‍🎓", title: "Ta klasa nie ma uczniów", text: "Dopisz ich na stronie „Klasy”." })]));
 }
 
 function studentRow(cls, s) {
@@ -267,7 +266,7 @@ function renderOrphans() {
 let moved = null; // uczeń spoza listy, którego odznaki przenosimy
 
 function openMove(orphan) {
-  if (!data.classes.some(c => c.students.length)) { ui.toast("Nie ma żadnego ucznia na listach w Zamku.", "error"); return; }
+  if (!data.classes.some(c => c.students.length)) { ui.toast("Nie ma żadnego ucznia na listach klas w tym pokoju.", "error"); return; }
   moved = orphan;
   $("award-move-who").textContent = `${orphan.name} (${orphan.className}), ${awardsText(orphan.awards.length)}`;
   $("award-move-error").textContent = "";

@@ -90,6 +90,12 @@
     <section id="app-lesson" class="hidden">
       <!-- Lista pokoi: każdy pokój ma własną lekcję i własne zapisy -->
       <section id="rooms" class="hidden">
+        <!-- Klasy sprzed podziału na pokoje, które czekają na wskazanie pokoju -->
+        <div id="rooms-unassigned" class="card rooms-unassigned hidden">
+          <h2>Klasy bez pokoju</h2>
+          <p id="rooms-unassigned-info" class="muted"></p>
+          <div id="rooms-unassigned-list" class="door-classes"></div>
+        </div>
         <div class="card">
           <h2>Pokoje</h2>
           <div id="rooms-error" class="error"></div>
@@ -116,19 +122,103 @@
         <a href="#lekcja" class="app-back">← Pokoje</a>
         <b id="room-name"></b>
         <span class="muted">kod <code id="room-code"></code></span>
-        <a id="room-awards" class="room-awards app-back">🏅 Nagrody</a>
+        <nav id="room-nav" class="room-nav" aria-label="Strony pokoju">
+          <a class="app-back" data-page="klasy">👩‍🎓 Klasy</a>
+          <a class="app-back" data-page="zamek">🔒 Zamek</a>
+          <a class="app-back" data-page="nagrody">🏅 Nagrody</a>
+        </nav>
       </div>
+
+      <!-- Klasy pokoju (#lekcja/<kod>/klasy[/nowa|/<id>]): jedyne miejsce, gdzie zmienia się listy uczniów -->
+      <section id="classes" class="hidden">
+        <div class="awards-head">
+          <h2>👩‍🎓 Klasy</h2>
+          <a class="app-back" data-page="">← Wróć do lekcji</a>
+        </div>
+        <div id="classes-error" class="error" role="alert"></div>
+        <div id="classes-list-box" class="card door-card">
+          <div class="chess-head">
+            <p class="muted">Listy uczniów tego pokoju. Korzystają z nich Lekcja, Nagrody i Zamek w tym pokoju oraz mBot2.
+              Zmiana od razu trafia do trwającej lekcji.</p>
+            <a class="button-link" data-page="klasy/nowa"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg> Nowa klasa</a>
+          </div>
+          <div id="classes-list" class="door-classes"></div>
+        </div>
+        <form id="pupils-form" class="card door-card door-form hidden">
+          <div class="chess-head">
+            <h2 id="pupils-title">Nowa klasa</h2>
+            <a data-page="klasy" class="button-link secondary-link">← Klasy</a>
+          </div>
+          <label class="door-field">Nazwa klasy
+            <input id="pupils-name" required maxlength="60" placeholder="np. 4a" autocomplete="off">
+          </label>
+          <div class="door-field">
+            <label for="pupils-students">Uczniowie – jeden w wierszu <span id="pupils-students-count" class="muted"></span></label>
+            <textarea id="pupils-students" rows="14" placeholder="Anna Nowak&#10;Jan Kowalski&#10;…"></textarea>
+            <div class="door-row">
+              <button id="pupils-swap" type="button" class="btn-ghost">Zamień „Nazwisko Imię” → „Imię Nazwisko”</button>
+            </div>
+            <p class="muted door-note">Listę można wkleić z dziennika. Tablet przy drzwiach pokaże np. „Anna N.”.</p>
+          </div>
+          <div id="pupils-error" class="error"></div>
+          <div class="door-row">
+            <button type="submit">Zapisz klasę</button>
+            <span class="spacer"></span>
+            <button id="pupils-delete" type="button" class="danger">Usuń klasę</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- Zamek w pokoju (#lekcja/<kod>/zamek[/historia[/<id>]]) -->
+      <section id="room-door" class="hidden">
+        <div class="awards-head">
+          <h2>🔒 Zamek</h2>
+          <a class="app-back" data-page="">← Wróć do lekcji</a>
+        </div>
+        <div id="room-door-main">
+          <div class="card door-card">
+            <div class="chess-head">
+              <div>
+                <h2>Tablety przy drzwiach</h2>
+                <p class="muted">Wybierz klasę i otwórz wejście: uczeń rozwiązuje zadanie, stuka swoje imię, a tu widzisz, kogo jeszcze brakuje.
+                  Tablety są wspólne dla wszystkich pokoi.</p>
+              </div>
+              <div class="door-row">
+                <a class="button-link" href="zamek-nauczyciel" target="_blank" rel="noopener">Monitor nauczyciela</a>
+                <a class="button-link secondary-link" href="#samoocena">Samoocena</a>
+                <a class="button-link secondary-link" data-page="zamek/historia">Historia</a>
+              </div>
+            </div>
+            <div id="room-door-panels" class="door-panels"></div>
+          </div>
+          <div class="card door-card">
+            <h2>Zadania na tablet</h2>
+            <p class="muted">Osobno dla każdej klasy tego pokoju. Listy uczniów są na stronie <a data-page="klasy">Klasy</a>.</p>
+            <div id="room-door-classes" class="door-classes"></div>
+          </div>
+        </div>
+        <div id="door-history" class="card door-card hidden">
+          <div class="chess-head">
+            <div>
+              <h2 id="door-history-title">Historia</h2>
+              <p id="door-history-info" class="muted"></p>
+            </div>
+            <a id="door-history-back" class="button-link secondary-link">← Wróć</a>
+          </div>
+          <div id="door-history-body" class="door-panels"></div>
+        </div>
+      </section>
 
       <!-- Nagrody w pokoju (#lekcja/<kod>/nagrody): działają też bez trwającej lekcji -->
       <section id="awards" class="hidden">
         <div class="awards-head">
           <h2>🏅 Nagrody</h2>
-          <a id="awards-back" class="app-back">← Wróć do lekcji</a>
+          <a class="app-back" data-page="">← Wróć do lekcji</a>
         </div>
         <div id="awards-error" class="error" role="alert"></div>
         <div id="awards-body" class="awards-body hidden">
           <div class="card">
-            <p id="awards-no-class" class="muted hidden">Nagrody dostają uczniowie z list klas. Dodaj klasę w <a href="#zamek">Zamku szyfrowym</a>.</p>
+            <p id="awards-no-class" class="muted hidden">Nagrody dostają uczniowie z list klas. <a data-page="klasy/nowa">Dodaj klasę</a>.</p>
             <div id="awards-class-box">
               <div class="awards-filters">
                 <label>Klasa <select id="awards-class"></select></label>
@@ -141,7 +231,7 @@
           </div>
           <div id="awards-orphans" class="card hidden">
             <h2>Bez ucznia na liście</h2>
-            <p class="muted">Tych nazwisk nie ma już w Zamku – np. po poprawieniu literówki albo zmianie klasy. Uczniowie nie widzą tych nagród,
+            <p class="muted">Tych nazwisk nie ma na listach klas w tym pokoju – np. po poprawieniu literówki albo zmianie klasy. Uczniowie nie widzą tych nagród,
               dopóki ich nie przeniesiesz.</p>
             <ul id="awards-orphans-list" class="awards-rows"></ul>
           </div>
@@ -159,7 +249,7 @@
         <div class="card lesson-start">
           <h2>Nowa lekcja</h2>
           <form id="start-form" class="lesson-form">
-            <label class="hidden" title="Klasy z Zamka szyfrowego. Cała lista jest od razu w lekcji, a uczniowie wybierają na niej siebie.">Klasa
+            <label class="hidden" title="Klasy tego pokoju. Cała lista jest od razu w lekcji, a uczniowie wybierają na niej siebie.">Klasa
               <select id="start-class-id"></select></label>
             <label><span id="start-class-label">Klasa</span> <input id="start-class" maxlength="60" placeholder="7b" required autocomplete="off"></label>
             <label class="grow">Temat <input id="start-topic" maxlength="100" placeholder="np. Ułamki zwykłe" required autocomplete="off"></label>
@@ -173,8 +263,8 @@
             <button type="submit">Rozpocznij</button>
           </form>
           <div id="start-error" class="error"></div>
-          <p class="muted">Klasa z listy jest wspólna z <a href="#zamek">Zamkiem szyfrowym</a> – tam ją dodasz i zmienisz. Cała jest od razu w lekcji,
-            a uczniowie wybierają na niej siebie. Bez listy dopisują się sami.</p>
+          <p class="muted">Klasa z listy jest od razu cała w lekcji, a uczniowie wybierają na niej siebie. Bez listy dopisują się sami.
+            <a data-page="klasy/nowa">Dodaj klasę</a></p>
           <p class="muted">Lekcja zapisuje się na serwerze automatycznie po każdej zmianie jako <code>klasa_data_temat</code>.</p>
         </div>
 
@@ -417,6 +507,30 @@
       </form>
     </dialog>
 
+    <!-- Zadania na tablet przy drzwiach dla jednej klasy (lesson-door.js) -->
+    <dialog id="door-tasks-dialog" class="task-dialog">
+      <form id="door-tasks-form" method="dialog" class="task-form door-tasks">
+        <h2 id="door-tasks-title"></h2>
+        <div id="door-topics" class="door-topics"></div>
+        <label class="door-inline">Zakres liczb w działaniach <select id="door-range"></select></label>
+        <label class="door-check"><input id="door-decimals" type="checkbox"> Ułamki dziesiętne (np. 2,5 m = ? cm, 1,2 + 3,4)</label>
+        <div class="door-radio">
+          <span>Po błędnej odpowiedzi:</span>
+          <label class="door-check"><input id="door-after-same" name="door-after" type="radio" checked> to samo zadanie – próbuje do skutku</label>
+          <label class="door-check"><input id="door-after-new" name="door-after" type="radio"> nowe zadanie</label>
+        </div>
+        <div class="door-samples">
+          <div class="door-row"><b>Przykładowe zadania</b> <button id="door-samples-more" type="button" class="btn-ghost">Losuj inne</button></div>
+          <ul id="door-samples"></ul>
+        </div>
+        <div id="door-tasks-error" class="error"></div>
+        <div class="confirm-actions">
+          <button type="submit" value="cancel" class="secondary" formnovalidate>Anuluj</button>
+          <button type="submit" value="ok">Zapisz</button>
+        </div>
+      </form>
+    </dialog>
+
     <dialog id="award-move-dialog" class="confirm">
       <form id="award-move-form" method="dialog" class="confirm-body">
         <h2>Przenieś nagrody</h2>
@@ -458,7 +572,7 @@
     <dialog id="roster-dialog" class="task-dialog">
       <div class="task-form">
         <h2>Lista klasy i grupy <span id="roster-state" class="muted"></span></h2>
-        <p id="roster-class" class="muted hidden">Lista pochodzi z klasy <a id="roster-class-link" target="_blank"></a> w Zamku szyfrowym.
+        <p id="roster-class" class="muted hidden">Lista pochodzi z klasy <a id="roster-class-link" target="_blank"></a> w tym pokoju.
           Kogo tam dopiszesz, ten od razu pojawi się na lekcji. Grupy pamięta ten pokój – następna lekcja z tą klasą od nich zacznie.</p>
         <form id="roster-form" class="inline upload">
           <input id="roster-input" type="file" accept=".csv,.txt,text/csv" required>
@@ -759,7 +873,7 @@
           <section class="mbot-people" aria-labelledby="mbot-people-title">
             <h3 id="mbot-people-title">Uczniowie</h3>
             <label class="mbot-class">Lista klasy <select id="mbot-class"></select></label>
-            <p id="mbot-class-hint" class="muted hidden">Nie ma jeszcze żadnej klasy. <a href="#zamek/klasa/nowa">Dodaj klasę</a> w Zamku szyfrowym – lista jest wspólna.</p>
+            <p id="mbot-class-hint" class="muted hidden">Nie ma jeszcze żadnej klasy. Dodaj ją w pokoju: <a href="#lekcja">Lekcja</a> → pokój → Klasy.</p>
             <div class="mbot-people-actions">
               <button id="mbot-people-reset" type="button" title="Zatrzymuje programy zaznaczonych i odstawia ich roboty na start">Na start</button>
               <button id="mbot-people-remove" type="button" class="secondary" title="Robot znika, a uczeń wybiera siebie od nowa – np. gdy ktoś kliknął cudze imię">Zdejmij z planszy</button>
@@ -826,93 +940,29 @@
       </div>
     </section>
 
-    <!-- Aplikacja: Zamek szyfrowy – pilot paneli przy drzwiach i klasy (panel jest pod /zamek) -->
+    <!-- Aplikacja: Zamek szyfrowy – tablety przy drzwiach, wspólne dla pokoi (panel jest pod /zamek). Wejście otwiera się w pokoju. -->
     <section id="app-door" class="hidden">
-      <section id="door-main" class="hidden">
-        <div class="card door-card">
-          <div class="chess-head">
-            <div>
-              <h2>Panele przy drzwiach</h2>
-              <p class="muted">Tablet przy drzwiach otwiera adres <code>/zamek</code> i pojawia się tu jako nowy panel (nadaj mu nazwę, np. „Sala 12”).
-                Przed lekcją wybierz klasę i otwórz wejście: uczeń rozwiązuje zadanie, stuka swoje imię, a tu widzisz, kogo jeszcze brakuje.
-                Na drugim tablecie otwórz <code>/zamek-nauczyciel</code> – duże zielone / czerwone statusy prób i na koniec lista osób, które nie weszły.</p>
-            </div>
-            <div class="door-row">
-              <a class="button-link" href="zamek-nauczyciel" target="_blank" rel="noopener">Monitor nauczyciela</a>
-              <a class="button-link secondary-link" href="zamek" target="_blank" rel="noopener">Otwórz panel</a>
-              <a class="button-link secondary-link" href="#samoocena">Samoocena</a>
-              <a class="button-link secondary-link" href="#zamek/historia">Historia</a>
-            </div>
+      <div class="card door-card">
+        <h2>Otwórz wejście w pokoju</h2>
+        <p class="muted">Klasy, obecność, zadania na tablet i historia są w Zamku każdego pokoju.</p>
+        <div id="door-rooms" class="door-row"></div>
+      </div>
+      <div class="card door-card">
+        <div class="chess-head">
+          <div>
+            <h2>Tablety przy drzwiach</h2>
+            <p class="muted">Tablet przy drzwiach otwiera adres <code>/zamek</code> i pojawia się tu jako nowy panel (nadaj mu nazwę, np. „Sala 12”).
+              Jest wspólny dla wszystkich pokoi. Na drugim tablecie otwórz <code>/zamek-nauczyciel</code> – duże zielone / czerwone statusy prób
+              i na koniec lista osób, które nie weszły.</p>
           </div>
-          <div id="door-panels" class="door-panels"></div>
-        </div>
-        <div class="card door-card">
-          <div class="chess-head">
-            <div>
-              <h2>Klasy</h2>
-              <p class="muted">Lista uczniów (panel pokazuje tylko imię i pierwszą literę nazwiska) i rodzaje zadań – osobno dla każdej klasy.</p>
-            </div>
-            <a class="button-link" href="#zamek/klasa/nowa"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg> Nowa klasa</a>
-          </div>
-          <div id="door-classes" class="door-classes"></div>
-        </div>
-      </section>
-
-      <section id="door-history" class="hidden">
-        <div class="card door-card">
-          <div class="chess-head">
-            <div>
-              <h2 id="door-history-title">Historia</h2>
-              <p id="door-history-info" class="muted"></p>
-            </div>
-            <a id="door-history-back" href="#zamek" class="button-link secondary-link">← Wróć</a>
-          </div>
-          <div id="door-history-body" class="door-panels"></div>
-        </div>
-      </section>
-
-      <section id="door-class" class="hidden">
-        <form id="door-class-form" class="card door-card door-form">
-          <div class="chess-head">
-            <h2 id="door-class-title">Nowa klasa</h2>
-            <a href="#zamek" class="button-link secondary-link">← Wróć</a>
-          </div>
-          <label class="door-field">Nazwa klasy
-            <input id="door-name" required maxlength="60" placeholder="np. 4a">
-          </label>
-          <div class="door-columns">
-            <div class="door-field">
-              <span>Uczniowie – jeden w wierszu <span id="door-students-count" class="muted"></span></span>
-              <textarea id="door-students" rows="14" placeholder="Anna Nowak&#10;Jan Kowalski&#10;…"></textarea>
-              <div class="door-row">
-                <button id="door-swap" type="button" class="btn-ghost">Zamień „Nazwisko Imię” → „Imię Nazwisko”</button>
-              </div>
-              <p class="muted door-note">Listę można wkleić z dziennika. Panel pokaże np. „Anna N.”.</p>
-            </div>
-            <fieldset id="door-settings" class="door-field door-settings">
-              <legend>Zadania na panelu</legend>
-              <div id="door-topics" class="door-topics"></div>
-              <label class="door-inline">Zakres liczb w działaniach <select id="door-range"></select></label>
-              <label class="door-check"><input id="door-decimals" type="checkbox"> Ułamki dziesiętne (np. 2,5 m = ? cm, 1,2 + 3,4)</label>
-              <div class="door-radio">
-                <span>Po błędnej odpowiedzi:</span>
-                <label class="door-check"><input id="door-after-same" name="door-after" type="radio" checked> to samo zadanie – próbuje do skutku</label>
-                <label class="door-check"><input id="door-after-new" name="door-after" type="radio"> nowe zadanie</label>
-              </div>
-              <div class="door-samples">
-                <div class="door-row"><b>Przykładowe zadania</b> <button id="door-samples-more" type="button" class="btn-ghost">Losuj inne</button></div>
-                <ul id="door-samples"></ul>
-              </div>
-            </fieldset>
-          </div>
-          <div id="door-class-error" class="error"></div>
           <div class="door-row">
-            <button type="submit">Zapisz klasę</button>
-            <span class="spacer"></span>
-            <button id="door-class-delete" type="button" class="danger">Usuń klasę</button>
+            <a class="button-link" href="zamek-nauczyciel" target="_blank" rel="noopener">Monitor nauczyciela</a>
+            <a class="button-link secondary-link" href="zamek" target="_blank" rel="noopener">Otwórz panel</a>
+            <a class="button-link secondary-link" href="#samoocena">Samoocena</a>
           </div>
-        </form>
-      </section>
+        </div>
+        <div id="door-panels" class="door-panels"></div>
+      </div>
     </section>
 
     <!-- Aplikacja: Szachy 3D – konfigurator zestawów figur (gra jest pod /szachy) -->
@@ -922,9 +972,8 @@
           <div>
             <h2>Dzisiejsze lekcje</h2>
             <p class="muted">Obecni według Zamka wybierają siebie na stronie <code>/samoocena</code>, wystawiają sobie ocenę 1–6 i piszą dlaczego.
-              Każdy wysyła raz. Drzwi mogą być już zamknięte. Wyniki z poprzednich dni są w historii Zamka.</p>
+              Każdy wysyła raz. Drzwi mogą być już zamknięte. Wyniki z poprzednich dni są w historii Zamka w pokoju klasy.</p>
           </div>
-          <a class="button-link secondary-link" href="#zamek/historia">Historia</a>
         </div>
         <div id="self-sessions" class="door-panels"></div>
       </div>

@@ -95,7 +95,7 @@ public sealed record HelpResult(string? Error, IReadOnlyList<string> AskerConnec
 /// Connected == false: uczeń jest w sesji, ale nie ma otwartej przeglądarki (zamknął ją albo jest z importu CSV).
 /// Category: grupa A/B/C albo null (uczeń widzi tylko pliki dla wszystkich).
 /// Joined == false: nikt go jeszcze nie wybrał – jest tylko na liście klasy.
-/// MemberId: id na liście klasy w Zamku (null = nie ma go na niej, więc nie można mu dać nagrody).
+/// MemberId: id na liście klasy (null = nie ma go na niej, więc nie można mu dać nagrody).
 /// </summary>
 /// Done: zadania zatwierdzone. Progress: status każdego zadania (w kolejności zadań).
 public sealed record StudentRow(string Id, string FirstName, string LastName, string Name, bool Connected, IReadOnlyList<int> Done, string? Category = null,
@@ -123,7 +123,7 @@ public sealed record Points(int TaskCount, int HelpCount, int TaskPoints, int He
 /// <summary>DoneCount: zatwierdzone; PendingCount: zgłoszone, czekają na nauczyciela.</summary>
 public sealed record TaskStat(int Number, int DoneCount, int Percent, int PendingCount = 0);
 
-/// <summary>ClassId: klasa z Zamka, z której jest lista uczniów (null = lekcja bez niej).</summary>
+/// <summary>ClassId: klasa pokoju, z której jest lista uczniów (null = lekcja bez niej).</summary>
 public sealed record Dashboard(
     long Version,
     bool Active,

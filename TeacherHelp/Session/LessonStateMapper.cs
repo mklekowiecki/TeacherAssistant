@@ -102,9 +102,9 @@ internal static partial class LessonStateMapper
     private static LessonStudent ReadStudent(LessonStateStudent? s, int taskCount, Dictionary<string, string> resultTypes,
         Dictionary<string, (string StudentId, string Type)> resultImages)
     {
-        // Uczeń z listy klasy ma całe imię i nazwisko w FirstName, więc limit jest jak w Zamku.
-        var first = NormalizeName(s?.FirstName, DoorLockService.MaxNameLength)
-            ?? throw new FormatException($"Uczeń bez imienia lub z za długim imieniem (maksymalnie {DoorLockService.MaxNameLength} znaków).");
+        // Uczeń z listy klasy ma całe imię i nazwisko w FirstName, więc limit jest jak na liście.
+        var first = NormalizeName(s?.FirstName, RoomClasses.MaxNameLength)
+            ?? throw new FormatException($"Uczeń bez imienia lub z za długim imieniem (maksymalnie {RoomClasses.MaxNameLength} znaków).");
         var student = new LessonStudent(FileId.New(), null, first, NormalizeName(s!.LastName) ?? "");
         student.Category = NormalizeCategory(s.Category);
         student.HelpCount = Math.Clamp(s.HelpCount, 0, SessionService.MaxHelpCount);

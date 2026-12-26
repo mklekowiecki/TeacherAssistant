@@ -2,6 +2,9 @@
 
 Status: wdrożone (ustalone w dyskusji 2026-12-26).
 
+> Od zmiany opisanej w `klasy-w-pokoju.md` klasy należą do pokoju i zmienia się je na jego stronie „Klasy”. Gdzie niżej jest
+> „klasa z Zamka”, chodzi teraz o klasę tego pokoju.
+
 ## Problem
 
 Lista klas jest już wspólna dla Zamka szyfrowego, Samooceny i planszy mBot2. Tylko Lekcja ma własną: klasę wpisuje się

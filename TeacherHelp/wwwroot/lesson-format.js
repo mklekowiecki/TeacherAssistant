@@ -50,3 +50,6 @@ export function plural(n, one, few, many) {
 
 // Porównanie bez wielkości liter i polskich znaków („zolc” znajdzie „Żółć”).
 export const fold = text => text.toLocaleLowerCase("pl-PL").normalize("NFD").replace(/\p{M}/gu, "").replace(/ł/g, "l");
+
+// Rzeczownik męskoosobowy: 1 uczeń, 2 / 5 uczniów.
+export const pupilsText = n => `${n} ${n === 1 ? "uczeń" : "uczniów"}`;

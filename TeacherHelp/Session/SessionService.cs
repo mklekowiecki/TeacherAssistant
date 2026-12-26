@@ -6,7 +6,7 @@ namespace TeacherHelp.Session;
 /// Stan jednej lekcji w pamięci (trwały zapis robi <see cref="LessonAutoSaver"/>). Wszystkie operacje są thread-safe;
 /// po każdej zmianie wywoływane jest zdarzenie <see cref="Changed"/> (poza blokadą).
 /// </summary>
-/// <param name="groups">Grupy A/B/C zapamiętane w pokoju dla klas z Zamka (null = bez zapamiętywania).</param>
+/// <param name="groups">Grupy A/B/C zapamiętane w pokoju dla jego klas (null = bez zapamiętywania).</param>
 public sealed class SessionService(ClassGroups? groups = null)
 {
     public const int MaxNameLength = 40;
@@ -36,11 +36,11 @@ public sealed class SessionService(ClassGroups? groups = null)
     private bool _active;
     /// <summary>Wczytano listę klasy: uczniowie tylko wybierają siebie z listy (inaczej ktoś mógłby obejść podział na grupy).</summary>
     private bool _rosterOnly;
-    /// <summary>Klasa z Zamka, z której jest lista uczniów (null = lekcja bez niej). Uczniowie dopisani do klasy trafiają do lekcji.</summary>
+    /// <summary>Klasa pokoju, z której jest lista uczniów (null = lekcja bez niej). Uczniowie dopisani do klasy trafiają do lekcji.</summary>
     private string? _classId;
     /// <summary>Id uczniów klasy, których lekcja już wzięła – kogo nauczyciel usunął z lekcji, ten nie wraca przy zmianie klasy.</summary>
     private readonly HashSet<string> _classTaken = [];
-    /// <summary>Uczniowie klasy z Zamka: nazwisko (<see cref="NameKey"/>) → id. Po nim nagrody trafiają do właściwego ucznia.</summary>
+    /// <summary>Uczniowie klasy z pokoju: nazwisko (<see cref="NameKey"/>) → id. Po nim nagrody trafiają do właściwego ucznia.</summary>
     private readonly Dictionary<string, string> _classMembers = [];
     /// <summary>Klasa, temat i data – null w lekcji bez opisu (wtedy nie ma autozapisu).</summary>
     private LessonInfo? _lesson;
@@ -82,9 +82,9 @@ public sealed class SessionService(ClassGroups? groups = null)
         get { lock (_lock) return _active ? _lesson : null; }
     }
 
-    /// <param name="cls">Klasa z Zamka: cała jej lista jest od razu w lekcji (null = uczniowie dopisują się sami).</param>
+    /// <param name="cls">Klasa pokoju: cała jej lista jest od razu w lekcji (null = uczniowie dopisują się sami).</param>
     public bool Start(int taskCount, LessonInfo? lesson = null, bool requireApproval = false, bool helpVisible = true, Scoring? scoring = null,
-        DoorClass? cls = null)
+        SchoolClass? cls = null)
     {
         if (taskCount < 1 || taskCount > MaxTasks) throw new ArgumentOutOfRangeException(nameof(taskCount));
         if (scoring is not null && (!Scoring.IsValid(scoring.PerTask) || !Scoring.IsValid(scoring.PerHelp)))
@@ -346,12 +346,12 @@ public sealed class SessionService(ClassGroups? groups = null)
     }
 
     /// <summary>
-    /// Klasa zmieniła się w Zamku: jeśli trwająca lekcja ma jej listę, dopisuje nowych uczniów. Nikogo nie usuwa
+    /// Klasa zmieniła się w pokoju: jeśli trwająca lekcja ma jej listę, dopisuje nowych uczniów. Nikogo nie usuwa
     /// (razem z uczniem zniknęłyby jego odpowiedzi) – to robi nauczyciel. False, gdy nic się nie zmieniło.
     /// </summary>
-    public bool SyncClass(DoorClass cls) => Mutate(() => _active && _classId == cls.Id && AddFromClass(cls));
+    public bool SyncClass(SchoolClass cls) => Mutate(() => _active && _classId == cls.Id && AddFromClass(cls));
 
-    /// <summary>Uczeń o tym tokenie na liście klasy w Zamku (id); null, gdy lekcja jest bez klasy albo nie ma go na jej liście.</summary>
+    /// <summary>Uczeń o tym tokenie na liście klasy (id); null, gdy lekcja jest bez klasy albo nie ma go na jej liście.</summary>
     public string? ClassMemberOf(string? token)
     {
         lock (_lock) return _active && FindByToken(token) is { } student ? MemberId(student) : null;
@@ -365,7 +365,7 @@ public sealed class SessionService(ClassGroups? groups = null)
         lock (_lock) return _active && _classId == classId ? _lesson?.Topic : null;
     }
 
-    /// <summary>Klasa usunięta w Zamku: lekcja działa dalej z listą, którą już ma.</summary>
+    /// <summary>Klasa usunięta: lekcja działa dalej z listą, którą już ma.</summary>
     public bool DetachClass(string classId) => Mutate(() =>
     {
         if (!_active || _classId != classId) return false;
@@ -379,7 +379,7 @@ public sealed class SessionService(ClassGroups? groups = null)
     /// Wiąże lekcję z klasą i dopisuje uczniów, których lekcja jeszcze z niej nie wzięła – jako „jeszcze nie weszli”, z grupą
     /// zapamiętaną w pokoju. Kto wcześniej wpisał się sam, nie jest dublowany. Wołać pod blokadą.
     /// </summary>
-    private bool AddFromClass(DoorClass cls)
+    private bool AddFromClass(SchoolClass cls)
     {
         _classId = cls.Id;
         var before = _classMembers.ToDictionary();
@@ -1005,10 +1005,10 @@ public sealed class SessionService(ClassGroups? groups = null)
     /// Zawartość plików musi już leżeć w <see cref="FileStorage"/> pod ich Id – kopiuje ją wywołujący.
     /// </summary>
     /// <param name="cls">
-    /// Klasa z Zamka: ta z zapisu (dopisuje uczniów dodanych do niej w międzyczasie) albo wybrana dla szablonu.
+    /// Klasa pokoju: ta z zapisu (dopisuje uczniów dodanych do niej w międzyczasie) albo wybrana dla szablonu.
     /// Null, gdy lekcja jest bez niej albo tej klasy już nie ma – zostaje lista z zapisu.
     /// </param>
-    public bool Restore(LessonState state, DoorClass? cls = null)
+    public bool Restore(LessonState state, SchoolClass? cls = null)
     {
         var restored = LessonStateMapper.FromState(state);
         return Mutate(() =>

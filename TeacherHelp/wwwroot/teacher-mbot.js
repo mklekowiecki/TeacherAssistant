@@ -33,7 +33,7 @@ export async function start() {
 }
 
 async function loadClasses() {
-  const list = await editor.request("GET", "api/teacher/door/classes");
+  const list = await editor.request("GET", "api/teacher/classes");
   editor.setClasses(list);
   editor.fillClasses($("mbot-board-class"), $("mbot-board-class").value);
 }
@@ -44,7 +44,7 @@ export async function stop() {
   await hub.stop();
 }
 
-/** Po wejściu do aplikacji: linki z aktualnym adresem serwera i klasy, które mogły się zmienić w Zamku szyfrowym. */
+/** Po wejściu do aplikacji: linki z aktualnym adresem serwera i klasy, które mogły się zmienić w pokojach. */
 export function onShow() {
   render();
   loadClasses().catch(() => { /* niezalogowany albo brak połączenia – pokaże to pasek stanu */ });

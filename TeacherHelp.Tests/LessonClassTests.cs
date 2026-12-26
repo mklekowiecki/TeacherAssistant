@@ -2,20 +2,17 @@ using TeacherHelp.Session;
 
 namespace TeacherHelp.Tests;
 
-/// <summary>Lekcja z klasą z Zamka: lista uczniów, zmiany klasy w trakcie i grupy zapamiętane w pokoju.</summary>
+/// <summary>Lekcja z klasą pokoju: lista uczniów, zmiany klasy w trakcie i grupy zapamiętane w pokoju.</summary>
 public class LessonClassTests : IDisposable
 {
     private static readonly LessonInfo Lesson = LessonInfo.Create("7b", "Ułamki", new DateOnly(2026, 12, 26));
     private readonly string _root = Path.Combine(Path.GetTempPath(), "TeacherHelpTests", Guid.NewGuid().ToString("N"));
-    private readonly DoorLockService _doors;
     private readonly RoomRegistry _rooms;
     private readonly Room _room;
 
     public LessonClassTests()
     {
-        _doors = new DoorLockService(Path.Combine(_root, "zapisy", "zamek"));
         _rooms = new RoomRegistry(Path.Combine(_root, "zapisy"), Path.Combine(_root, "pliki"));
-        _doors.ClassChanged += _rooms.OnClassChanged; // jak w Program.cs
         _room = _rooms.Create("Sala 12");
     }
 
@@ -25,9 +22,9 @@ public class LessonClassTests : IDisposable
         if (Directory.Exists(_root)) Directory.Delete(_root, true);
     }
 
-    private DoorClass Class(params string[] students) => _doors.SaveClass(null, "7b", students, null)!;
-    private DoorClass Change(DoorClass cls, params string[] students) => _doors.SaveClass(cls.Id, cls.Name, students, null)!;
-    private void Start(DoorClass? cls, Room? room = null) => Assert.True((room ?? _room).Session.Start(2, Lesson, cls: cls));
+    private SchoolClass Class(params string[] students) => _room.Classes.Save(null, "7b", students)!;
+    private SchoolClass Change(SchoolClass cls, params string[] students) => _room.Classes.Save(cls.Id, cls.Name, students)!;
+    private void Start(SchoolClass? cls, Room? room = null) => Assert.True((room ?? _room).Session.Start(2, Lesson, cls: cls));
     private StudentRow Row(string name, Room? room = null) => (room ?? _room).Session.GetDashboard().Students.Single(s => s.Name == name);
     private string[] Names() => _room.Session.GetDashboard().Students.Select(s => s.Name).ToArray();
 
@@ -57,7 +54,7 @@ public class LessonClassTests : IDisposable
     }
 
     [Fact]
-    public void Lesson_without_class_ignores_changes_in_door_lock()
+    public void Lesson_without_class_ignores_changes_in_classes()
     {
         var cls = Class("Anna Nowak");
         Start(null);
@@ -92,7 +89,7 @@ public class LessonClassTests : IDisposable
         var state = LessonState.FromJson(_room.Session.Snapshot()!.State.ToJson());
         _room.Session.End();
         cls = Change(cls, "Anna Nowak", "Jan Kowalski", "Kuba Lis", "Ola Wilk");
-        Assert.True(_room.Session.Restore(state, _doors.GetClass(state.ClassId!)));
+        Assert.True(_room.Session.Restore(state, _room.Classes.Get(state.ClassId!)));
         Assert.Equal(["Anna Nowak", "Kuba Lis", "Ola Wilk"], Names());
     }
 
@@ -115,7 +112,7 @@ public class LessonClassTests : IDisposable
         var cls = Class("Anna Nowak");
         Start(cls);
         _room.Session.SetCategory(Row("Anna Nowak").Id, "B");
-        Assert.True(_doors.DeleteClass(cls.Id));
+        Assert.True(_room.Classes.Delete(cls.Id));
 
         var d = _room.Session.GetDashboard();
         Assert.Equal("B", Assert.Single(d.Students).Category);
@@ -146,7 +143,7 @@ public class LessonClassTests : IDisposable
         Assert.Null(Row("Anna Nowak", other).Category);
         other.Session.SetCategory(Row("Anna Nowak", other).Id, "A");
         _room.Session.End();
-        Start(_doors.SaveClass(null, "7c", ["Anna Nowak"], null));
+        Start(_room.Classes.Save(null, "7c", ["Anna Nowak"]));
         Assert.Null(Row("Anna Nowak").Category);
 
         // Grupy są w pliku, więc przetrwają restart serwera.
@@ -183,7 +180,7 @@ public class LessonClassTests : IDisposable
     [Fact]
     public void Save_keeps_class_and_who_has_joined()
     {
-        var longName = "Anna Maria " + new string('x', DoorLockService.MaxNameLength - 11); // dłuższe niż imię wpisywane przez ucznia
+        var longName = "Anna Maria " + new string('x', RoomClasses.MaxNameLength - 11); // dłuższe niż imię wpisywane przez ucznia
         var cls = Class(longName, "Jan Kowalski");
         Start(cls);
         _room.Session.Claim(Row("Jan Kowalski").Id, "c1");
@@ -214,7 +211,7 @@ public class LessonClassTests : IDisposable
         Start(Class("Anna Nowak"));
         var source = _room.Session.Snapshot()!.State;
         _room.Session.End();
-        var next = _doors.SaveClass(null, "7c", ["Ola Wilk"], null)!;
+        var next = _room.Classes.Save(null, "7c", ["Ola Wilk"])!;
 
         var template = source.AsTemplate(LessonInfo.Create("7c", "Ułamki", Lesson.Date));
         Assert.Null(template.ClassId);

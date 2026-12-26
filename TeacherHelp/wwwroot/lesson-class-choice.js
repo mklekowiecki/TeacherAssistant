@@ -1,15 +1,22 @@
-// Panel nauczyciela, aplikacja „Lekcja” – wybór klasy dla nowej lekcji i lekcji z szablonu: klasa z Zamka szyfrowego
+// Panel nauczyciela, aplikacja „Lekcja” – wybór klasy dla nowej lekcji i lekcji z szablonu: klasa tego pokoju
 // (z listą uczniów) albo sama nazwa wpisana ręcznie, bez listy.
 import { $, api } from "./teacher-common.js";
+import { state, roomApi } from "./lesson-state.js";
 
 // Przedrostki Id w teacher.html: <p>-class-id (lista), <p>-class (pole tekstowe), <p>-class-label (jego podpis).
 const FORMS = ["start", "template"];
 
-let classes = []; // klasy z Zamka: { id, name, students }
+let classes = []; // klasy pokoju: { id, name, students }
+let loadedRoom = null; // pokój, z którego są
 
 export async function loadClasses() {
-  try { classes = await (await api("GET", "api/teacher/door/classes")).json(); }
-  catch { return; } // zostaje poprzednia lista; lekcję bez listy i tak da się rozpocząć
+  const { room } = state;
+  let next = null;
+  try { next = await (await api("GET", `${roomApi()}/classes`)).json(); }
+  catch { /* zostaje poprzednia lista; lekcję bez listy i tak da się rozpocząć */ }
+  if (room !== state.room) return;
+  if (next) classes = next; else if (loadedRoom !== room) classes = [];
+  loadedRoom = room;
   FORMS.forEach(fill);
 }
 
@@ -22,7 +29,7 @@ function fill(form) {
   update(form);
 }
 
-// Nazwę wpisuje się tylko bez wybranej klasy. Gdy w Zamku nie ma klas, zostaje samo pole tekstowe.
+// Nazwę wpisuje się tylko bez wybranej klasy. Gdy w pokoju nie ma klas, zostaje samo pole tekstowe.
 function update(form) {
   const select = $(`${form}-class-id`);
   const input = $(`${form}-class`);
@@ -43,7 +50,7 @@ export function resetClassChoice(form) {
   update(form);
 }
 
-// Dla serwera: id klasy z Zamka (nazwę bierze z niej) albo wpisana nazwa.
+// Dla serwera: id klasy pokoju (nazwę bierze z niej) albo wpisana nazwa.
 export function classChoice(form) {
   const classId = $(`${form}-class-id`).value || null;
   return { classId, className: classId ? null : $(`${form}-class`).value };

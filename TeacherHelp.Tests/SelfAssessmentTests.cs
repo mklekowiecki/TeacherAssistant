@@ -10,29 +10,32 @@ public class SelfAssessmentTests : IDisposable
     private static readonly string B2 = new('2', 32);
     private readonly string _root = Path.Combine(Path.GetTempPath(), "TeacherHelpTests", Guid.NewGuid().ToString("N"));
     private readonly LocalClock _clock = new("2026-12-07 10:00"); // poniedziałek, lekcja 3
+    private readonly TestRooms _rooms;
     private readonly DoorLockService _doors;
-    private readonly DoorClass _a;
-    private readonly DoorClass _b;
+    private readonly SchoolClass _a;
+    private readonly SchoolClass _b;
     private readonly string _session;
 
     public SelfAssessmentTests()
     {
+        _rooms = new TestRooms(_root);
         _doors = NewService();
         _doors.Connect("c1", PanelId);
-        _a = _doors.SaveClass(null, "4a", ["Anna Żak", "Jan Kowalski", "Ola Lis"], DoorSettings.Default)!;
-        _b = _doors.SaveClass(null, "5b", ["Ewa Nowak"], DoorSettings.Default)!;
+        _a = _rooms.Room.Classes.Save(null, "4a", ["Anna Żak", "Jan Kowalski", "Ola Lis"])!;
+        _b = _rooms.Room.Classes.Save(null, "5b", ["Ewa Nowak"])!;
         _doors.Open(PanelId, _a.Id);
         _doors.Enter(PanelId, _a.Students[0].Id);
         _doors.Enter(PanelId, _a.Students[1].Id);
-        _session = _doors.Sessions().Single().Id;
+        _session = _doors.Sessions(_rooms.Room.Code).Single().Id;
     }
 
     public void Dispose()
     {
+        _rooms.Dispose();
         if (Directory.Exists(_root)) Directory.Delete(_root, true);
     }
 
-    private DoorLockService NewService() => new(_root, _clock);
+    private DoorLockService NewService() => new(_root, _rooms.Registry, _clock);
     private string Student(int index) => _a.Students[index].Id;
     private SelfSubmitStatus Submit(string browser, int student, int grade = 4, string? reason = "Bo się starałam") =>
         _doors.SubmitSelfAssessment(browser, _session, Student(student), grade, reason);
@@ -104,7 +107,7 @@ public class SelfAssessmentTests : IDisposable
         _doors.StartSelfAssessment(_session);
         _doors.Open(PanelId, _b.Id);
         _doors.Enter(PanelId, _b.Students[0].Id);
-        var other = _doors.Sessions().Single(s => s.ClassName == "5b").Id;
+        var other = _doors.Sessions(_rooms.Room.Code).Single(s => s.ClassName == "5b").Id;
         Assert.Contains("4a", Assert.Throws<ArgumentException>(() => _doors.StartSelfAssessment(other)).Message);
         _doors.EndSelfAssessment(_session);
         _doors.SetPresent(other, _b.Students[0].Id, false);
@@ -138,10 +141,10 @@ public class SelfAssessmentTests : IDisposable
     {
         _doors.StartSelfAssessment(_session);
         Submit(B1, 0);
-        _doors.SaveClass(_a.Id, "4a", ["Jan Kowalski"], DoorSettings.Default);
+        _rooms.Room.Classes.Save(_a.Id, "4a", ["Jan Kowalski"]);
         _doors.SetPresent(_session, Student(1), false);
         Assert.Equal("Żak Anna", _doors.Session(_session)!.Self!.Sent.Single().Name);
-        Assert.Single(_doors.Sessions()); // nikt nie jest obecny, ale wpis trzyma sesję w historii
+        Assert.Single(_doors.Sessions(_rooms.Room.Code)); // nikt nie jest obecny, ale wpis trzyma sesję w historii
         _doors.Close(PanelId);
 
         Assert.Equal(DoorSessionDelete.Ok, _doors.DeleteSession(_session));
