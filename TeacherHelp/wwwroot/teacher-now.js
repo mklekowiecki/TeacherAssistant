@@ -1,4 +1,5 @@
 // Pasek „Teraz” nad kafelkami: czas do dzwonka (schemat godzin z Dzwonka) i to, co właśnie trwa, z przejściem jednym kliknięciem.
+// Ten sam czas pokazuje pasek pokoju w Lekcji (#band-bell).
 import { $, el } from "./teacher-common.js";
 import { icon } from "./lesson-ui.js";
 import { fetchLessons, stateAt, fmtHM, pad } from "./bell-core.js";
@@ -27,20 +28,24 @@ export function bellText(date, schedule) {
 }
 
 function drawBell() {
-  const box = $("now-bell");
-  box.classList.toggle("hidden", !lessons?.length);
-  if (!lessons?.length) return;
-  const { big, text, progress } = bellText(new Date(), lessons);
+  for (const id of ["now-bell", "band-bell"]) {
+    $(id).classList.toggle("hidden", !lessons?.length);
+    if (lessons?.length) fillBell($(id), bellText(new Date(), lessons));
+  }
+}
+
+function fillBell(box, { big, text, progress }) {
   const [bigNode, textNode, bar] = box.children;
   if (bigNode.textContent !== big) bigNode.textContent = big;
   if (textNode.textContent !== text) textNode.textContent = text;
+  if (!bar) return; // pasek pokoju ma sam tekst
   bar.classList.toggle("hidden", progress === null);
   if (progress !== null) bar.style.setProperty("--progress", `${(progress * 100).toFixed(1)}%`);
 }
 
-setInterval(() => { if (!$("now").classList.contains("hidden")) drawBell(); }, 1000);
+setInterval(() => { if (!["now", "band"].every(id => $(id).classList.contains("hidden"))) drawBell(); }, 1000);
 
-/** Ekran wyboru właśnie się pokazał: schemat pobieramy od nowa, bo mógł się zmienić w Dzwonku albo w Zamku. */
+/** Ekran wyboru albo Lekcja właśnie się pokazały: schemat pobieramy od nowa, bo mógł się zmienić w Dzwonku albo w Zamku. */
 export async function showNow() {
   drawBell();
   try { lessons = await fetchLessons(); } catch { /* zostaje poprzedni schemat */ }

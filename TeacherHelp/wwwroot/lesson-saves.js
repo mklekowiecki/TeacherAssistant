@@ -1,9 +1,10 @@
-// Panel nauczyciela, aplikacja „Lekcja” – okno startowe pokoju: nowa lekcja, zapisane lekcje (wczytanie, szablon,
+// Panel nauczyciela, aplikacja „Lekcja” – okno startowe pokoju: nowa lekcja, zapisane lekcje (wczytanie, użycie w innej klasie,
 // ZIP, usunięcie) oraz wczytanie lekcji z ZIP-a i z pliku CSV.
-import { $, el, api, errorText, unauthorized, emptyRow } from "./teacher-common.js";
+import { $, el, api, errorText, unauthorized, emptyState, isVisible } from "./teacher-common.js";
 import { roomApi, saveUrl } from "./lesson-state.js";
-import { formatDate, fold } from "./lesson-format.js";
-import { loadClasses, classChoice, resetClassChoice } from "./lesson-class-choice.js";
+import { dayText, fold, plural, pupilsText } from "./lesson-format.js";
+import { classBadge, fillPicker, isShortClass, moreMenu } from "./lesson-ui.js";
+import { loadClasses, classChoice, resetClassChoice, setStartClassHandler } from "./lesson-class-choice.js";
 
 // POST bez rzucania przy błędzie – wywołujący sprawdza status (409 z { exists } = zapis o tej nazwie już jest).
 async function post(url, body) {
@@ -74,6 +75,60 @@ onStartSubmit("start-form", "start-error",
   })),
   () => { $("start-topic").value = ""; resetClassChoice("start"); });
 
+const taskCount = $("task-count");
+for (const [id, step] of [["task-less", -1], ["task-more", 1]]) $(id).addEventListener("click", () => {
+  taskCount.value = Math.min(Number(taskCount.max), Math.max(Number(taskCount.min), (Number(taskCount.value) || 0) + step));
+});
+
+// Punkty i prośby o pomoc są zwinięte – co jest ustawione, widać w nagłówku.
+const settings = $("start-settings");
+function describeSettings() {
+  const task = Number($("start-points-task").value), help = Number($("start-points-help").value);
+  $("start-settings-info").textContent = [
+    task === help ? `po ${task} pkt za zadanie i pomoc` : `${task} pkt za zadanie, ${help} pkt za pomoc`,
+    $("start-help-visible").checked ? "klasa widzi prośby o pomoc" : "prośby o pomoc widzisz tylko Ty",
+  ].join(", ");
+}
+settings.addEventListener("input", describeSettings);
+settings.addEventListener("invalid", () => { settings.open = true; }, true); // błąd w zwiniętym polu musi być widać
+describeSettings();
+
+// ---- Wczytanie z pliku: ZIP zaczyna się od wyboru pliku, stary CSV ma okno z klasą i tematem ----
+
+$("zip-pick").addEventListener("click", () => { $("saves-import").hidePopover(); $("zip-input").click(); });
+$("zip-input").addEventListener("change", async () => {
+  const file = $("zip-input").files[0];
+  if (!file) return;
+  const button = $("saves-import-open");
+  $("saves-error").textContent = "";
+  button.disabled = true;
+  button.lastChild.textContent = "Wczytywanie…";
+  try {
+    // Plik idzie w treści żądania; ta sama nazwa zapisu = pytanie o nadpisanie.
+    await startLesson(overwrite => fetch(`${roomApi()}/saves/import?overwrite=${overwrite}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/zip" },
+      body: file,
+    }).then(async res => {
+      if (res.status === 401) { await unauthorized(); throw new Error("Wymagane logowanie"); }
+      if (res.status === 413) throw new Error("Plik jest za duży (limit 1 GB).");
+      return res;
+    }));
+  } catch (e) {
+    $("saves-error").textContent = e.message;
+  } finally {
+    $("zip-input").value = ""; // ten sam plik można wybrać jeszcze raz
+    button.disabled = false;
+    button.lastChild.textContent = "Wczytaj z pliku";
+  }
+});
+
+$("csv-pick").addEventListener("click", () => {
+  $("saves-import").hidePopover();
+  $("import-error").textContent = "";
+  $("import-dialog").showModal();
+});
+
 onStartSubmit("import-form", "import-error",
   () => startLesson(overwrite => {
     const form = new FormData();
@@ -83,39 +138,19 @@ onStartSubmit("import-form", "import-error",
     form.append("overwrite", String(overwrite));
     return post(`${roomApi()}/session/import`, form);
   }),
-  () => { $("import-input").value = ""; });
+  () => { $("import-input").value = ""; $("import-dialog").close(); });
 
-// Wczytanie lekcji z ZIP-a: plik idzie w treści żądania; ta sama nazwa zapisu = pytanie o nadpisanie.
-onStartSubmit("zip-form", "zip-error", async ev => {
-  const button = ev.submitter;
-  button.disabled = true;
-  button.textContent = "Wczytywanie…";
-  try {
-    return await startLesson(overwrite => fetch(`${roomApi()}/saves/import?overwrite=${overwrite}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/zip" },
-      body: $("zip-input").files[0],
-    }).then(async res => {
-      if (res.status === 401) { await unauthorized(); throw new Error("Wymagane logowanie"); }
-      if (res.status === 413) throw new Error("Plik jest za duży (limit 1 GB).");
-      return res;
-    }));
-  } finally {
-    button.disabled = false;
-    button.textContent = "Wczytaj z ZIP-a";
-  }
-}, () => { $("zip-input").value = ""; });
+// ---- Zapisane lekcje: szukanie, klasa i kolejność (zostają przy odświeżeniu listy) ----
 
-// ---- Zapisane lekcje: szukanie, filtr klasy i sortowanie kolumn (zostają przy odświeżeniu listy) ----
-
-let allSaves = [];
-let savesQuery = "";
-let savesClass = "all";
-let savesSort = { key: "modified", dir: "desc" };
-let savesShowOlder = false; // rozwinięta grupa „Starsze lekcje” (zwija się znów przy kolejnym wejściu na ekran)
-
-const OLD_AFTER_DAYS = 30; // starsze niż tyle dni (wg modyfikacji) chowamy za „Pokaż starsze”
+const ALL = "";
+const DAY = 24 * 60 * 60 * 1000;
+const RECENT_DAYS = 7, OLD_DAYS = 30; // granice grup, liczone od ostatniej zmiany zapisu
 const MIN_OLD_TO_GROUP = 3; // nie ma sensu zwijać dla garstki starych zapisów
+
+let allSaves = []; // z serwera: najpierw ostatnio zmieniane
+let savesClass = ALL;
+let showOlder = false;
+let startClass = null; // klasa zaznaczona w formularzu nowej lekcji
 
 export async function loadSaves() {
   $("saves-error").textContent = "";
@@ -123,165 +158,129 @@ export async function loadSaves() {
     const { path, saves } = await (await api("GET", `${roomApi()}/saves`)).json();
     $("saves-path").textContent = path;
     allSaves = saves;
-    rerenderSaves();
+    drawFilters();
+    drawSaves();
+    drawLast();
   } catch (e) {
     $("saves-error").textContent = e.message;
   }
 }
 
-const SORT_VALUE = {
-  className: s => s.broken ? "" : (s.className ?? ""),
-  date: s => s.broken ? "" : (s.date ?? ""),
-  topic: s => s.broken ? s.name : (s.topic ?? ""),
-  tasks: s => s.broken ? -1 : s.tasks,
-  students: s => s.broken ? -1 : s.students,
-  files: s => s.broken ? -1 : s.files,
-  modified: s => s.modified,
-};
-
-function compareSaves(a, b) {
-  const value = SORT_VALUE[savesSort.key];
-  const va = value(a), vb = value(b);
-  const cmp = typeof va === "number" ? va - vb : String(va).localeCompare(String(vb), "pl", { numeric: true, sensitivity: "base" });
-  return savesSort.dir === "asc" ? cmp : -cmp;
+function drawFilters() {
+  const names = [...new Set(allSaves.filter(s => !s.broken && s.className).map(s => s.className))]
+    .sort((a, b) => a.localeCompare(b, "pl", { numeric: true }));
+  if (!names.includes(savesClass)) savesClass = ALL;
+  fillPicker($("saves-class"), [[ALL, "Wszystkie klasy", allSaves.length],
+    ...names.map(n => [n, n, allSaves.filter(s => s.className === n).length])], savesClass);
+  $("saves-class").classList.toggle("hidden", names.length < 2);
+  if (!$("saves-sort").options.length) fillPicker($("saves-sort"), [["newest", "Najnowsze"], ["topic", "Według tematu"]], "newest");
+  $("saves-filter").classList.toggle("hidden", allSaves.length < 2);
 }
 
-function rerenderSaves() {
-  renderClassFilter();
-  const query = fold(savesQuery.trim());
-  const visible = allSaves.filter(s => matchesClass(s) && matchesQuery(s, query));
-  visible.sort(compareSaves);
-  const filtered = visible.length !== allSaves.length;
-  $("saves-filter-count").textContent = filtered ? `Widać ${visible.length} z ${allSaves.length}` : "";
-  for (const th of $("saves-thead").querySelectorAll("th[data-sort]")) {
-    const active = th.dataset.sort === savesSort.key;
-    th.setAttribute("aria-sort", active ? (savesSort.dir === "asc" ? "ascending" : "descending") : "none");
+const topicOf = s => s.broken ? s.name : s.topic || "Bez tematu";
+
+function drawSaves() {
+  const query = fold($("saves-search").value.trim());
+  const found = allSaves.filter(s => (savesClass === ALL || s.className === savesClass)
+    && (!query || fold(`${s.className ?? ""} ${topicOf(s)}`).includes(query)));
+  const byTopic = $("saves-sort").value === "topic";
+  if (byTopic) found.sort((a, b) => topicOf(a).localeCompare(topicOf(b), "pl", { numeric: true, sensitivity: "base" }));
+  const filtered = !!query || savesClass !== ALL;
+  $("saves-count").textContent = filtered ? `Znalezione: ${found.length}` : "";
+
+  const rows = list => el("ul", { className: "save-rows" }, ...list.map(saveRow));
+  if (!allSaves.length) {
+    $("saves-list").replaceChildren(emptyState({ icon: "🗂️", title: "Brak zapisanych lekcji", text: "Lekcja zapisze się tu sama." }));
+  } else if (!found.length) {
+    $("saves-list").replaceChildren(emptyState({ icon: "🔍", title: "Nic nie pasuje", action: showAllButton() }));
+  } else if (filtered || byTopic) {
+    $("saves-list").replaceChildren(rows(found));
+  } else {
+    $("saves-list").replaceChildren(...groupByAge(found, rows));
   }
-  renderSaves(visible, allSaves.length);
 }
 
-function matchesClass(s) {
-  return savesClass === "all" || (!s.broken && s.className === savesClass);
+// Bez szukania i filtra: ostatni tydzień, wcześniejsze i – zwinięte, gdy jest ich więcej – starsze niż miesiąc.
+function groupByAge(saves, rows) {
+  const age = s => (Date.now() - new Date(s.modified)) / DAY;
+  const old = saves.filter(s => age(s) > OLD_DAYS);
+  const hidden = old.length >= MIN_OLD_TO_GROUP ? old : [];
+  const groups = [
+    ["Ostatni tydzień", saves.filter(s => age(s) <= RECENT_DAYS)],
+    ["Wcześniej", saves.filter(s => age(s) > RECENT_DAYS && !hidden.includes(s))],
+  ].filter(([, list]) => list.length).flatMap(([name, list]) => [el("h3", { textContent: name }), rows(list)]);
+  if (!hidden.length) return groups;
+  const older = el("details", { open: showOlder }, el("summary", { textContent: `Starsze niż ${OLD_DAYS} dni (${hidden.length})` }), rows(hidden));
+  older.addEventListener("toggle", () => { showOlder = older.open; });
+  return [...groups, older];
 }
 
-function matchesQuery(s, query) {
-  if (!query) return true;
-  if (s.broken) return fold(s.name).includes(query);
-  return fold(s.className ?? "").includes(query) || fold(s.topic ?? "").includes(query);
-}
-
-function renderClassFilter() {
-  const wrap = $("saves-class-filter");
-  const classes = [...new Set(allSaves.filter(s => !s.broken && s.className).map(s => s.className))]
-    .sort((a, b) => a.localeCompare(b, "pl"));
-  wrap.classList.toggle("hidden", classes.length < 2);
-  if (classes.length < 2) { wrap.replaceChildren(); return; }
-  const pill = (value, label, count) => {
-    const b = el("button", { type: "button" }, `${label} `, el("span", { className: "pill-count", textContent: String(count) }));
-    b.dataset.classFilter = value;
-    b.setAttribute("aria-pressed", String(savesClass === value));
-    return b;
-  };
-  wrap.replaceChildren(
-    pill("all", "Wszystkie", allSaves.filter(s => !s.broken).length),
-    ...classes.map(c => pill(c, c, allSaves.filter(s => !s.broken && s.className === c).length)));
-}
-
-function clearSavesFilterButton() {
-  const btn = el("button", { type: "button", className: "secondary", textContent: "Pokaż wszystkie" });
-  btn.addEventListener("click", () => {
-    savesQuery = "";
-    savesClass = "all";
+function showAllButton() {
+  const button = el("button", { type: "button", className: "secondary", textContent: "Pokaż wszystkie" });
+  button.addEventListener("click", () => {
     $("saves-search").value = "";
-    rerenderSaves();
+    savesClass = $("saves-class").value = ALL;
+    drawSaves();
+    $("saves-search").focus();
   });
-  return btn;
+  return button;
 }
 
-$("saves-search").addEventListener("input", () => { savesQuery = $("saves-search").value; rerenderSaves(); });
-$("saves-search").addEventListener("keydown", ev => {
-  if (ev.key === "Escape" && savesQuery) { ev.preventDefault(); $("saves-search").value = ""; savesQuery = ""; rerenderSaves(); }
-});
-$("saves-class-filter").addEventListener("click", ev => {
-  const btn = ev.target.closest("button[data-class-filter]");
-  if (!btn) return;
-  savesClass = btn.dataset.classFilter;
-  rerenderSaves();
-});
-$("saves-thead").addEventListener("click", ev => {
-  const th = ev.target.closest("th[data-sort]");
-  if (!th) return;
-  const key = th.dataset.sort;
-  savesSort = savesSort.key === key ? { key, dir: savesSort.dir === "asc" ? "desc" : "asc" } : { key, dir: "asc" };
-  rerenderSaves();
+$("saves-search").addEventListener("input", drawSaves);
+$("saves-class").addEventListener("change", () => { savesClass = $("saves-class").value; drawSaves(); });
+$("saves-sort").addEventListener("change", drawSaves);
+// „/” – szukaj lekcji (gdy widać okno startowe i nic innego nie jest otwarte).
+document.addEventListener("keydown", ev => {
+  if (ev.key !== "/" || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  if (ev.target.closest?.("input:not([type=radio], [type=checkbox]), textarea, select, [contenteditable]") || document.querySelector("dialog[open]")) return;
+  if (!isVisible("saves-search")) return;
+  ev.preventDefault();
+  $("saves-search").focus();
 });
 
-function saveRow(s, mostRecent) {
-  const button = (text, className, onClick) => {
-    const b = el("button", { type: "button", className, textContent: text });
-    b.addEventListener("click", onClick);
-    return b;
-  };
-  const actions = el("td", { className: "actions" });
-  if (!s.broken) {
-    actions.append(
-      button("Wczytaj", "", () => loadSave(s)),
-      button("Szablon", "secondary", () => openTemplate(s)),
-      button("ZIP", "secondary", () => { location.href = saveUrl(s.name, "/zip"); }));
-  }
-  actions.append(button("Usuń", "danger", () => deleteSave(s)));
-  const modified = new Date(s.modified).toLocaleString("pl-PL", { dateStyle: "short", timeStyle: "short" });
-  if (s.broken) {
-    return el("tr", {},
-      el("td", { className: "broken", colSpan: 6, textContent: `${s.name} – uszkodzony zapis` }),
-      el("td", { textContent: modified }),
-      actions);
-  }
-  const recent = s.name === mostRecent;
-  return el("tr", { className: recent ? "save-recent" : "" },
-    el("td", {}, s.className, ...(recent ? [el("span", { className: "badge", textContent: "Ostatnia" })] : [])),
-    el("td", { textContent: formatDate(s.date) }),
-    el("td", { textContent: s.topic }),
-    el("td", { textContent: s.tasks }),
-    el("td", { textContent: s.students }),
-    el("td", { textContent: s.files }),
-    el("td", { textContent: modified }),
-    actions);
+const localDay = date => new Date(date).toLocaleDateString("sv-SE"); // RRRR-MM-DD
+
+// „pt., 11 grudnia · 6 zadań · 20 uczniów”; dzień ostatniej zmiany tylko wtedy, gdy to nie dzień lekcji.
+function saveInfo(s) {
+  if (s.broken) return "uszkodzony zapis";
+  const changed = localDay(s.modified);
+  return [
+    ...(isShortClass(s.className) ? [] : [s.className]),
+    dayText(s.date),
+    ...(changed === s.date ? [] : [`zmieniona ${dayText(changed)}`]),
+    `${s.tasks} ${plural(s.tasks, "zadanie", "zadania", "zadań")}`,
+    pupilsText(s.students),
+    ...(s.files ? [`${s.files} ${plural(s.files, "plik", "pliki", "plików")}`] : []),
+  ].join(" · ");
 }
 
-// „Starsze lekcje” chowamy za przełącznikiem, gdy nic nie jest filtrowane i jest ich dość dużo – długa lista zapisów
-// zostaje czytelna, a ostatnio używane są od razu widoczne. Sortowanie inną kolumną niż „Zmieniono” wyłącza grupowanie.
-function olderToggle(count) {
-  const btn = el("button", {
-    type: "button", className: "secondary saves-older-toggle",
-    textContent: `${savesShowOlder ? "▲ Ukryj" : "▼ Pokaż"} starsze lekcje (${count})`,
-  });
-  btn.addEventListener("click", () => { savesShowOlder = !savesShowOlder; rerenderSaves(); });
-  return el("tr", { className: "saves-divider" }, el("td", { colSpan: 8 }, btn));
+function saveRow(s) {
+  const load = el("button", { type: "button", className: "secondary save-load", textContent: "Wczytaj", ariaLabel: `Wczytaj: ${topicOf(s)}, ${s.className}` });
+  load.addEventListener("click", () => loadSave(s));
+  const changed = `Zmieniono ${new Date(s.modified).toLocaleString("pl-PL", { dateStyle: "short", timeStyle: "short" })}`;
+  const remove = { icon: "i-trash", label: "Usuń zapis", danger: true, onClick: () => deleteSave(s) };
+  return el("li", { className: s.broken ? "broken" : "" },
+    classBadge(s.broken ? "?" : s.className),
+    el("div", {}, el("b", { textContent: topicOf(s) }), el("small", { textContent: saveInfo(s) })),
+    ...(s.broken ? [] : [load]),
+    ...moreMenu(topicOf(s), () => s.broken ? [remove, changed] : [
+      { icon: "i-lekcja", label: "Wczytaj", hint: "Z uczniami i wynikami", onClick: () => loadSave(s) },
+      { icon: "i-copy", label: "Użyj w innej klasie…", hint: "Te same zadania i pliki, bez uczniów i wyników", onClick: () => openTemplate(s) },
+      { icon: "i-download", label: "Pobierz ZIP", hint: "Razem z plikami, np. na inny komputer", onClick: () => { location.href = saveUrl(s.name, "/zip"); } },
+      "-", remove, changed]));
 }
 
-function renderSaves(saves, total) {
-  $("saves-empty").classList.toggle("hidden", total > 0);
-  $("saves-wrap").classList.toggle("hidden", total === 0);
-  if (total > 0 && saves.length === 0) {
-    $("saves-list").replaceChildren(emptyRow(8, { icon: "🔍", title: "Nic nie pasuje do filtra", action: clearSavesFilterButton() }));
-    return;
-  }
-  const mostRecent = allSaves.find(s => !s.broken)?.name ?? null;
-  const cutoff = Date.now() - OLD_AFTER_DAYS * 24 * 60 * 60 * 1000;
-  const isOld = s => new Date(s.modified).getTime() < cutoff;
-  const older = saves.filter(isOld);
-  const grouping = savesSort.key === "modified" && savesClass === "all" && !savesQuery.trim() && older.length >= MIN_OLD_TO_GROUP;
-  if (!grouping) {
-    $("saves-list").replaceChildren(...saves.map(s => saveRow(s, mostRecent)));
-    return;
-  }
-  const recent = saves.filter(s => !isOld(s));
-  $("saves-list").replaceChildren(
-    ...recent.map(s => saveRow(s, mostRecent)),
-    olderToggle(older.length),
-    ...(savesShowOlder ? older.map(s => saveRow(s, mostRecent)) : []));
+// Pod wyborem klasy: jej ostatnia lekcja do wczytania jednym kliknięciem.
+function drawLast() {
+  const last = startClass && allSaves.find(s => !s.broken && s.className === startClass.name);
+  $("start-last").classList.toggle("hidden", !last);
+  if (!last) { $("start-last").replaceChildren(); return; }
+  const load = el("button", { type: "button", className: "secondary", textContent: "Wczytaj" });
+  load.addEventListener("click", () => loadSave(last));
+  $("start-last").replaceChildren(
+    el("span", {}, `Ostatnia lekcja z ${last.className}: `, el("b", { textContent: topicOf(last) }), `, ${dayText(last.date)}`), load);
 }
+setStartClassHandler(cls => { startClass = cls; drawLast(); });
 
 async function loadSave(s) {
   $("saves-error").textContent = "";
@@ -295,7 +294,7 @@ async function deleteSave(s) {
   await loadSaves();
 }
 
-// ---- Szablon: zadania z zapisu dla innej klasy ----
+// ---- „Użyj w innej klasie”: zadania i pliki z zapisu, bez uczniów i wyników ----
 
 let templateSource = null;
 
@@ -307,7 +306,6 @@ function openTemplate(s) {
   $("template-topic").value = s.topic;
   $("template-error").textContent = "";
   $("template-dialog").showModal();
-  ($("template-class-id").parentElement.classList.contains("hidden") ? $("template-class") : $("template-class-id")).focus();
 }
 
 onStartSubmit("template-form", "template-error",

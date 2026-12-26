@@ -61,6 +61,7 @@ let studentBases = [];
 let onAddressChange = () => {};
 export function setStudentBases(bases) { studentBases = bases; }
 export const studentBase = () => studentBases[0] ?? location.origin;
+export const allStudentBases = () => studentBases.length ? studentBases : [location.origin];
 export function setAddressHandler(handler) { onAddressChange = handler; }
 // Moduł zmienił adres dla uczniów (np. wszedł do pokoju) – pasek aplikacji rysuje go od nowa.
 export function refreshAddress() { onAddressChange(); }

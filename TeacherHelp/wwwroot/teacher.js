@@ -40,9 +40,12 @@ function route() {
   const sub = location.hash.slice(1).split("/").slice(1).join("/");
   const section = !loggedIn ? "login" : app ? app.section : "launcher";
   for (const id of SECTIONS) $(id).classList.toggle("hidden", id !== section);
-  $("app-bar").classList.toggle("hidden", !app);
+  const inLesson = app === APPS.lekcja; // Lekcja ma własny pasek: pokój, jego strony i kod dla uczniów (lesson-band.js)
+  $("app-bar").classList.toggle("hidden", !app || inLesson);
+  $("band").classList.toggle("hidden", !inLesson);
   $("now").classList.toggle("hidden", section !== "launcher");
-  if (section === "launcher") showNow(); else resetSearch();
+  if (section === "launcher" || inLesson) showNow();
+  if (section !== "launcher") resetSearch();
   $("logout").classList.toggle("hidden", !loggedIn);
   document.title = app ? `${app.title} – nauczyciel` : "Pomocnik nauczyciela";
   if (!app) return;

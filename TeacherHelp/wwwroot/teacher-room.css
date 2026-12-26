@@ -1,0 +1,199 @@
+/* Panel nauczyciela, aplikacja „Lekcja”: pasek pokoju, lista pokoi, klasy, start lekcji, zapisane lekcje i Zamek w pokoju.
+   Kafelki, menu „⋮” i listy wyboru są wspólne ze stroną główną (teacher-home.css), tablica trwającej lekcji jest w style.css. */
+
+/* ---- Pasek pokoju (kolory jak w pasku „Teraz”) ---- */
+.band { background: #1f57ba; color: #fff; }
+:root[data-theme="dark"] .band { background: #1a3f86; }
+.band-inner {
+  display: grid; grid-template: "who bell code" auto "tabs tabs tabs" auto / minmax(0, 1fr) auto auto; gap: 12px 22px; align-items: center;
+  max-width: 1200px; margin: 0 auto; padding: 14px 20px 0;
+}
+.band-inner:has(> .band-tabs.hidden) { padding-bottom: 16px; }
+.band :is(a, button):focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.band .pop :is(a, button):focus-visible { outline-color: color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: -2px; }
+
+.band-who { grid-area: who; min-width: 0; }
+.band-path { font-size: .9rem; }
+.band-path a { color: inherit; text-underline-offset: 3px; }
+.band h2 { margin: 0; font-size: 1.6rem; line-height: 1.25; letter-spacing: -.015em; }
+#band-room {
+  display: inline-flex; align-items: center; gap: 8px; max-width: calc(100% + 8px); min-height: 0; margin: 1px 0 0 -8px; padding: 2px 8px;
+  border: 0; border-radius: 9px; background: none; color: inherit; font-size: inherit; font-weight: 700; letter-spacing: inherit; text-align: left;
+}
+#band-room:hover, #band-room:has(~ :popover-open), h2:has(+ :popover-open) #band-room { background: rgba(255, 255, 255, .16); filter: none; }
+#band-room span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#band-room .ic { width: 20px; height: 20px; }
+.band-rooms { position-area: bottom span-right; }
+
+.band-bell { grid-area: bell; text-align: right; line-height: 1.25; }
+.band-bell b { display: block; font-size: 1.5rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.band-bell span { font-size: .9rem; }
+.band-code {
+  grid-area: code; display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 4px 16px; border: 0; border-radius: 11px;
+  background: #fff; color: #1f57ba;
+}
+.band-code:hover:not(:disabled) { background: #e8effc; filter: none; }
+.band-code b { font: 700 1.1rem ui-monospace, Consolas, monospace; letter-spacing: .06em; }
+.band-code b:empty { display: none; }
+.band-address { width: min(350px, 92vw); max-width: none; padding: 16px; }
+.band-address small { display: block; }
+.band-address-code, #band-address-code { margin-bottom: 10px; }
+#band-address-code b { display: block; font: 800 2.4rem/1.15 ui-monospace, Consolas, monospace; letter-spacing: .1em; user-select: all; }
+#band-address-links { display: grid; gap: 4px; margin: 6px 0 14px; }
+#band-address-links code { font-size: .95rem; font-weight: 600; overflow-wrap: anywhere; user-select: all; }
+
+.band-tabs { grid-area: tabs; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+.band-tabs a {
+  display: flex; align-items: center; gap: 9px; flex: none; min-height: 46px; padding: 0 17px; border-radius: 11px 11px 0 0;
+  color: inherit; font-weight: 600; text-decoration: none;
+}
+.band-tabs a:hover { background: rgba(255, 255, 255, .14); }
+.band-tabs a:focus-visible { outline-offset: -4px; }
+.band-tabs a[aria-current] { background: var(--bg); color: var(--text); }
+.band-tabs a[aria-current]:focus-visible { outline-color: var(--accent); }
+.band-tabs .ic { width: 19px; height: 19px; }
+.band-tabs em { max-width: 15em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal; font-weight: 400; font-size: .92rem; }
+.band-tabs em:empty { display: none; }
+.band-tabs em.live::before, .band-rooms small.live::before {
+  content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: #6fe3a0; vertical-align: 1px;
+}
+.band-tabs a[aria-current] em.live::before, .band-rooms small.live::before { background: var(--done); }
+
+/* Trwająca lekcja: jeden niski rząd, żeby tablica straciła jak najmniej miejsca. Kod dla uczniów jest na tablicy. */
+.band.slim .band-inner { grid-template: "who tabs bell" auto / fit-content(270px) minmax(0, 1fr) auto; gap: 0 18px; padding-top: 5px; }
+body.tboard-3d .band.slim .band-inner { max-width: 1420px; }
+.slim :is(.band-path, .band-code) { display: none; }
+.slim h2 { font-size: 1.15rem; }
+.slim .band-tabs { align-self: end; }
+.slim .band-tabs a { min-height: 42px; padding-inline: 14px; }
+.slim .band-bell { white-space: nowrap; }
+.slim .band-bell b { display: inline; font-size: 1.05rem; }
+@media (max-width: 1180px) {
+  .slim .band-tabs .ic { display: none; }
+  .slim .band-tabs a { padding-inline: 11px; }
+  .slim .band-tabs em { max-width: 9em; }
+}
+@media (max-width: 900px) {
+  .band.slim .band-inner { grid-template: "who bell" auto "tabs tabs" auto / minmax(0, 1fr) auto; }
+}
+
+/* ---- Wspólne dla stron pokoju ---- */
+#app-lesson #rooms { max-width: none; margin: 0; } /* węższa lista jest u ucznia */
+.room-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
+.room-head h2 { margin: 0 auto 0 0; font-size: 1.2rem; }
+.room-head > :is(button, .button-link), #awards-tools > button { display: inline-flex; align-items: center; gap: 8px; min-height: 42px; }
+.room-head > button.secondary, .room-head > .secondary-link, #awards-tools > button { background: var(--surface); border-color: var(--border); color: var(--text); font-weight: 600; }
+.room-head > :is(button.secondary, .secondary-link):hover, #awards-tools > button:hover { border-color: var(--accent); filter: none; }
+#app-lesson p a { color: var(--accent); text-underline-offset: 3px; }
+.room-note { margin: 14px 0 0; font-size: .9rem; overflow-wrap: anywhere; }
+#app-lesson .error:empty { display: none; }
+#app-lesson .error { margin: 0 0 12px; }
+#app-lesson h3 { margin: 0 0 10px; font-size: .95rem; }
+.class-badge { font-weight: 700; }
+.rooms-unassigned { margin-bottom: 18px; }
+.room-new { width: min(330px, 92vw); padding: 16px; }
+.room-new:popover-open { display: grid; gap: 8px; }
+.pop.room-new label { min-height: 0; padding: 0; font-weight: 600; cursor: default; }
+.pop.room-new label:hover { background: none; }
+.pop.room-new p.error { font-size: .95rem; }
+/* Zwykłe przyciski w okienkach: wygląd ze style.css zamiast pozycji menu. */
+.pop:is(.room-new, .band-address, .awards-link) button {
+  justify-content: center; width: auto; min-height: 42px; padding: 8px 16px; border: 1px solid var(--accent);
+  background: var(--accent); color: var(--accent-text); font-weight: 600;
+}
+.pop:is(.room-new, .band-address, .awards-link) button.secondary { border-color: var(--border); background: none; color: var(--text); }
+.pop:is(.room-new, .band-address, .awards-link) button:hover:not(:disabled) { border-color: var(--accent); filter: brightness(1.08); }
+.band-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* ---- Okno startowe: nowa lekcja obok zapisanych ---- */
+#idle { display: grid; grid-template-columns: minmax(0, 416px) minmax(0, 1fr); gap: 18px; align-items: start; }
+.start-form { display: grid; gap: 14px; padding: 16px; }
+.start-form h2 { margin: 0; font-size: 1.2rem; }
+.start-form > label, .start-form > div > label { display: grid; gap: 7px; font-size: .95rem; font-weight: 600; }
+.start-form fieldset, #template-classes { min-width: 0; margin: 0; padding: 0; border: 0; }
+.start-form legend { margin-bottom: 7px; padding: 0; font-size: .95rem; font-weight: 600; }
+.start-form fieldset + label { margin-top: 12px; }
+.start-form fieldset.hidden + label { margin-top: 0; }
+.start-form p { margin: 8px 0 0; font-size: .9rem; }
+.start-form p:not(:has(a:not(.hidden))):has(#start-class-note:empty) { display: none; }
+.pick { display: flex; flex-wrap: wrap; gap: 7px; }
+.pick label {
+  position: relative; display: inline-flex; flex-direction: row; align-items: center; gap: 6px; min-height: 44px; padding: 0 11px;
+  border: 1px solid var(--border); border-radius: 10px; color: var(--text); font-size: .95rem; font-weight: 600; cursor: pointer; overflow-wrap: anywhere;
+}
+.pick label:hover { border-color: var(--accent); }
+.pick label:has(:checked) { border-color: #2f6fdf; background: #2f6fdf; color: #fff; }
+.pick label:has(:focus-visible) { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
+.pick input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.pick span { font-weight: 400; font-size: .9rem; font-variant-numeric: tabular-nums; }
+#template-classes { margin-bottom: 4px; text-align: left; }
+#template-classes legend { margin-bottom: 6px; padding: 0; font-size: .85rem; font-weight: 600; color: var(--muted); }
+.start-last { display: flex; align-items: center; gap: 10px; margin-top: 9px; padding: 8px 10px; border-radius: 10px; background: var(--bg); font-size: .93rem; }
+.start-last span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.start-last button { flex: none; background: var(--surface); border-color: var(--border); color: var(--text); }
+.start-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: .95rem; }
+.start-line > label { font-weight: 600; }
+.stepper { display: inline-flex; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.stepper button { display: grid; place-items: center; width: 46px; height: 42px; padding: 0; border: 0; border-radius: 0; background: none; color: var(--text); }
+.stepper button:hover:not(:disabled) { background: var(--bar-bg); filter: none; }
+.stepper button:focus-visible { outline-offset: -3px; }
+.stepper .ic { width: 18px; height: 18px; }
+.stepper input { width: 56px; height: 42px; padding: 0; border: 0; border-radius: 0; background: none; text-align: center; font-weight: 700; appearance: textfield; }
+.stepper input::-webkit-inner-spin-button { appearance: none; }
+#start-settings summary { cursor: pointer; font-size: .95rem; font-weight: 600; }
+#start-settings summary span { display: block; padding-left: 1.05em; font-size: .9rem; font-weight: 400; }
+#start-settings label { min-height: 48px; cursor: pointer; }
+#start-settings input[type="number"] { width: 78px; }
+#start-settings input[type="checkbox"] { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+.start-form > button { min-height: 46px; }
+
+/* ---- Listy z kolorowym znaczkiem: zapisane lekcje, zadania na tablet ---- */
+.saves .home-bar { margin-bottom: 14px; }
+.saves .home-find { flex: 1 1 200px; }
+.saves .picker { font-size: 1rem; }
+.save-rows { margin: 0 0 16px; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.save-rows > li { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto auto; gap: 0 12px; align-items: center; padding: 9px 8px 9px 12px; }
+.save-rows > li + li { border-top: 1px solid var(--border); }
+.save-rows > li > div:not(.pop) { min-width: 0; }
+.save-rows b { display: block; line-height: 1.3; overflow-wrap: anywhere; }
+.save-rows small { font-size: .9rem; color: var(--muted); }
+.save-rows .broken { grid-template-columns: 40px minmax(0, 1fr) auto; }
+.save-rows .broken .home-icon { --fill: var(--muted); }
+.save-rows .broken small { color: var(--danger); }
+.save-rows > li > button.secondary { background: none; border-color: var(--border); color: var(--text); }
+.save-rows > li > button.secondary:hover { border-color: var(--accent); filter: none; }
+.save-rows .home-more { margin: 0; width: 38px; }
+.save-rows .pop b { display: inline; }
+#saves-list summary { padding: 6px 2px 10px; font-size: .95rem; font-weight: 600; cursor: pointer; }
+
+/* ---- Zamek w pokoju ---- */
+.room-door-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+#room-door .door-panel { border-radius: var(--radius); background: var(--surface); }
+#room-door .door-panel.is-open { background: var(--surface); }
+#room-door .door-open-row .door-select { flex: 0 1 220px; }
+.room-door-columns > div:last-child > p { margin: 0; }
+.door-meter { display: block; width: 100%; height: 14px; margin-top: 6px; }
+.door-panel h4 { margin: 0 0 8px; font-size: 1rem; }
+.door-entered summary { font-weight: 600; cursor: pointer; }
+.door-entered[open] summary { margin-bottom: 8px; }
+:is(#classes, #door-history).door-card, #classes .door-card { margin-inline: 0; }
+
+@media (max-width: 900px) {
+  #idle, .room-door-columns { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 600px) {
+  .band-inner, .band.slim .band-inner { grid-template: "who who" auto "bell code" auto "tabs tabs" auto / minmax(0, 1fr) auto; gap: 8px 14px; padding-inline: 16px; }
+  .band.slim .band-inner { grid-template: "who bell" auto "tabs tabs" auto / minmax(0, 1fr) auto; gap: 2px 14px; }
+  .band-inner:has(> .band-bell.hidden) .band-code { grid-column: 1 / -1; justify-self: start; }
+  .band-bell { text-align: left; }
+  .band-bell b { font-size: 1.25rem; }
+  .band-tabs { gap: 0; margin-inline: -16px; padding-inline: 8px; }
+  .band-tabs a { flex: 1 0 auto; justify-content: center; padding-inline: 11px; }
+  .band-tabs :is(.ic, em:not(.live)) { display: none; }
+  .band-tabs em.live { font-size: 0; }
+  .band-tabs em.live::before { margin: 0; }
+  .save-rows > li, .save-rows .broken { grid-template-columns: 40px minmax(0, 1fr) auto; }
+  .save-load { display: none; }
+  .save-rows .home-more { width: 44px; min-height: 44px; }
+  .saves .picker { flex: 1; }
+}

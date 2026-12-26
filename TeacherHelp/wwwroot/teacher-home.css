@@ -1,11 +1,12 @@
 /* Strona główna panelu nauczyciela: pasek „Teraz”, wyszukiwarka, kafelki z kafelki.json i menu ustawień w nagłówku.
+   Z kafelków, okienek (.pop) i list wyboru (.picker) korzysta też Lekcja (teacher-room.css).
    Kolory i zaokrąglenia ze style.css. */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* Nagłówek w jednej linii z treścią (main ma 1200 px); tablica 3D zajmuje całą szerokość, więc tam zostaje przy krawędzi. */
-body:not(.tboard-3d) > header { padding-inline: max(20px, calc((100% - 1160px) / 2)); }
+body:not(.tboard-3d:has(#app-lesson:not(.hidden) #session:not(.hidden))) > header { padding-inline: max(20px, calc((100% - 1160px) / 2)); }
 
-/* ---- Okienka przeglądarki (popover): menu kafelka, dymek, ustawienia ---- */
+/* ---- Okienka przeglądarki (popover): menu kafelka i wiersza, dymek, ustawienia ---- */
 .pop {
   position-area: bottom span-left; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
   inset: auto; margin: 6px 0; padding: 8px; width: max-content; max-width: min(320px, 92vw);
@@ -14,12 +15,17 @@ body:not(.tboard-3d) > header { padding-inline: max(20px, calc((100% - 1160px) /
 }
 /* Bez pozycjonowania przy przycisku okienko staje na środku ekranu. */
 @supports not (position-area: bottom) { .pop { inset: 0; margin: auto; height: fit-content; } }
-.pop button, .pop label {
+.pop :is(button, label), .home-menu a {
   display: flex; align-items: center; gap: 10px; width: 100%; min-height: 42px; padding: 6px 10px;
-  border: 0; border-radius: 8px; background: none; color: var(--text); font-weight: 400; text-align: left; cursor: pointer;
+  border: 0; border-radius: 8px; background: none; color: var(--text); font-weight: 400; text-align: left; text-decoration: none; cursor: pointer;
 }
-.pop :is(button, label):hover:not(:disabled) { background: var(--bar-bg); filter: none; }
+.pop :is(button, label):hover:not(:disabled), .home-menu a:is(:hover, [aria-current]) { background: var(--bar-bg); filter: none; }
 .pop .ic { width: 20px; height: 20px; color: var(--muted); }
+.home-menu span { min-width: 0; overflow-wrap: anywhere; }
+.home-menu small { display: block; font-size: .86rem; color: var(--muted); }
+.home-menu button.danger, .home-menu button.danger .ic { color: var(--danger); }
+.home-menu button:disabled { opacity: 1; color: var(--muted); cursor: default; }
+.home-menu hr { margin: 6px 0; border: 0; border-top: 1px solid var(--border); }
 .pop p { margin: 0; font-size: .92rem; }
 .pop .home-note { margin-top: 6px; font-size: .86rem; color: var(--muted); }
 .home-note:empty { display: none; }
@@ -74,25 +80,25 @@ body:not(.tboard-3d) > header { padding-inline: max(20px, calc((100% - 1160px) /
   font: inherit; font-size: .85rem; color: var(--muted); pointer-events: none;
 }
 .home-find input:is(:focus, :not(:placeholder-shown)) ~ kbd { display: none; }
-#tile-subject { height: 44px; padding: 0 14px; border-radius: 10px; font-weight: 600; }
+.picker { height: 44px; padding: 0 14px; border-radius: 10px; font-weight: 600; }
 @supports (appearance: base-select) {
-  #tile-subject, #tile-subject::picker(select) { appearance: base-select; }
-  #tile-subject { display: flex; align-items: center; gap: 10px; }
-  #tile-subject > button { color: inherit; font: inherit; }
-  #tile-subject::picker-icon { color: var(--muted); transition: rotate .15s; }
-  #tile-subject:open::picker-icon { rotate: 180deg; }
-  #tile-subject::picker(select) {
+  .picker, .picker::picker(select) { appearance: base-select; }
+  .picker { display: flex; align-items: center; gap: 10px; }
+  .picker > button { color: inherit; font: inherit; }
+  .picker::picker-icon { color: var(--muted); transition: rotate .15s; }
+  .picker:open::picker-icon { rotate: 180deg; }
+  .picker::picker(select) {
     margin-top: 6px; padding: 6px; border: 1px solid var(--border); border-radius: var(--radius);
     background: var(--surface); color: var(--text); box-shadow: var(--shadow-lg);
   }
-  #tile-subject option {
+  .picker option {
     display: flex; align-items: center; gap: 8px; min-width: 230px; min-height: 40px; padding: 4px 10px;
     border-radius: 8px; font-weight: 400;
   }
-  #tile-subject option:is(:hover, :focus) { background: var(--bar-bg); }
-  #tile-subject option:checked { font-weight: 600; }
-  #tile-subject option .count { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
-  #tile-subject selectedcontent .count { display: none; }
+  .picker option:is(:hover, :focus) { background: var(--bar-bg); }
+  .picker option:checked { font-weight: 600; }
+  .picker option .count { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .picker selectedcontent .count { display: none; }
 }
 #tiles-error { margin: 8px 0 0; }
 #tiles-error:empty { display: none; }
@@ -108,7 +114,7 @@ body:not(.tboard-3d) > header { padding-inline: max(20px, calc((100% - 1160px) /
 }
 .home-tile:hover { border-color: var(--accent); box-shadow: var(--shadow); }
 .home-tile:has(.home-link:focus-visible) { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
-.home-link { align-self: center; color: inherit; font-size: 1.03rem; font-weight: 700; line-height: 1.2; text-decoration: none; outline: 0; }
+.home-link { align-self: center; color: inherit; font-size: 1.03rem; font-weight: 700; line-height: 1.2; text-decoration: none; outline: 0; overflow-wrap: anywhere; }
 .home-link::after { content: ""; position: absolute; inset: 0; border-radius: inherit; } /* cały kafelek jest odnośnikiem */
 .home-icon { position: relative; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 11px; background: var(--fill); color: #fff; }
 .home-icon .ic { width: 22px; height: 22px; }
@@ -162,6 +168,6 @@ body:not(.tboard-3d) > header { padding-inline: max(20px, calc((100% - 1160px) /
   .home-text { grid-column: 2; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .home-tile, .now-running a, #tile-subject::picker-icon { transition: none; }
+  .home-tile, .now-running a, .picker::picker-icon { transition: none; }
   .home-text.live::before { animation: none; }
 }

@@ -161,12 +161,15 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 
 **Pokoje** (szczegóły: `docs/pokoje-lekcji.md`)
 - Kilku nauczycieli może prowadzić lekcje jednocześnie – każdy w swoim **pokoju**. Hasło nauczyciela zostaje jedno.
-- Po wejściu w „Lekcja” nauczyciel widzi listę pokoi (nazwa, kod, stan, link dla uczniów) i może dodać pokój,
-  zmienić mu nazwę albo go usunąć. Każdy pokój ma własną lekcję, uczniów, pliki i **własne zapisy**.
+- Po wejściu w „Lekcja” nauczyciel widzi kafelki pokoi (nazwa i to, co w nich trwa) i może dodać pokój. Adres dla uczniów,
+  zmiana nazwy i usuwanie są w menu „⋮” kafelka. Każdy pokój ma własną lekcję, uczniów, pliki i **własne zapisy**.
 - Kod pokoju (6 znaków bez mylących `0/o`, `1/l/i`) jest nadawany przy tworzeniu i nigdy się nie zmienia –
   od niego zależą link dla uczniów i katalog zapisów; nazwę można zmieniać i nie musi być unikalna.
 - Wejście do pokoju z trwającą lekcją pyta „Na pewno wejść?” – chyba że ta przeglądarka była ostatnio w tym pokoju.
   Adres panelu: `#lekcja` (lista pokoi), `#lekcja/<kod>` (pokój).
+- **Pasek pokoju** (`wwwroot/lesson-band.js`): nazwa pokoju z listą do szybkiej zmiany, czas do dzwonka, kod dla uczniów (po kliknięciu
+  adres do skopiowania albo pokazania na rzutniku) i zakładki Lekcja, Klasy, Zamek, Nagrody. Przy zakładce widać, co trwa,
+  np. „7b, 18 z 20” przy otwartym wejściu. Nad tablicą trwającej lekcji pasek jest niski, a kod jest na tablicy.
 - Usunięcie pokoju to tylko status `deleted` w pliku; pokoju z trwającą lekcją nie da się usunąć. Razem z pokojem znikają z widoku
   jego klasy (otwarte dla nich wejścia Zamka się zamykają), ale wszystko zostaje na dysku. Przywraca administrator:
   `"status": "active"` w `pokoje.json` i restart serwera.
@@ -181,8 +184,9 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 
 **Sesja**
 - Nauczyciel loguje się hasłem i rozpoczyna lekcję, podając **klasę** (np. `7b`), **temat** i liczbę zadań – powstają zadania 1…N.
-- Klasę można wybrać z **listy klas pokoju** (z uczniami) albo wpisać samą nazwę („Bez listy”, domyślnie) – patrz
-  „Klasy w pokoju”. Tak samo przy lekcji z szablonu.
+- Klasę wybiera się przyciskiem z **listy klas pokoju** (z uczniami) albo wpisuje samą nazwę („Bez listy”) – patrz
+  „Klasy w pokoju”. Gdy w Zamku jest otwarte wejście dla klasy z tego pokoju, jest już zaznaczona; inaczej trzeba wybrać.
+  Pod klasą jest jej ostatnia lekcja do wczytania. Punkty i widoczność próśb o pomoc są zwinięte w „Punkty i pomoc”.
 - W trakcie sesji można dopisywać kolejne zadania (z opcjonalnym tytułem). Kliknięcie kafelka zadania
   albo nagłówka kolumny otwiera **panel zadania**: tytuł i **treść dla ucznia** w edytorze z paskiem
   (pogrubienie, kursywa, podkreślenie, nagłówek, listy, link, obrazek, „Wyczyść”).
@@ -229,11 +233,12 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   Znaki zakazane w nazwach plików zamieniają się na „-”, a przy długiej nazwie klasy temat w nazwie katalogu jest skracany.
   Nagłówek lekcji pokazuje ostatni zapis („✓ Zapisano 12:25:26 jako …”); gdy zapis się nie uda (np. brak praw
   do katalogu), pokazuje czerwony błąd z nazwą katalogu – serwer działa dalej i ponawia zapis przy kolejnej zmianie.
-- **Okno startowe** pokazuje zapisane lekcje (najpierw ostatnio zmieniane): „Wczytaj”, „Szablon”
-  (te same zadania i pliki dla innej klasy – bez uczniów i wyników, z dzisiejszą datą; pyta o klasę i temat), „ZIP”
-  i „Usuń” (ręcznie, nie da się usunąć zapisu trwającej lekcji).
-- **ZIP**: „Pobierz ZIP” (w trakcie lekcji) i „ZIP” (na liście) pakują katalog zapisu w tym samym układzie
-  (`lekcja.json`, `wyniki.csv`, `pliki/`). „Wczytaj z ZIP-a” rozpakowuje go jako zapis na serwerze (nazwa z `lekcja.json`,
+- **Okno startowe** pokazuje obok formularza zapisane lekcje (najpierw ostatnio zmieniane; starsze niż 30 dni są zwinięte)
+  z szukaniem (klawisz `/`, bez polskich znaków), wyborem klasy i kolejnością. Przy lekcji jest „Wczytaj”, a w menu „⋮”:
+  „Użyj w innej klasie” (szablon: te same zadania i pliki, bez uczniów i wyników, z dzisiejszą datą; pyta o klasę i temat),
+  „Pobierz ZIP” i „Usuń zapis” (nie da się usunąć zapisu trwającej lekcji).
+- **ZIP**: „Pobierz ZIP” (w trakcie lekcji i w menu zapisu) pakuje katalog zapisu w tym samym układzie
+  (`lekcja.json`, `wyniki.csv`, `pliki/`). „Wczytaj z pliku → Lekcja z pliku ZIP” rozpakowuje go jako zapis na serwerze (nazwa z `lekcja.json`,
   przy istniejącej pyta jak przy starcie) i od razu wznawia lekcję. Limit 1 GB; z ZIP-a brane są tylko pliki lekcji.
 - Katalog zapisów: `TeacherHelp:SavesPath` w `appsettings.json`, domyślnie `%LOCALAPPDATA%/TeacherHelp/zapisy`
   (na Linuksie `~/.local/share/TeacherHelp/zapisy` użytkownika usługi, a po `install-linux.sh`
@@ -242,7 +247,7 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 - „Zakończ lekcję” zapisuje ostatni stan (z plikami) i czyści pamięć serwera.
 - Wyniki do Excela to `wyniki.csv` w zapisie lekcji i w ZIP-ie (osobny przycisk „Eksport CSV” został usunięty):
   separator `;`, UTF-8 – otwiera się w polskim Excelu; kolumny `Imię;Nazwisko;<zadania…>`, ostatni wiersz „Procent”.
-- **Wznowienie ze starego pliku CSV** (zgodność wstecz): w oknie startowym nauczyciel podaje klasę i temat
+- **Wznowienie ze starego pliku CSV** (zgodność wstecz): w „Wczytaj z pliku” nauczyciel podaje klasę i temat
   i wczytuje plik z dawnego „Eksport CSV” (albo `wyniki.csv`) – wracają zadania
   (z tytułami), uczniowie i ich postęp. Wszyscy uczniowie są wtedy *niepołączeni*, dopóki nie wrócą (patrz Uczeń).
   Akceptowany jest też plik po zapisaniu w Excelu (separator `;`, `,` lub tabulator, UTF-8 lub Windows-1250)
@@ -258,8 +263,8 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   i przy starcie serwera); autozapis kopiuje je do `pliki/` zapisu, a wczytanie zapisu – z powrotem.
 
 **Klasy w pokoju** (szczegóły: `docs/klasy-w-pokoju.md`, `docs/lista-klasy-w-lekcji.md`)
-- Klasa to nazwa i lista uczniów. Należy do **pokoju** i zmienia się ją tylko tam: `#lekcja/<kod>/klasy` (przyciski na pasku pokoju
-  albo menu „⋯” lekcji). Listę wkleja się po jednym uczniu w wierszu; przycisk zamienia „Nazwisko Imię” → „Imię Nazwisko”.
+- Klasa to nazwa i lista uczniów. Należy do **pokoju** i zmienia się ją tylko tam: `#lekcja/<kod>/klasy` (zakładka „Klasy”
+  na pasku pokoju). Menu „⋮” klasy: zacznij z nią lekcję, otwórz wejście w Zamku, nagrody, lista uczniów, usuń. Listę wkleja się po jednym uczniu w wierszu; przycisk zamienia „Nazwisko Imię” → „Imię Nazwisko”.
 - Kto potrzebuje tej samej 7b, tworzy ją u siebie – listy w dwóch pokojach nic o sobie nie wiedzą.
 - W pokoju (nowa lekcja, Nagrody, Zamek) widać tylko jego klasy. Poza pokojem (mBot2, monitor Zamka) lista jest podzielona na pokoje.
 - **Klasy ze starszej wersji** (jedna lista w `zamek/klasy.json`) przechodzą do pokoju same, gdy jest dokładnie jeden. Przy kilku
@@ -385,7 +390,7 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   (z `kafelki.json`). Gdy coś trwa, kafelek pokazuje na żywo stan aplikacji zamiast opisu (np. „Trwa: Sala 12 · 7b”,
   „Otwarta · odpowiedzi: 8”), bo po zalogowaniu panel jest połączony ze wszystkimi hubami naraz.
 - Pasek „Teraz” nad kafelkami: czas do dzwonka (z planu dzwonków) i to, co trwa – kliknięcie prowadzi prosto tam, np. do pokoju
-  z lekcją. Gdy nic nie trwa, jest tam „Zacznij lekcję”. W aplikacjach paska nie ma.
+  z lekcją. Gdy nic nie trwa, jest tam „Zacznij lekcję”. W aplikacjach paska nie ma (Lekcja ma własny pasek pokoju).
 - Wyszukiwarka (klawisz `/`) działa bez polskich znaków; Enter otwiera pierwszy wynik. Menu „⋮” kafelka: przypięcie na górze
   i adres dla uczniów. Przypięte kafelki i wybrany przedmiot pamięta przeglądarka.
 - Motyw i wylogowanie są w menu w nagłówku.
@@ -556,7 +561,7 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
 - Tablet jest **wspólny** dla wszystkich pokoi: pokój wynika z klasy, dla której ktoś otworzył wejście. Kafelek „Zamek szyfrowy”
   (`#zamek`, hub `/hubs/door-teacher`) pokazuje same tablety: nazwę, stan, komunikat, usuwanie i dla kogo są otwarte.
 - Pilot jest w pokoju (`#lekcja/<kod>/zamek`): wybór klasy tego pokoju i „Otwórz wejście”, zielony komunikat „✓ Anna N. otworzył(a) drzwi”,
-  listy nieobecnych („Nazwisko Imię”, alfabetycznie wg nazwiska) i obecnych (kliknięcie imienia poprawia obecność ręcznie), „Zamknij wejście” blokuje tylko drzwi – obecność zostaje w sesji.
+  „Weszło 18 z 20”, listy nieobecnych („Nazwisko Imię”, alfabetycznie wg nazwiska) i – zwinięta – obecnych (kliknięcie imienia poprawia obecność ręcznie), „Zamknij wejście” blokuje tylko drzwi – obecność zostaje w sesji.
   Tablet otwarty dla innego pokoju jest „Zajęty: 7b, pokój …”; można go przejąć po potwierdzeniu, a obecność zostaje w historii tamtego pokoju.
 - Zadania na tablet ustawia się w Zamku pokoju, osobno dla każdej klasy, z podglądem przykładowych zadań. Nowa klasa ma dodawanie
   i odejmowanie do 100, więc wejście można otworzyć od razu.

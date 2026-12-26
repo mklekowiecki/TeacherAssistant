@@ -16,6 +16,17 @@ export function formatDate(iso) {
   return d ? `${d}.${m}.${y}` : "";
 }
 
+// "2026-12-11" → „dzisiaj”, „wczoraj” albo „pt., 11 grudnia” (z rokiem, gdy inny niż bieżący).
+export function dayText(iso, now = new Date()) {
+  const date = new Date(`${iso}T12:00:00`);
+  if (isNaN(date)) return "";
+  const days = Math.round((new Date(now).setHours(12, 0, 0, 0) - date) / 864e5);
+  if (days === 0) return "dzisiaj";
+  if (days === 1) return "wczoraj";
+  return date.toLocaleDateString("pl-PL", { weekday: "short", day: "numeric", month: "long",
+    ...(date.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }) });
+}
+
 export function formatTime(iso) {
   return iso ? new Date(iso).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" }) : "";
 }

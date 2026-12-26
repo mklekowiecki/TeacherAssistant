@@ -11,6 +11,9 @@ export const state = {
   saveStatus: null, // ostatni autozapis otwartego pokoju { name, at, error }
 };
 
+export const currentRoom = () => state.rooms.find(r => r.code === state.room) ?? null;
+/** Trwająca lekcja pokoju z listy: „7b · Ułamki”. */
+export const lessonText = room => room.lesson ? `${room.lesson.className} · ${room.lesson.topic}` : "Trwa lekcja";
 export const roomApi = () => `api/teacher/rooms/${encodeURIComponent(state.room)}`;
 // Adres strony pokoju w panelu, np. roomPage("klasy"); bez nazwy – lekcja.
 export const roomPage = (page = "", code = state.room) => `#lekcja/${encodeURIComponent(code)}${page ? `/${page}` : ""}`;

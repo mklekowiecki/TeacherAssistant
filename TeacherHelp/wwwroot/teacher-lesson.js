@@ -3,7 +3,7 @@
 // #lekcja/<kod>/klasy, /zamek i /nagrody – strony pokoju, także w trakcie lekcji.
 // Ten moduł prowadzi nawigację i hub; poszczególne części ekranu są w modułach lesson-*.js.
 import { $, dashboardHub, refreshAddress } from "./teacher-common.js";
-import { state, hasGroups, lastRoom, rememberRoom } from "./lesson-state.js";
+import { state, hasGroups, roomPage, lastRoom, rememberRoom } from "./lesson-state.js";
 import { renderRooms, drawRooms, renderRoomBar, waitForRooms, resetRoomsLoaded } from "./lesson-rooms.js";
 import { renderHeader, renderFiles, renderRosterState, onSaveStatus } from "./lesson-header.js";
 import { renderTaskCards } from "./lesson-tasks.js";
@@ -19,6 +19,7 @@ import { openClasses, closeClasses, onClassesChanged } from "./lesson-classes.js
 import { openDoor, closeDoor } from "./lesson-door.js";
 import { loadUnassigned } from "./lesson-unassigned.js";
 import { drawRoomLinks } from "./teacher-door.js";
+import { showBand } from "./lesson-band.js";
 import { showBoard } from "./lesson-board.js";
 
 let enterSeq = 0; // numer ostatniego wejścia do pokoju (starsze, wciąż czekające na odpowiedź, rezygnują)
@@ -37,11 +38,7 @@ function show(next) {
   section = next;
   const visible = page && next !== "rooms" ? PAGES[page.name].section : next;
   for (const id of ["rooms", "idle", "session", ...Object.values(PAGES).map(p => p.section)]) $(id).classList.toggle("hidden", id !== visible);
-  // W trwającej lekcji pokój i kod są w nagłówku lekcji (ścieżka „Aplikacje › pokój › lekcja”).
-  $("room-bar").classList.toggle("hidden", ["rooms", "session"].includes(visible) || !state.room);
-  for (const link of $("room-nav").children) {
-    if (link.dataset.page === page?.name) link.setAttribute("aria-current", "page"); else link.removeAttribute("aria-current");
-  }
+  showBand(visible === "rooms" ? null : page?.name ?? "", visible === "session");
 }
 
 const openPage = () => { if (page) PAGES[page.name].open(page.sub); };
@@ -93,12 +90,12 @@ function showRoomList() {
 
 // Wejście do pokoju z adresu #lekcja/<kod>. Do pokoju z trwającą lekcją (nie ostatniego z tej przeglądarki) – z pytaniem.
 async function enterRoom(code) {
+  const seq = ++enterSeq;
   if (code === state.room) {
     show(section);
     openPage();
     return;
   }
-  const seq = ++enterSeq;
   await waitForRooms();
   if (seq !== enterSeq) return;
   const target = state.rooms.find(r => r.code === code.toLowerCase());
@@ -112,7 +109,7 @@ async function enterRoom(code) {
     const ok = await ui.confirm(`W pokoju „${target.name}” trwa lekcja${lesson}.\nNa pewno wejść?`, { yes: "Wejdź" });
     if (seq !== enterSeq) return;
     if (!ok) {
-      location.hash = "#lekcja";
+      location.hash = state.room ? roomPage(page?.name ?? "") : "#lekcja"; // z przełącznika pokoi – zostajemy tam, gdzie byliśmy
       return;
     }
   }

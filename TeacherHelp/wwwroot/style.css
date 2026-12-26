@@ -369,35 +369,12 @@ td.actions button { padding: 2px 8px; font-size: .8rem; }
 .badge { margin-left: 6px; font-size: .75rem; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; }
 .import { margin-top: 16px; }
 
-/* Lekcja: okno startowe i zapisy */
-#idle { display: flex; flex-direction: column; gap: 16px; max-width: 980px; margin: 4vh auto 0; }
-#idle .card h2 { margin: 0 0 12px; font-size: 1.2rem; }
-#idle .card > p.muted { margin: 10px 0 0; font-size: .85rem; }
+/* Lekcja: formularze w oknach */
 .lesson-form { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
 .lesson-form label { display: flex; flex-direction: column; gap: 4px; font-size: .85rem; color: var(--muted); font-weight: 600; }
-.lesson-form label.grow { flex: 1; min-width: 220px; }
-.lesson-form #start-class, .lesson-form #import-class { width: 9em; }
 .lesson-form select { min-height: 45px; }
-.lesson-form #start-class-id { max-width: 17em; }
-.lesson-form #task-count { width: 6em; }
-.lesson-form .points-input { width: 5em; }
 .lesson-form.stacked { flex-direction: column; align-items: stretch; text-align: left; margin-top: 14px; }
-.lesson-import summary { cursor: pointer; font-weight: 600; }
-.lesson-import[open] summary { margin-bottom: 12px; }
-table.saves td:nth-child(3) { text-align: left; white-space: normal; overflow-wrap: anywhere; }
-table.saves td.broken { color: var(--danger); text-align: left; }
-.saves-filter { padding: 10px 12px; border-bottom: 1px solid var(--border); margin-bottom: 0; }
-table.saves th[data-sort] { cursor: pointer; user-select: none; }
-table.saves th[data-sort]:hover { color: var(--accent); }
-table.saves th[data-sort]::after { content: ""; display: inline-block; width: 1em; margin-left: 2px; opacity: .35; }
-table.saves th[data-sort][aria-sort="ascending"]::after { content: "▲"; opacity: 1; }
-table.saves th[data-sort][aria-sort="descending"]::after { content: "▼"; opacity: 1; }
-table.saves tr.save-recent td:first-child { box-shadow: inset 3px 0 var(--accent); }
-tr.saves-divider td { position: static; text-align: center; background: var(--bar-bg); }
-tr.saves-divider button { font-size: .85rem; }
 .confirm-actions.wrap { flex-wrap: wrap; }
-#idle .error:empty { min-height: 0; margin: 0; }
-.zip-form { margin-top: 14px; }
 .lesson-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
 .lesson-head h2 { margin: 0; font-size: 1.3rem; }
 #lesson-save { cursor: help; font-size: .95rem; opacity: .7; }
@@ -879,11 +856,6 @@ td.locked { color: var(--muted); opacity: .6; }
 }
 .rooms-unassigned { margin-bottom: 16px; border-color: var(--warn); }
 #rooms .rooms-unassigned > p.muted { margin: 0 0 12px; }
-.room-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
-.room-bar #room-name { font-size: 1.1rem; }
-.room-bar code { user-select: all; }
-.room-nav { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
-.room-nav [aria-current] { background: var(--accent); color: var(--accent-text); }
 /* Uczeń: wybór pokoju – te same kafelki co w panelu nauczyciela, cały kafelek jest przyciskiem. */
 .room-pick-card { max-width: 860px; }
 .room-picks { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); margin-top: 16px; text-align: left; }
@@ -897,9 +869,6 @@ button.room-pick:hover:not(:disabled) { filter: none; }
   background: var(--accent); color: var(--accent-text); font-weight: 600; }
 
 /* ---- Rączka: prośby o pomoc ---- */
-.help-toggle, .lesson-form label.help-toggle { display: inline-flex; flex-direction: row; align-items: center; gap: 6px;
-  font-size: .85rem; color: var(--muted); font-weight: 600; cursor: pointer; }
-.lesson-form label.help-toggle { align-self: center; }
 .hands { border-color: var(--accent); }
 .hands .queue-item { align-items: center; }
 .hand-time { font-variant-numeric: tabular-nums; }
@@ -925,8 +894,6 @@ button.hand-big { min-height: 44px; padding: 8px 18px; font-size: 1.05rem; flex:
 /* ---- Lekcja: widok trwającej lekcji (nagłówek ze ścieżką, paski, kafelki zadań, tabela uczniów) ---- */
 :root { --danger-bg: #fdecec; --info: #2f5fd0; --info-bg: #eef3fd; --help-bg: #fdf3dc; --help-border: #f3dfae; }
 :root[data-theme="dark"] { --danger-bg: #3a1d1f; --info: #7ea4f5; --info-bg: #1f2a40; --help-bg: #33291a; --help-border: #574424; }
-/* Pasek aplikacji (← Aplikacje, adres) zastępuje w lekcji nagłówek ze ścieżką i kodem pokoju */
-body:has(#app-lesson:not(.hidden) #session:not(.hidden)) #app-bar { display: none; }
 .ic { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 .lesson-top {
@@ -1794,7 +1761,6 @@ body.window-3d > header :is(h1, .header-right > :not(.offline)) { opacity: 0; }
 .door-card { max-width: 1000px; margin: 0 auto 16px; }
 .door-card > h2 { margin: 0 0 4px; }
 .door-card > p { margin: 0 0 12px; }
-#room-door > .awards-head { margin-bottom: 14px; }
 .door-panels, .door-classes { display: grid; gap: 12px; }
 .door-panel { border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; display: grid; gap: 12px; }
 .door-panel.is-open { border-color: var(--done); box-shadow: inset 4px 0 0 var(--done); }
@@ -1863,7 +1829,6 @@ button.door-chip:hover:not(:disabled) { filter: none; border-color: currentColor
 .door-class-row:hover { border-color: var(--accent); }
 .door-class-row .muted { flex: 1; }
 .door-history-when { min-width: 13em; }
-.door-class-edit { color: var(--accent); font-weight: 600; }
 .door-form { display: grid; gap: 14px; }
 .door-field { display: grid; gap: 6px; font-weight: 600; }
 .door-field input, .door-field textarea { font: inherit; font-weight: 400; }

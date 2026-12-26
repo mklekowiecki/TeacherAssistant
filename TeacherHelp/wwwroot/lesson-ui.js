@@ -1,5 +1,5 @@
-// Panel nauczyciela, aplikacja „Lekcja” – wspólne elementy interfejsu: ikony, awatary, menu rozwijane,
-// zwijane paski i kopiowanie linku.
+// Panel nauczyciela, aplikacja „Lekcja” – wspólne elementy interfejsu: ikony, awatary, znaczki klas, menu, listy wyboru
+// i kopiowanie linku.
 import { $, el } from "./teacher-common.js";
 
 // Ikona z zestawu <symbol> w teacher.html.
@@ -28,6 +28,55 @@ export function avatar(s) {
   return el("span", { className: `avatar-sm ${AVATAR_TONES[hash % AVATAR_TONES.length]}`, textContent: initials.toLocaleUpperCase("pl-PL"), ariaHidden: "true" });
 }
 
+// Kolorowy znaczek klasy („7b”) przed jej nazwą albo lekcją; z długiej nazwy zostają dwie pierwsze litery.
+// Kolor z nazwy, więc zawsze ten sam; równoległe klasy (7a, 7b) dostają różne.
+const CLASS_FILLS = ["fill-violet", "fill-green", "fill-teal", "fill-blue", "fill-amber"];
+export const isShortClass = name => name.length <= 4;
+export function classBadge(name) {
+  const sum = [...name].reduce((n, ch) => n + ch.codePointAt(0), 0);
+  return el("span", { className: `home-icon class-badge ${CLASS_FILLS[sum % CLASS_FILLS.length]}`, ariaHidden: "true",
+    textContent: isShortClass(name) ? name : name.slice(0, 2) });
+}
+
+/** Nazwa obok znaczka: „Klasa 7b”, żeby nie stało dwa razy samo „7b”; długą nazwę zostawiamy. */
+export const classTitle = name => isShortClass(name) ? `Klasa ${name}` : name;
+
+/** Lista wyboru w stylu panelu (.picker): options – [wartość, nazwa, liczba?]; liczba stoi przy nazwie na rozwiniętej liście. */
+export function fillPicker(select, options, value) {
+  select.replaceChildren(
+    // Własny wygląd listy (appearance: base-select w teacher-home.css); inne przeglądarki pokazują zwykłą listę.
+    ...(CSS.supports("appearance", "base-select") ? [el("button", {}, el("selectedcontent"))] : []),
+    ...options.map(([key, name, count]) => el("option", { value: key }, el("span", { textContent: name }),
+      ...(count === undefined ? [] : [" ", el("span", { className: "count", textContent: count })]))));
+  select.value = value;
+}
+
+// ---- Menu „⋮” na kafelku i w wierszu listy (Popover API: pozycję i zamykanie ma przeglądarka) ----
+
+function menuEntry(item, menu) {
+  if (item === "-") return el("hr");
+  if (typeof item === "string") return el("p", { className: "home-note", textContent: item });
+  const content = [icon(item.icon), el("span", {}, item.label, ...(item.hint ? [el("small", { textContent: item.hint })] : []))];
+  if (item.href) return el("a", { href: item.href }, ...content);
+  const button = el("button", { type: "button", className: item.danger ? "danger" : "", disabled: !!item.disabled }, ...content);
+  button.addEventListener("click", () => { menu.hidePopover(); item.onClick(); });
+  return button;
+}
+
+/**
+ * [przycisk „⋮”, menu] do wstawienia obok siebie. items() – pozycje, tworzone przy każdym otwarciu:
+ * { icon, label, hint, href albo onClick, danger, disabled }, "-" (kreska) albo tekst (uwaga).
+ */
+export function moreMenu(label, items) {
+  const menu = el("div", { className: "pop home-menu", popover: "auto" });
+  menu.addEventListener("beforetoggle", ev => {
+    if (ev.newState === "open") menu.replaceChildren(...items().map(item => menuEntry(item, menu)));
+  });
+  const button = el("button", { type: "button", className: "home-more", title: "Więcej", popoverTargetElement: menu }, icon("i-more"));
+  button.setAttribute("aria-label", `Więcej: ${label}`);
+  return [button, menu];
+}
+
 // navigator.clipboard działa tylko w bezpiecznym kontekście (HTTPS / localhost) – po zwykłym HTTP z sieci szkolnej
 // zostaje stare execCommand("copy") na ukrytym polu tekstowym.
 export async function copyLink(link) {
@@ -47,7 +96,7 @@ export async function copyLink(link) {
   else ui.toast("Nie udało się skopiować – zaznacz link i skopiuj ręcznie.", "error");
 }
 
-// ---- Menu rozwijane (nagłówek lekcji, wiersz ucznia): items = [{ label, onClick, danger, checked, title, disabled, hint }] albo "-".
+// ---- Menu trwającej lekcji (nagłówek, wiersz ucznia): items = [{ label, onClick, danger, checked, title, disabled, hint }] albo "-".
 // hint – wyjaśnienie pod nazwą, np. dlaczego pozycja jest wyłączona (na tablecie nie ma dymków). ----
 
 let openedMenu = null;
@@ -100,6 +149,8 @@ document.addEventListener("keydown", ev => {
 });
 addEventListener("resize", closeMenu);
 addEventListener("hashchange", closeMenu);
+// Przejście na inną stronę panelu z menu „⋮” albo z paska pokoju (odnośnik) też je zamyka.
+addEventListener("hashchange", () => { for (const menu of document.querySelectorAll(".pop:popover-open")) menu.hidePopover(); });
 
 // Okna z przyciskiem data-close (np. „Zamknij”) zamykają się same.
 for (const btn of document.querySelectorAll("dialog [data-close]"))

@@ -67,12 +67,12 @@ Pokoje usunięte nie są widoczne ani w panelu, ani u ucznia; ich link nie dzia�
 
 1. Logowanie hasłem – bez zmian.
 2. **Lista pokoi** (nowy ekran wejściowy modułu Lekcja): nazwa, kod, stan („trwa lekcja: 3b – Ułamki” / „wolny”),
-   link dla uczniów. Przyciski: wejdź, zmień nazwę, usuń; „Dodaj pokój”.
+   link dla uczniów. Przyciski: wejdź, zmień nazwę, usuń; „Dodaj pokój”. (Dziś kafelki, a link, nazwa i usuwanie są w menu „⋮”).
 3. Wejście do pokoju z trwającą lekcją: pytanie *„W tym pokoju trwa lekcja. Na pewno wejść?”*.
    Pytanie nie pojawia się, jeśli ta sama przeglądarka była ostatnio w tym pokoju (zapamiętane w `localStorage`) –
    żeby nauczyciel nie był pytany przy każdym odświeżeniu własnej lekcji.
 4. W pokoju działa obecny panel lekcji (start, szablony, zapisy, ZIP, zadania, uczniowie) – ograniczony do tego pokoju.
-   Nagłówek pokazuje nazwę pokoju, kod i link dla uczniów oraz przycisk „Zmień pokój”.
+   Nagłówek pokazuje nazwę pokoju, kod i link dla uczniów oraz listę do zmiany pokoju.
 5. Kilku nauczycieli (lub kilka kart) w tym samym pokoju widzi tę samą lekcję – tak jak dziś.
 
 ## Uczeń

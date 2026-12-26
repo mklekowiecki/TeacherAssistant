@@ -3,7 +3,8 @@
 // ich nazwy i usuwanie są na kafelku „Zamek szyfrowy” (teacher-door.js), skąd bierzemy też stan z serwera i kartę tabletu.
 import { $, el, api } from "./teacher-common.js";
 import { state, roomApi, roomPage } from "./lesson-state.js";
-import { doorState, onDoorChange, panelCard, noPanels, timeText } from "./teacher-door.js";
+import { doorState, onDoorChange, enteredText, panelCard, noPanels, timeText } from "./teacher-door.js";
+import { classBadge, classTitle } from "./lesson-ui.js";
 import { showHistory, hideHistory, refreshHistory, lessonText } from "./teacher-door-history.js";
 import { pupilsText } from "./lesson-format.js";
 import { TOPICS, generate, fmt } from "./zamek-zadania.js";
@@ -12,6 +13,11 @@ const RANGES = [20, 100, 1000, 10000];
 
 let open = false;           // czy strona jest na ekranie
 const chosen = new Map();   // id tabletu → klasa wybrana na liście (karty rysują się od nowa przy każdej zmianie)
+
+/** Klasa wskazana na stronie „Klasy”: wybrana przy każdym tablecie, który da się dla niej otworzyć. */
+export function pickDoorClass(id) {
+  for (const p of doorState()?.panels ?? []) chosen.set(p.id, id);
+}
 
 export function openDoor(sub) {
   open = true;
@@ -37,7 +43,7 @@ function render() {
   if (!d) return;
   const classes = d.classes.filter(c => c.room === state.room);
   $("room-door-panels").replaceChildren(...(d.panels.length ? d.panels.map(p => roomCard(p, classes)) : [noPanels()]));
-  $("room-door-classes").replaceChildren(...(classes.length ? classes.map(taskRow) : [noClasses()]));
+  $("room-door-classes").replaceChildren(classes.length ? el("ul", { className: "save-rows" }, ...classes.map(taskRow)) : noClasses());
 }
 
 const noClasses = () => el("p", { className: "muted" }, "W tym pokoju nie ma jeszcze klas. ",
@@ -46,17 +52,15 @@ const noClasses = () => el("p", { className: "muted" }, "W tym pokoju nie ma jes
 // ---------- Tablety ----------
 
 function roomCard(p, classes) {
-  const card = panelCard(p);
-  if (p.classId && p.room === state.room) {
-    card.append(...attendance(p));
-    return card;
-  }
+  if (p.classId && p.room === state.room) return panelCard(p, [], attendance(p));
   const busy = !!p.classId;
-  if (busy) card.classList.replace("is-open", "is-busy");
-  if (busy) card.append(el("p", { className: "door-busy" }, "Zajęty: ", el("b", { textContent: p.className }), ", pokój ", el("b", { textContent: p.roomName }),
+  const content = [];
+  if (busy) content.push(el("p", { className: "door-busy" }, "Zajęty: ", el("b", { textContent: p.className }), ", pokój ", el("b", { textContent: p.roomName }),
     p.opened ? ` · otwarte od ${timeText(p.opened)}` : ""));
-  card.append(classes.length ? openRow(p, classes, busy) : noClasses());
-  if (!p.online) card.append(el("p", { className: "muted door-note", textContent: "Tablet jest teraz rozłączony – wejście zadziała, gdy się połączy." }));
+  content.push(classes.length ? openRow(p, classes, busy) : noClasses());
+  if (!p.online) content.push(el("p", { className: "muted door-note", textContent: "Tablet jest teraz rozłączony – wejście zadziała, gdy się połączy." }));
+  const card = panelCard(p, [], content);
+  if (busy) card.classList.replace("is-open", "is-busy");
   return card;
 }
 
@@ -77,13 +81,13 @@ function openRow(p, classes, busy) {
       chosen.delete(p.id);
     } catch (e) { ui.toast(e.message, "error"); button.disabled = false; }
   });
-  return el("div", { className: "door-open-row" },
-    ...(busy ? [] : [el("span", { className: "muted", textContent: "Zamknięte – tablet pokazuje „Zamek nieczynny”." })]), select, button);
+  return el("div", { className: "door-open-row" }, select, button);
 }
+
+const listed = new Set(); // tablety z rozwiniętą listą „Weszli” (karty rysują się od nowa przy każdym wejściu)
 
 // Wejście otwarte dla klasy z tego pokoju: kto wszedł, kogo brakuje i ręczna poprawka.
 function attendance(p) {
-  const total = p.present.length + p.absent.length;
   const close = el("button", { type: "button", className: "danger", textContent: "Zamknij wejście" });
   close.addEventListener("click", async () => {
     if (!await ui.confirm(`Zamknąć wejście ${p.name}?\nLista obecności zostaje: wróci po ponownym otwarciu tej klasy na tej samej lekcji, a potem znajdziesz ją w historii.`, { yes: "Zamknij" })) return;
@@ -101,25 +105,24 @@ function attendance(p) {
     });
     return b;
   };
+  const present = el("details", { className: "door-entered", open: listed.has(p.id) },
+    el("summary", { textContent: `Weszli (${p.present.length})` }),
+    el("div", { className: "door-chips" }, ...p.present.slice().reverse().map(s => chip(s, true))));
+  present.addEventListener("toggle", () => { if (present.open) listed.add(p.id); else listed.delete(p.id); });
+  const total = p.present.length + p.absent.length;
   return [
     el("div", { className: "door-open-row" },
-      el("span", {}, "Klasa ", el("b", { textContent: p.className }), ` · ${lessonText(p.lesson)} · weszło `, el("b", { textContent: `${p.present.length} z ${total}` }),
-        p.opened ? ` · otwarte od ${timeText(p.opened)}` : ""),
+      el("span", {}, "Otwarte dla ", el("b", { textContent: p.className }), ` · ${lessonText(p.lesson)}${p.opened ? ` · od ${timeText(p.opened)}` : ""}`),
       el("span", { className: "spacer" }), close),
     ...(p.online ? [] : [el("p", { className: "error door-note", textContent: "Tablet rozłączony – uczniowie widzą „Zamek nieczynny”." })]),
     ...(p.lockSeconds > 0 ? [lockRow(p)] : []),
-    el("div", { className: "door-lists" },
-      el("div", {},
-        el("h4", {}, "Nieobecni ", el("span", { className: "door-count absent", textContent: p.absent.length })),
-        p.absent.length
-          ? el("div", { className: "door-chips" }, ...p.absent.map(s => chip(s, false)))
-          : el("p", { className: "door-all", textContent: "Wszyscy są w klasie 🎉" })),
-      el("div", {},
-        el("h4", {}, "Weszli ", el("span", { className: "door-count", textContent: p.present.length })),
-        p.present.length
-          ? el("div", { className: "door-chips" }, ...p.present.slice().reverse().map(s => chip(s, true)))
-          : el("p", { className: "muted", textContent: "Jeszcze nikt." }))),
-    el("p", { className: "muted door-note", textContent: "Kliknij imię, aby poprawić obecność ręcznie (np. ktoś wybrał nie swoje imię)." }),
+    el("div", {}, el("b", { textContent: `Weszło ${enteredText(p)}` }),
+      el("meter", { className: "door-meter", min: 0, max: Math.max(1, total), value: p.present.length, ariaLabel: "Obecni" })),
+    p.absent.length
+      ? el("div", {}, el("h4", { textContent: "Brakuje" }), el("div", { className: "door-chips" }, ...p.absent.map(s => chip(s, false))))
+      : el("p", { className: "door-all", textContent: "Wszyscy są w klasie 🎉" }),
+    ...(p.present.length ? [present] : []),
+    el("p", { className: "muted door-note", textContent: "Kliknij imię, żeby poprawić obecność ręcznie." }),
   ];
 }
 
@@ -159,8 +162,8 @@ function settingsText(s) {
 function taskRow(c) {
   const edit = el("button", { type: "button", className: "secondary", textContent: "Zmień", ariaLabel: `Zmień zadania klasy ${c.name}` });
   edit.addEventListener("click", () => editTasks(c));
-  return el("div", { className: "door-class-row" }, el("b", { textContent: c.name }),
-    el("span", { className: "muted", textContent: settingsText(c.settings) }), edit);
+  return el("li", {}, classBadge(c.name),
+    el("div", {}, el("b", { textContent: classTitle(c.name) }), el("small", { textContent: settingsText(c.settings) })), edit);
 }
 
 let tasksOf = null; // klasa w oknie „Zadania na tablet”

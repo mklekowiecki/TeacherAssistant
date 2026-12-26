@@ -31,11 +31,11 @@ a pokoje, grupy i nagrody są osobne dla każdego nauczyciela. Rekord klasy mies
 
 ## Strony w pokoju
 
-Linki „Klasy” i „Zamek” są obok „Nagród”: na pasku pokoju i w menu „⋯” trwającej lekcji. Obie strony działają też bez lekcji.
+Zakładki „Klasy” i „Zamek” są obok „Nagród” na pasku pokoju, także nad tablicą trwającej lekcji. Obie strony działają też bez lekcji.
 
 **Klasy** (`#lekcja/<kod>/klasy`)
 - Klasa to nazwa i lista uczniów. Limity bez zmian: 60 znaków nazwy, 60 uczniów, 100 klas (teraz w pokoju, nie na serwerze).
-- Okno „Nowa lekcja” ma link „Dodaj klasę”. „Bez listy – wpiszę nazwę” zostaje.
+- Okno „Nowa lekcja” ma link „Dodaj klasę”, gdy pokój nie ma żadnej. „Bez listy” (sama nazwa) zostaje.
 
 **Zamek** (`#lekcja/<kod>/zamek`)
 - Wszystkie tablety. Wolny można otworzyć dla klasy z tego pokoju.

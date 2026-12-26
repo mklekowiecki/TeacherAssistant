@@ -2,7 +2,7 @@
 // i katalogiem oraz okno przyznania nagrody, wspólne z tabelą uczniów w trwającej lekcji.
 import { $, el, api, emptyState, studentBase, shrinkImage } from "./teacher-common.js";
 import { state, roomApi } from "./lesson-state.js";
-import { icon, avatar, copyLink } from "./lesson-ui.js";
+import { icon, avatar, copyLink, fillPicker } from "./lesson-ui.js";
 import { plural } from "./lesson-format.js";
 
 const IMAGE_SIDE = 512;
@@ -39,6 +39,9 @@ async function load() {
 
 // ---- Strona „Nagrody” ----
 
+let wantedClass = null; // klasa wskazana na stronie „Klasy”
+export function pickAwardsClass(id) { wantedClass = id; }
+
 export async function openAwards() {
   pageOpen = true;
   $("awards-error").textContent = "";
@@ -48,7 +51,8 @@ export async function openAwards() {
     $("awards-body").classList.add("hidden");
   }
   // Domyślnie klasa trwającej lekcji.
-  classId = (state.idle === false ? state.lastDashboard?.classId : null) ?? rememberedClass();
+  classId = wantedClass ?? (state.idle === false ? state.lastDashboard?.classId : null) ?? rememberedClass();
+  wantedClass = null;
   await refresh();
 }
 
@@ -85,14 +89,15 @@ function renderClass() {
   const cls = selectedClass();
   $("awards-no-class").classList.toggle("hidden", !!cls);
   $("awards-class-box").classList.toggle("hidden", !cls);
+  $("awards-tools").classList.toggle("hidden", !cls);
   if (!cls) return;
-  $("awards-class").replaceChildren(...data.classes.map(c => new Option(`${c.name} (${c.students.length})`, c.id, false, c.id === cls.id)));
+  fillPicker($("awards-class"), data.classes.map(c => [c.id, c.name, c.students.length]), cls.id);
 
   const oldest = Math.min(data.currentYear, ...cls.students.flatMap(s => s.awards.map(a => a.year)));
   if (year !== null && (year < oldest || year > data.currentYear)) year = null;
   const years = Array.from({ length: data.currentYear - oldest + 1 }, (_, i) => data.currentYear - i);
-  $("awards-year").replaceChildren(...years.map(y => new Option(Awards.yearLabel(y), y, false, y === shownYear())));
-  $("awards-year").parentElement.classList.toggle("hidden", years.length < 2);
+  fillPicker($("awards-year"), years.map(y => [y, Awards.yearLabel(y)]), shownYear());
+  $("awards-year").classList.toggle("hidden", years.length < 2);
 
   const without = cls.students.filter(s => !inYear(s.awards).length).length;
   $("awards-summary").textContent = !cls.students.length ? "" : without ? `Bez nagrody: ${without} z ${cls.students.length}` : "Każdy ma nagrodę";
@@ -298,6 +303,8 @@ $("award-move-form").addEventListener("submit", async ev => {
 });
 
 // ---- Katalog ----
+
+$("awards-catalog").addEventListener("click", () => { if (data) $("awards-catalog-dialog").showModal(); });
 
 function renderKinds() {
   const button = (iconId, label, onClick) => {

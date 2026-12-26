@@ -1,7 +1,8 @@
 // Panel nauczyciela, aplikacja „Lekcja” – lista pokoi (#lekcja): kafelki, dodanie, zmiana nazwy, usunięcie.
-import { $, el, api, setTileInfo } from "./teacher-common.js";
-import { state, roomLink, roomPage, lastRoom } from "./lesson-state.js";
-import { icon, copyLink } from "./lesson-ui.js";
+import { $, el, api, emptyState, setTileInfo } from "./teacher-common.js";
+import { state, roomLink, roomPage, lessonText, lastRoom } from "./lesson-state.js";
+import { icon, copyLink, moreMenu } from "./lesson-ui.js";
+import { drawBand } from "./lesson-band.js";
 
 // Obietnica pierwszej listy pokoi – wejście z adresu #lekcja/<kod> czeka na nią.
 let roomsLoaded;
@@ -36,67 +37,49 @@ export function drawRooms() {
     live.length > 0,
     live.map(r => ({ text: where(r) + (r.lesson ? ` · ${r.lesson.topic}` : ""), href: roomPage("", r.code) })));
 
-  $("rooms-empty").classList.toggle("hidden", rooms.length > 0);
-  $("rooms-wrap").classList.remove("hidden"); // kafelek „Nowy pokój” jest zawsze
-
-  // Ostatnio używany pokój tej przeglądarki – na górze listy i z odznaką, żeby łatwo było do niego wrócić.
+  // Ostatnio używany pokój tej przeglądarki – na początku listy i z dopiskiem, żeby łatwo było do niego wrócić.
   const last = rooms.length > 1 ? lastRoom() : null;
   const ordered = last ? [...rooms].sort((a, b) => (a.code === last ? -1 : 0) - (b.code === last ? -1 : 0)) : rooms;
-  $("rooms-list").replaceChildren(...ordered.map(r => roomTile(r, r.code === last)));
+  $("rooms-list").replaceChildren(...(rooms.length ? ordered.map(r => roomTile(r, r.code === last)) : [noRooms()]));
 }
 
-// Kafelek pokoju: nazwa, kod, stan (trwająca lekcja – zielony), link dla uczniów z kopiowaniem, akcje.
+const noRooms = () => emptyState({ icon: "🚪", title: "Nie ma jeszcze żadnego pokoju", text: "Dodaj swój, żeby zacząć lekcję.",
+  action: el("button", { type: "button", textContent: "Nowy pokój", popoverTargetElement: $("room-form") }) });
+
+// Kafelek pokoju: nazwa i trwająca lekcja; adres dla uczniów, zmiana nazwy i usunięcie są w menu „⋮”.
 function roomTile(r, isLast) {
-  const button = (content, className, onClick, label) => {
-    const b = el("button", { type: "button", className, title: label ?? "" });
-    if (label) b.setAttribute("aria-label", label);
-    b.append(content);
-    b.addEventListener("click", onClick);
-    return b;
-  };
   const live = r.lessonActive;
-  const remove = button(icon("i-trash"), "icon-button room-delete", () => deleteRoom(r),
-    live ? "Najpierw zakończ lekcję w tym pokoju" : "Usuń pokój (zapisy zostają na dysku)");
-  remove.disabled = live;
-  const link = roomLink(r.code);
-  return el("article", { className: `room-tile${live ? " live" : ""}` },
-    el("div", { className: "room-tile-head" },
-      el("span", { className: `app-icon ${live ? "tone-green" : "tone-blue"}` }, icon("i-door")),
-      el("code", { className: "room-tile-code", title: "Kod pokoju", textContent: r.code })),
-    el("h3", { className: "room-tile-name" }, r.name,
-      ...(isLast ? [el("span", { className: "badge", title: "Ostatni pokój otwarty w tej przeglądarce", textContent: "Ostatnio używany" })] : [])),
-    el("span", {
-      className: "room-tile-state",
-      textContent: live ? (r.lesson ? `trwa: ${r.lesson.className} · ${r.lesson.topic}` : "trwa lekcja") : "wolny",
-    }),
-    el("div", { className: "room-tile-link" },
-      el("code", { title: link }, el("bdi", { dir: "ltr", textContent: link })), // bdi: adres czytany od lewej mimo direction: rtl
-      button(icon("i-copy"), "icon-button", () => copyLink(link), "Kopiuj link dla uczniów")),
-    el("div", { className: "room-tile-actions" },
-      button("Wejdź", live ? "grow" : "grow secondary", () => { location.hash = `#lekcja/${encodeURIComponent(r.code)}`; }),
-      button(icon("i-edit"), "icon-button", () => renameRoom(r), "Zmień nazwę"),
-      remove));
+  return el("div", { className: "home-tile" },
+    el("span", { className: `home-icon ${live ? "fill-green" : "fill-blue"}`, ariaHidden: "true" }, icon("i-door")),
+    el("a", { className: "home-link", href: roomPage("", r.code), textContent: r.name }),
+    ...moreMenu(r.name, () => [
+      { icon: "i-copy", label: "Kopiuj adres dla uczniów", hint: roomLink(r.code), onClick: () => copyLink(roomLink(r.code)) },
+      { icon: "i-edit", label: "Zmień nazwę", onClick: () => renameRoom(r) },
+      "-",
+      live ? { icon: "i-trash", label: "Usuń pokój", hint: "Najpierw zakończ lekcję w tym pokoju", disabled: true }
+        : { icon: "i-trash", label: "Usuń pokój", hint: "Zapisy zostają na dysku", danger: true, onClick: () => deleteRoom(r) },
+    ]),
+    el("p", { className: `home-text${live ? " live" : ""}`, textContent: live ? lessonText(r) : isLast ? "Wolny · ostatnio używany" : "Wolny" }));
 }
 
-// Nazwa i kod pokoju w nagłówkach (okno startowe, ścieżka „Aplikacje › pokój”, nagłówek lekcji).
+// Nazwa i kod otwartego pokoju: pasek pokoju, wizytówka trwającej lekcji i odnośniki do stron pokoju.
 export function renderRoomBar(r) {
-  $("room-name").textContent = r.name;
-  $("room-code").textContent = r.code;
   $("crumb-room").textContent = r.name;
   $("session-code").textContent = r.code;
   // Linki do stron tego pokoju wpisane w teacher.html (data-page="klasy"; puste – lekcja).
   for (const link of document.querySelectorAll("a[data-page]")) link.href = roomPage(link.dataset.page, r.code);
+  drawBand();
 }
 
-// Akcja na pokojach z błędem pod listą; po udanej lista jest pobierana od nowa.
-async function roomsAction(action) {
-  $("rooms-error").textContent = "";
+// Akcja na pokojach z komunikatem błędu; po udanej lista jest pobierana od nowa.
+async function roomsAction(action, errorId = "rooms-error") {
+  $(errorId).textContent = "";
   try {
     await action();
     await loadRooms();
     return true;
   } catch (e) {
-    $("rooms-error").textContent = e.message;
+    $(errorId).textContent = e.message;
     return false;
   }
 }
@@ -107,7 +90,11 @@ async function loadRooms() {
 
 $("room-form").addEventListener("submit", async ev => {
   ev.preventDefault();
-  if (await roomsAction(() => api("POST", "api/teacher/rooms", { name: $("room-new-name").value }))) $("room-new-name").value = "";
+  const name = $("room-new-name").value;
+  if (!await roomsAction(() => api("POST", "api/teacher/rooms", { name }), "room-new-error")) return;
+  $("room-new-name").value = "";
+  $("room-form").hidePopover();
+  ui.toast(`Dodano pokój: ${name.trim()}`, "success");
 });
 
 async function renameRoom(r) {

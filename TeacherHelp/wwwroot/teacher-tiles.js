@@ -2,7 +2,7 @@
 // Menu kafelka i dymek z pełnym opisem to mechanizmy przeglądarki (Popover API, interestfor): to ona je pozycjonuje
 // i zamyka. Dymek mają tylko przeglądarki, które znają interestfor – ten sam opis jest zawsze w menu.
 import { $, el, emptyState, studentBase, tileInfo, setTileInfoHandler } from "./teacher-common.js";
-import { icon, copyLink } from "./lesson-ui.js";
+import { icon, copyLink, fillPicker } from "./lesson-ui.js";
 import { drawRunning } from "./teacher-now.js";
 
 const SUBJECT_KEY = "teacherhelp.subject";
@@ -126,13 +126,8 @@ function renderSubjects() {
   const names = [...new Set(tiles.flatMap(t => t.subjects))].sort((a, b) => a.localeCompare(b, "pl"));
   if (!names.includes(subject)) subject = ALL;
   const select = $("tile-subject");
-  const option = (value, name, count) => el("option", { value }, el("span", { textContent: name }), " ", el("span", { className: "count", textContent: count }));
-  select.replaceChildren(
-    // Własny wygląd listy (appearance: base-select w teacher-home.css); inne przeglądarki pokazują zwykłą listę.
-    ...(CSS.supports("appearance", "base-select") ? [el("button", {}, el("selectedcontent"))] : []),
-    option(ALL, "Wszystkie przedmioty", tiles.length),
-    ...names.map(n => option(n, capitalize(n), tiles.filter(t => t.subjects.includes(n)).length)));
-  select.value = subject;
+  fillPicker(select, [[ALL, "Wszystkie przedmioty", tiles.length],
+    ...names.map(n => [n, capitalize(n), tiles.filter(t => t.subjects.includes(n)).length])], subject);
   select.classList.toggle("hidden", names.length === 0);
 }
 

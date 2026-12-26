@@ -9,6 +9,7 @@
   <script type="importmap">{ "imports": { "three": "./lib/three/three.module.js" } }</script>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="teacher-home.css">
+  <link rel="stylesheet" href="teacher-room.css">
   <link rel="stylesheet" href="nagrody.css">
   <link rel="stylesheet" href="zamek-komunikat.css">
   <link rel="stylesheet" href="mbot-arena.css">
@@ -43,6 +44,10 @@
     <symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></symbol>
     <symbol id="i-external" viewBox="0 0 24 24"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></symbol>
     <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 20h16"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.4-3.8 3-6 6.5-6s6.1 2.2 6.5 6"/><path d="M16 5a3.5 3.5 0 0 1 0 6.5"/><path d="M18 14.5c2.1.8 3.3 2.7 3.5 5.5"/></symbol>
     <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 17v5"/><path d="M9 3h6l-1 7 4 4H6l4-4z"/></symbol>
     <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h10"/><path d="M18 7h2"/><path d="M4 17h2"/><path d="M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></symbol>
     <symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></symbol>
@@ -76,6 +81,33 @@
       <div id="now-running" class="now-running"></div>
     </div>
   </section>
+  <!-- Pasek nad Lekcją (lesson-band.js): pokój, jego strony, czas do dzwonka i kod dla uczniów. W trwającej lekcji jest niższy. -->
+  <section id="band" class="band hidden" aria-label="Lekcja i pokój">
+    <div class="band-inner">
+      <div class="band-who">
+        <nav class="band-path" aria-label="Ścieżka"><a href="#">Aplikacje</a><span id="band-up"> › <a href="#lekcja">Lekcja</a></span></nav>
+        <h2><span id="band-title">Lekcja</span><button id="band-room" type="button" popovertarget="band-rooms" title="Zmień pokój"><span></span><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg></button></h2>
+        <div id="band-rooms" class="pop home-menu band-rooms" popover></div>
+      </div>
+      <nav id="band-tabs" class="band-tabs" aria-label="Strony pokoju">
+        <a data-page=""><svg class="ic" aria-hidden="true"><use href="#i-lekcja"/></svg>Lekcja<em id="tab-lekcja"></em></a>
+        <a data-page="klasy"><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg>Klasy<em id="tab-klasy"></em></a>
+        <a data-page="zamek"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg>Zamek<em id="tab-zamek"></em></a>
+        <a data-page="nagrody"><svg class="ic" aria-hidden="true"><use href="#i-star"/></svg>Nagrody</a>
+      </nav>
+      <div id="band-bell" class="band-bell hidden"><b></b> <span></span></div>
+      <button id="band-code" type="button" class="band-code" popovertarget="band-address"><span id="band-code-label"></span><b></b></button>
+      <div id="band-address" class="pop band-address" popover>
+        <div id="band-address-code"><small class="muted">Kod pokoju</small><b></b></div>
+        <small id="band-address-info" class="muted"></small>
+        <div id="band-address-links"></div>
+        <div class="band-actions">
+          <button id="band-copy" type="button">Kopiuj adres</button>
+          <button id="band-show" type="button" class="secondary">Pokaż na rzutniku</button>
+        </div>
+      </div>
+    </div>
+  </section>
   <main>
     <section id="login" class="center hidden">
       <div class="card login-card-inline">
@@ -97,7 +129,7 @@
           <input id="tile-search" type="search" placeholder="Szukaj aplikacji" aria-label="Szukaj aplikacji (skrót: /)" autocomplete="off" enterkeyhint="go">
           <kbd aria-hidden="true">/</kbd>
         </div>
-        <select id="tile-subject" aria-label="Przedmiot"></select>
+        <select id="tile-subject" class="picker" aria-label="Przedmiot"></select>
       </div>
       <p id="tiles-count" class="sr-only" role="status"></p>
       <p id="tiles-error" class="error" role="alert"></p>
@@ -123,53 +155,34 @@
           <p id="rooms-unassigned-info" class="muted"></p>
           <div id="rooms-unassigned-list" class="door-classes"></div>
         </div>
-        <div class="card">
+        <div class="room-head">
           <h2>Pokoje</h2>
-          <div id="rooms-error" class="error"></div>
-          <div id="rooms-loading" class="skeleton-rows" aria-label="Wczytuję pokoje…" role="status">
-            <span></span><span></span><span></span>
-          </div>
-          <p id="rooms-empty" class="muted hidden">Nie ma jeszcze żadnego pokoju – dodaj swój poniżej.</p>
-          <div id="rooms-wrap" class="room-tiles hidden">
-            <div id="rooms-list" class="room-tiles-list"></div>
-            <form id="room-form" class="room-tile room-tile-new">
-              <span class="app-icon" aria-hidden="true"><svg><use href="#i-plus"/></svg></span>
-              <label for="room-new-name" class="room-tile-name">Nowy pokój</label>
-              <input id="room-new-name" maxlength="60" placeholder="np. Sala 12 – p. Nowak" required autocomplete="off">
-              <button type="submit">Dodaj pokój</button>
-            </form>
-          </div>
-          <p class="muted">W każdym pokoju trwa osobna lekcja z własnymi zapisami. Uczeń wchodzący na <code>/lekcja</code> wybiera pokój
-            z listy pokoi z trwającą lekcją (przy jednej takiej lekcji – bez wyboru); link z kodem prowadzi prosto do pokoju.
-            Usunięty pokój znika z listy, ale jego zapisy zostają na dysku.</p>
+          <button type="button" class="secondary" popovertarget="room-form"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>Nowy pokój</button>
+          <form id="room-form" class="pop room-new" popover>
+            <label for="room-new-name">Nazwa pokoju</label>
+            <input id="room-new-name" maxlength="60" placeholder="np. Sala 12 – p. Nowak" required autofocus autocomplete="off">
+            <p class="muted">Każdy pokój ma własną lekcję, klasy i zapisy.</p>
+            <p id="room-new-error" class="error" role="alert"></p>
+            <button type="submit">Dodaj pokój</button>
+          </form>
         </div>
+        <p id="rooms-error" class="error" role="alert"></p>
+        <div id="rooms-loading" class="skeleton-rows" aria-label="Wczytuję pokoje…" role="status">
+          <span></span><span></span><span></span>
+        </div>
+        <div id="rooms-list" class="home-grid"></div>
       </section>
-
-      <div id="room-bar" class="room-bar hidden">
-        <a href="#lekcja" class="app-back">← Pokoje</a>
-        <b id="room-name"></b>
-        <span class="muted">kod <code id="room-code"></code></span>
-        <nav id="room-nav" class="room-nav" aria-label="Strony pokoju">
-          <a class="app-back" data-page="klasy">👩‍🎓 Klasy</a>
-          <a class="app-back" data-page="zamek">🔒 Zamek</a>
-          <a class="app-back" data-page="nagrody">🏅 Nagrody</a>
-        </nav>
-      </div>
 
       <!-- Klasy pokoju (#lekcja/<kod>/klasy[/nowa|/<id>]): jedyne miejsce, gdzie zmienia się listy uczniów -->
       <section id="classes" class="hidden">
-        <div class="awards-head">
-          <h2>👩‍🎓 Klasy</h2>
-          <a class="app-back" data-page="">← Wróć do lekcji</a>
-        </div>
-        <div id="classes-error" class="error" role="alert"></div>
-        <div id="classes-list-box" class="card door-card">
-          <div class="chess-head">
-            <p class="muted">Listy uczniów tego pokoju. Korzystają z nich Lekcja, Nagrody i Zamek w tym pokoju oraz mBot2.
-              Zmiana od razu trafia do trwającej lekcji.</p>
-            <a class="button-link" data-page="klasy/nowa"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg> Nowa klasa</a>
+        <p id="classes-error" class="error" role="alert"></p>
+        <div id="classes-list-box">
+          <div class="room-head">
+            <h2>Klasy</h2>
+            <a class="button-link secondary-link" data-page="klasy/nowa"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>Nowa klasa</a>
           </div>
-          <div id="classes-list" class="door-classes"></div>
+          <div id="classes-list" class="home-grid"></div>
+          <p class="muted room-note">Zmiana listy uczniów od razu trafia do Lekcji, Zamka, Nagród i mBot2.</p>
         </div>
         <form id="pupils-form" class="card door-card door-form hidden">
           <div class="chess-head">
@@ -198,30 +211,19 @@
 
       <!-- Zamek w pokoju (#lekcja/<kod>/zamek[/historia[/<id>]]) -->
       <section id="room-door" class="hidden">
-        <div class="awards-head">
-          <h2>🔒 Zamek</h2>
-          <a class="app-back" data-page="">← Wróć do lekcji</a>
-        </div>
         <div id="room-door-main">
-          <div class="card door-card">
-            <div class="chess-head">
-              <div>
-                <h2>Tablety przy drzwiach</h2>
-                <p class="muted">Wybierz klasę i otwórz wejście: uczeń rozwiązuje zadanie, stuka swoje imię, a tu widzisz, kogo jeszcze brakuje.
-                  Tablety są wspólne dla wszystkich pokoi.</p>
-              </div>
-              <div class="door-row">
-                <a class="button-link" href="zamek-nauczyciel" target="_blank" rel="noopener">Monitor nauczyciela</a>
-                <a class="button-link secondary-link" href="#samoocena">Samoocena</a>
-                <a class="button-link secondary-link" data-page="zamek/historia">Historia</a>
-              </div>
-            </div>
-            <div id="room-door-panels" class="door-panels"></div>
+          <div class="room-head">
+            <h2>Zamek</h2>
+            <a class="button-link secondary-link" href="zamek-nauczyciel" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-external"/></svg>Monitor nauczyciela</a>
+            <a class="button-link secondary-link" data-page="zamek/historia">Historia</a>
+            <a class="button-link secondary-link" href="#samoocena">Samoocena</a>
           </div>
-          <div class="card door-card">
-            <h2>Zadania na tablet</h2>
-            <p class="muted">Osobno dla każdej klasy tego pokoju. Listy uczniów są na stronie <a data-page="klasy">Klasy</a>.</p>
-            <div id="room-door-classes" class="door-classes"></div>
+          <div class="room-door-columns">
+            <div id="room-door-panels" class="door-panels"></div>
+            <div>
+              <h3>Zadania na tablet</h3>
+              <div id="room-door-classes"></div>
+            </div>
           </div>
         </div>
         <div id="door-history" class="card door-card hidden">
@@ -238,23 +240,22 @@
 
       <!-- Nagrody w pokoju (#lekcja/<kod>/nagrody): działają też bez trwającej lekcji -->
       <section id="awards" class="hidden">
-        <div class="awards-head">
-          <h2>🏅 Nagrody</h2>
-          <a class="app-back" data-page="">← Wróć do lekcji</a>
+        <div class="room-head">
+          <h2>Nagrody</h2>
+          <div id="awards-tools" class="hidden">
+            <select id="awards-class" class="picker" aria-label="Klasa"></select>
+            <select id="awards-year" class="picker" aria-label="Rok szkolny"></select>
+            <button type="button" class="secondary" popovertarget="awards-link"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg>Link dla uczniów</button>
+            <div id="awards-link" class="pop awards-link" popover></div>
+          </div>
+          <button id="awards-catalog" type="button" class="secondary">Katalog nagród</button>
         </div>
         <div id="awards-error" class="error" role="alert"></div>
         <div id="awards-body" class="awards-body hidden">
-          <div class="card">
-            <p id="awards-no-class" class="muted hidden">Nagrody dostają uczniowie z list klas. <a data-page="klasy/nowa">Dodaj klasę</a>.</p>
-            <div id="awards-class-box">
-              <div class="awards-filters">
-                <label>Klasa <select id="awards-class"></select></label>
-                <label>Rok szkolny <select id="awards-year"></select></label>
-                <b id="awards-summary" class="awards-summary"></b>
-              </div>
-              <div id="awards-link" class="awards-link"></div>
-              <ul id="awards-students" class="awards-rows"></ul>
-            </div>
+          <p id="awards-no-class" class="card muted hidden">Nagrody dostają uczniowie z list klas. <a data-page="klasy/nowa">Dodaj klasę</a>.</p>
+          <div id="awards-class-box">
+            <p id="awards-summary" class="muted"></p>
+            <ul id="awards-students" class="card awards-rows"></ul>
           </div>
           <div id="awards-orphans" class="card hidden">
             <h2>Bez ucznia na liście</h2>
@@ -262,87 +263,62 @@
               dopóki ich nie przeniesiesz.</p>
             <ul id="awards-orphans-list" class="awards-rows"></ul>
           </div>
-          <div class="card">
-            <div class="awards-filters">
-              <h2>Katalog nagród</h2>
-              <button id="award-kind-new" type="button" class="secondary awards-summary">Nowa nagroda</button>
-            </div>
-            <ul id="award-kinds" class="award-kinds"></ul>
-          </div>
         </div>
       </section>
 
       <section id="idle" class="hidden">
-        <div class="card lesson-start">
+        <form id="start-form" class="card start-form">
           <h2>Nowa lekcja</h2>
-          <form id="start-form" class="lesson-form">
-            <label class="hidden" title="Klasy tego pokoju. Cała lista jest od razu w lekcji, a uczniowie wybierają na niej siebie.">Klasa
-              <select id="start-class-id"></select></label>
+          <div>
+            <fieldset id="start-classes" class="hidden"><legend>Klasa</legend><div class="pick"></div></fieldset>
             <label><span id="start-class-label">Klasa</span> <input id="start-class" maxlength="60" placeholder="7b" required autocomplete="off"></label>
-            <label class="grow">Temat <input id="start-topic" maxlength="100" placeholder="np. Ułamki zwykłe" required autocomplete="off"></label>
-            <label>Liczba zadań <input id="task-count" type="number" min="1" max="200" value="5" required></label>
-            <label title="Punkty za każde zatwierdzone zadanie (0–10). Można zmienić w trakcie lekcji.">Pkt za zadanie
-              <input id="start-points-task" class="points-input" type="number" min="0" max="10" value="1" required></label>
-            <label title="Punkty za każdą pomoc koledze – liczy nauczyciel przyciskami +/− przy uczniu (0–10). Można zmienić w trakcie lekcji.">Pkt za pomoc
-              <input id="start-points-help" class="points-input" type="number" min="0" max="10" value="1" required></label>
-            <label class="help-toggle" title="Uczniowie widzą, kto prosi o pomoc, i mogą kliknąć „Idę pomóc”. Można zmienić w trakcie lekcji.">
-              <input id="start-help-visible" type="checkbox" checked> Klasa widzi prośby o pomoc</label>
-            <button type="submit">Rozpocznij</button>
-          </form>
-          <div id="start-error" class="error"></div>
-          <p class="muted">Klasa z listy jest od razu cała w lekcji, a uczniowie wybierają na niej siebie. Bez listy dopisują się sami.
-            <a data-page="klasy/nowa">Dodaj klasę</a></p>
-          <p class="muted">Lekcja zapisuje się na serwerze automatycznie po każdej zmianie jako <code>klasa_data_temat</code>.</p>
-        </div>
-
-        <div class="card lesson-saves">
-          <h2>Zapisane lekcje</h2>
-          <div id="saves-error" class="error"></div>
-          <p id="saves-empty" class="muted hidden">Brak zapisanych lekcji.</p>
-          <div id="saves-wrap" class="table-wrap hidden">
-            <div class="student-filter saves-filter">
-              <label class="search-box">
-                <svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>
-                <input id="saves-search" type="search" placeholder="Szukaj klasy lub tematu" aria-label="Szukaj w zapisanych lekcjach" autocomplete="off">
-              </label>
-              <div id="saves-class-filter" class="filter-pills hidden" role="group" aria-label="Klasa"></div>
-              <span id="saves-filter-count" class="muted"></span>
-            </div>
-            <table class="saves">
-              <thead id="saves-thead"><tr>
-                <th data-sort="className">Klasa</th>
-                <th data-sort="date">Data</th>
-                <th data-sort="topic">Temat</th>
-                <th data-sort="tasks">Zadań</th>
-                <th data-sort="students">Uczniów</th>
-                <th data-sort="files">Plików</th>
-                <th data-sort="modified" aria-sort="descending">Zmieniono</th>
-                <th></th>
-              </tr></thead>
-              <tbody id="saves-list"></tbody>
-            </table>
+            <p class="muted"><span id="start-class-note"></span> <a id="start-class-add" class="hidden" data-page="klasy/nowa">Dodaj klasę z listą uczniów</a></p>
+            <div id="start-last" class="start-last hidden"></div>
           </div>
-          <form id="zip-form" class="lesson-form zip-form">
-            <label class="grow">Wczytaj lekcję z pliku ZIP <input id="zip-input" type="file" accept=".zip,application/zip" required></label>
-            <button type="submit" class="secondary">Wczytaj z ZIP-a</button>
-          </form>
-          <div id="zip-error" class="error"></div>
-          <p class="muted">„Szablon” to te same zadania i pliki dla innej klasy – bez uczniów i wyników.
-            „ZIP” pobiera lekcję razem z plikami (np. na inny komputer).
-            Zapisy leżą w <code id="saves-path"></code>.</p>
-        </div>
+          <label>Temat <input id="start-topic" maxlength="100" placeholder="np. Ułamki zwykłe" required autocomplete="off"></label>
+          <div class="start-line">
+            <label for="task-count">Liczba zadań</label>
+            <span class="stepper">
+              <button id="task-less" type="button" aria-label="Mniej zadań"><svg class="ic" aria-hidden="true"><use href="#i-minus"/></svg></button>
+              <input id="task-count" type="number" min="1" max="200" value="5" required>
+              <button id="task-more" type="button" aria-label="Więcej zadań"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button>
+            </span>
+          </div>
+          <details id="start-settings">
+            <summary>Punkty i pomoc <span id="start-settings-info" class="muted"></span></summary>
+            <label class="start-line">Punkty za zatwierdzone zadanie <input id="start-points-task" type="number" min="0" max="10" value="1" required></label>
+            <label class="start-line">Punkty za pomoc koledze <input id="start-points-help" type="number" min="0" max="10" value="1" required></label>
+            <label class="start-line">Klasa widzi, kto prosi o pomoc <input id="start-help-visible" type="checkbox" checked></label>
+            <p class="muted">Wszystko można zmienić w trakcie lekcji.</p>
+          </details>
+          <div id="start-error" class="error" role="alert"></div>
+          <button type="submit">Zacznij lekcję</button>
+        </form>
 
-        <details class="card lesson-import">
-          <summary>Wznów ze starego pliku CSV</summary>
-          <form id="import-form" class="lesson-form">
-            <label>Klasa <input id="import-class" maxlength="60" placeholder="7b" required autocomplete="off"></label>
-            <label class="grow">Temat <input id="import-topic" maxlength="100" required autocomplete="off"></label>
-            <input id="import-input" type="file" accept=".csv,text/csv" required>
-            <button type="submit">Wznów</button>
-          </form>
-          <p class="muted">Plik z dawnego „Eksport CSV” (albo <code>wyniki.csv</code> z zapisu lekcji). Uczniowie po wejściu wybiorą siebie z listy.</p>
-          <div id="import-error" class="error"></div>
-        </details>
+        <section class="saves" aria-label="Zapisane lekcje">
+          <div class="room-head">
+            <h2>Zapisane lekcje</h2>
+            <button id="saves-import-open" type="button" class="secondary" popovertarget="saves-import"><svg class="ic" aria-hidden="true"><use href="#i-upload"/></svg>Wczytaj z pliku</button>
+            <div id="saves-import" class="pop home-menu" popover>
+              <button id="zip-pick" type="button"><svg class="ic" aria-hidden="true"><use href="#i-upload"/></svg><span>Lekcja z pliku ZIP<small>Razem z plikami, np. z innego komputera</small></span></button>
+              <button id="csv-pick" type="button"><svg class="ic" aria-hidden="true"><use href="#i-upload"/></svg><span>Wyniki ze starego pliku CSV…<small>Dawny „Eksport CSV” albo wyniki.csv</small></span></button>
+            </div>
+            <input id="zip-input" type="file" accept=".zip,application/zip" class="hidden" aria-label="Plik ZIP z lekcją">
+          </div>
+          <div id="saves-filter" class="home-bar hidden">
+            <div class="home-find">
+              <svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>
+              <input id="saves-search" type="search" placeholder="Szukaj tematu" aria-label="Szukaj tematu lub klasy (skrót: /)" autocomplete="off">
+              <kbd aria-hidden="true">/</kbd>
+            </div>
+            <select id="saves-class" class="picker" aria-label="Klasa"></select>
+            <select id="saves-sort" class="picker" aria-label="Kolejność"></select>
+          </div>
+          <p id="saves-count" class="sr-only" role="status"></p>
+          <div id="saves-error" class="error" role="alert"></div>
+          <div id="saves-list"></div>
+          <p class="muted room-note">Lekcja zapisuje się sama po każdej zmianie. Zapisy leżą w <code id="saves-path"></code>.</p>
+        </section>
       </section>
 
       <section id="session" class="hidden">
@@ -447,6 +423,18 @@
           <button type="button" id="code-copy">Kopiuj link</button>
         </div>
       </form>
+    </dialog>
+
+    <dialog id="awards-catalog-dialog" class="confirm awards-catalog">
+      <div class="confirm-body">
+        <h2>Katalog nagród</h2>
+        <p class="muted">Nagrody do przyznania w tym pokoju.</p>
+        <ul id="award-kinds" class="award-kinds"></ul>
+        <div class="confirm-actions">
+          <button type="button" class="secondary" data-close>Zamknij</button>
+          <button id="award-kind-new" type="button">Nowa nagroda</button>
+        </div>
+      </div>
     </dialog>
 
     <dialog id="scoring-dialog" class="confirm">
@@ -718,12 +706,29 @@
       </form>
     </dialog>
 
+    <dialog id="import-dialog" class="confirm">
+      <form id="import-form" method="dialog" class="confirm-body">
+        <h2>Wyniki ze starego pliku CSV</h2>
+        <p class="muted">Plik z dawnego „Eksport CSV” albo <code>wyniki.csv</code> z zapisu lekcji. Uczniowie po wejściu wybiorą siebie z listy.</p>
+        <div class="lesson-form stacked">
+          <label>Klasa <input id="import-class" maxlength="60" placeholder="7b" required autocomplete="off"></label>
+          <label>Temat <input id="import-topic" maxlength="100" required autocomplete="off"></label>
+          <label>Plik CSV <input id="import-input" type="file" accept=".csv,text/csv" required></label>
+        </div>
+        <div id="import-error" class="error" role="alert"></div>
+        <div class="confirm-actions">
+          <button type="submit" value="cancel" class="secondary" formnovalidate>Anuluj</button>
+          <button type="submit" value="ok">Wznów lekcję</button>
+        </div>
+      </form>
+    </dialog>
+
     <dialog id="template-dialog" class="confirm">
       <form id="template-form" method="dialog" class="confirm-body">
-        <h2>Lekcja jako szablon</h2>
+        <h2>Użyj w innej klasie</h2>
         <p id="template-source" class="muted"></p>
         <div class="lesson-form stacked">
-          <label class="hidden">Klasa <select id="template-class-id"></select></label>
+          <fieldset id="template-classes" class="hidden"><legend>Klasa</legend><div class="pick"></div></fieldset>
           <label><span id="template-class-label">Klasa</span> <input id="template-class" maxlength="60" placeholder="7b" autocomplete="off"></label>
           <label>Temat <input id="template-topic" maxlength="100" autocomplete="off"></label>
         </div>

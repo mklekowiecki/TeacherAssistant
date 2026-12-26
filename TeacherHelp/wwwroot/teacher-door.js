@@ -23,6 +23,9 @@ export const addressPath = () => "/zamek";
 
 /** Tablety i klasy wszystkich pokoi (null przed połączeniem) – dla stron w pokoju. */
 export const doorState = () => last;
+/** Tablety z wejściem otwartym dla klas tego pokoju. */
+export const roomEntrances = code => (last?.panels ?? []).filter(p => p.classId && p.room === code);
+export const enteredText = p => `${p.present.length} z ${p.present.length + p.absent.length}`;
 /** listener() – po każdej zmianie stanu i gdy pojawia się albo znika zielony komunikat o wejściu. */
 export function onDoorChange(listener) { listeners.push(listener); }
 
@@ -82,18 +85,15 @@ function tabletCard(p) {
     try { await api("DELETE", `api/teacher/door/panels/${p.id}`); } catch (e) { ui.toast(e.message, "error"); }
   });
 
-  const card = panelCard(p, rename, remove);
-  const total = p.present.length + p.absent.length;
-  card.append(p.classId
+  return panelCard(p, [rename, remove], [p.classId
     ? el("p", { className: "door-busy" }, "Otwarty dla klasy ", el("b", { textContent: p.className }), ", pokój ",
-        el("a", { href: roomPage("zamek", p.room), textContent: p.roomName }), ` · weszło ${p.present.length} z ${total}`,
+        el("a", { href: roomPage("zamek", p.room), textContent: p.roomName }), ` · weszło ${enteredText(p)}`,
         p.opened ? ` · od ${timeText(p.opened)}` : "")
-    : el("p", { className: "muted door-note", textContent: "Zamknięty – tablet pokazuje „Zamek nieczynny”." }));
-  return card;
+    : el("p", { className: "muted door-note", textContent: "Zamknięty – tablet pokazuje „Zamek nieczynny”." })]);
 }
 
-/** Początek karty tabletu: nazwa, stan, zielony komunikat o wejściu i komunikat na ekranie. tools – przyciski obok nazwy. */
-export function panelCard(p, ...tools) {
+/** Karta tabletu: nazwa, stan, zielony komunikat o wejściu, treść (content) i komunikat na ekranie. tools – przyciski obok nazwy. */
+export function panelCard(p, tools, content) {
   const status = el("span", { className: "live-pill" + (p.online ? "" : " door-offline"), textContent: p.online ? "aktywny" : "rozłączony" });
   const card = el("div", { className: "door-panel" + (p.classId ? " is-open" : "") },
     el("div", { className: "door-panel-head" },
@@ -104,7 +104,7 @@ export function panelCard(p, ...tools) {
       el("div", { className: "door-panel-tools" }, ...tools)));
   const flash = flashes.get(p.id);
   if (flash) card.append(el("div", { className: "door-flash", role: "status" }, "✓ ", el("b", { textContent: flash.label }), " otworzył(a) drzwi"));
-  card.append(messageRow(p));
+  card.append(...content, messageRow(p));
   return card;
 }
 

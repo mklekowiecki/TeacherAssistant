@@ -21,7 +21,7 @@ jako tekst, a listę uczniów można wczytać z pliku CSV dopiero w trakcie lekc
 
 ## Okno startowe
 
-- „Klasa” to lista: „Bez listy – wpiszę nazwę” (domyślnie, z polem tekstowym jak dotąd) i klasy z Zamka z liczbą uczniów.
+- „Klasa” to przyciski: klasy pokoju z liczbą uczniów i „Bez listy” (z polem tekstowym na nazwę). Zaznaczona jest tylko klasa z otwartym wejściem.
 - Opcjonalna jest lista uczniów. Sama nazwa klasy jest potrzebna zawsze, bo wchodzi do nazwy zapisu.
 - Tak samo wybiera się klasę dla lekcji z szablonu. Wznowienie z pliku CSV ma tylko pole tekstowe – uczniowie są w pliku.
 - Gdy w Zamku nie ma żadnej klasy, widać samo pole tekstowe.

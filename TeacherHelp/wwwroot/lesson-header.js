@@ -90,11 +90,13 @@ $("scoring-form").addEventListener("submit", async ev => {
   }
 });
 
-$("code-show").addEventListener("click", () => {
+/** Duży kod i adres pokoju, np. na rzutnik. */
+export function showCode() {
   $("code-big").textContent = state.room;
   $("code-links").replaceChildren(el("li", {}, el("code", { textContent: roomLink(state.room) })));
   $("code-dialog").showModal();
-});
+}
+$("code-show").addEventListener("click", showCode);
 
 $("code-copy").addEventListener("click", () => copyLink(roomLink(state.room)));
 

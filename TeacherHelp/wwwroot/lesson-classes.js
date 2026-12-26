@@ -1,13 +1,18 @@
 // Panel nauczyciela, aplikacja „Lekcja” – strona „Klasy” w pokoju (#lekcja/<kod>/klasy[/nowa|/<id>]): nazwy klas i listy uczniów.
 // To jedyne miejsce, w którym się je zmienia. Korzystają z nich Lekcja, Nagrody, Zamek w tym pokoju i mBot2.
 import { $, el, api, emptyState } from "./teacher-common.js";
-import { state, roomApi, roomPage } from "./lesson-state.js";
-import { doorState } from "./teacher-door.js";
+import { state, currentRoom, roomApi, roomPage } from "./lesson-state.js";
+import { doorState, onDoorChange, roomEntrances, enteredText } from "./teacher-door.js";
 import { pupilsText } from "./lesson-format.js";
+import { classBadge, classTitle, moreMenu } from "./lesson-ui.js";
+import { pickStartClass } from "./lesson-class-choice.js";
+import { pickDoorClass } from "./lesson-door.js";
+import { pickAwardsClass } from "./lesson-awards.js";
 
 let page = null;    // null – strona zamknięta, "" – lista, "nowa" albo id klasy – edycja
 let editing = null; // edytowana klasa (null – nowa)
 let seq = 0;        // spóźnione odpowiedzi pomijamy
+let tiles = [];     // kafelki listy: { cls, text }
 
 export function openClasses(sub) {
   page = sub ?? "";
@@ -30,11 +35,9 @@ async function loadList() {
     const classes = await (await api("GET", `${roomApi()}/classes`)).json();
     if (mine !== seq) return;
     $("classes-error").textContent = "";
-    $("classes-list").replaceChildren(...(classes.length
-      ? classes.map(c => el("a", { className: "door-class-row", href: roomPage(`klasy/${c.id}`) },
-          el("b", { textContent: c.name }),
-          el("span", { className: "muted", textContent: pupilsText(c.students.length) }),
-          el("span", { className: "door-class-edit", textContent: "Edytuj →" })))
+    tiles = classes.map(cls => ({ cls, text: el("p") }));
+    showEntrances();
+    $("classes-list").replaceChildren(...(classes.length ? tiles.map(classTile)
       : [emptyState({ icon: "👩‍🎓", title: "Brak klas w tym pokoju", text: "Dodaj klasę: nazwę i listę uczniów." })]));
   } catch (e) {
     if (mine !== seq) return;
@@ -42,6 +45,36 @@ async function loadList() {
     $("classes-error").textContent = e.message;
   }
 }
+
+// Kafelek prowadzi do listy uczniów; reszta – to, co się z klasą robi na innych stronach pokoju – jest w menu.
+function classTile({ cls, text }) {
+  const go = (page, prepare) => () => { prepare(cls.id); location.hash = roomPage(page); };
+  return el("div", { className: "home-tile" },
+    classBadge(cls.name),
+    el("a", { className: "home-link", href: roomPage(`klasy/${cls.id}`), textContent: classTitle(cls.name) }),
+    ...moreMenu(`klasa ${cls.name}`, () => {
+      const busy = !!currentRoom()?.lessonActive;
+      return [
+        { icon: "i-lekcja", label: "Zacznij lekcję z tą klasą", hint: busy ? "W tym pokoju trwa już lekcja" : "", disabled: busy, onClick: go("", pickStartClass) },
+        { icon: "i-lock", label: "Otwórz wejście w Zamku", onClick: go("zamek", pickDoorClass) },
+        { icon: "i-star", label: "Nagrody klasy", onClick: go("nagrody", pickAwardsClass) },
+        { icon: "i-edit", label: "Zmień listę uczniów", href: roomPage(`klasy/${cls.id}`) },
+        "-",
+        { icon: "i-trash", label: "Usuń klasę", hint: "Nagrody i historia obecności zostają", danger: true, onClick: () => removeClass(cls) },
+      ];
+    }),
+    text);
+}
+
+// Liczba uczniów albo otwarte wejście. Zmienia się sam tekst, więc otwarte menu zostaje.
+function showEntrances() {
+  for (const { cls, text } of tiles) {
+    const entrance = roomEntrances(state.room).find(p => p.classId === cls.id);
+    text.className = `home-text${entrance ? " live" : ""}`;
+    text.textContent = entrance ? `Wejście otwarte, ${enteredText(entrance)}` : pupilsText(cls.students.length);
+  }
+}
+onDoorChange(() => { if (page === "") showEntrances(); });
 
 async function openEditor(id) {
   const mine = ++seq;
@@ -95,15 +128,16 @@ $("pupils-form").addEventListener("submit", async ev => {
   }
 });
 
-$("pupils-delete").addEventListener("click", async () => {
-  if (!editing) return;
-  const openOn = (doorState()?.panels ?? []).filter(p => p.classId === editing.id).map(p => p.name);
+$("pupils-delete").addEventListener("click", () => { if (editing) removeClass(editing); });
+
+async function removeClass(cls) {
+  const openOn = (doorState()?.panels ?? []).filter(p => p.classId === cls.id).map(p => p.name);
   const extra = openOn.length ? `\nWejście jest teraz otwarte dla tej klasy (${openOn.join(", ")}) – zostanie zamknięte.` : "";
-  if (!await ui.confirm(`Usunąć klasę ${editing.name} z listą uczniów?\nHistoria obecności i nagrody zostają.${extra}`, { yes: "Usuń", danger: true })) return;
+  if (!await ui.confirm(`Usunąć klasę ${cls.name} z listą uczniów?\nHistoria obecności i nagrody zostają.${extra}`, { yes: "Usuń", danger: true })) return;
   try {
-    await api("DELETE", `${roomApi()}/classes/${editing.id}`);
-    location.hash = roomPage("klasy");
+    await api("DELETE", `${roomApi()}/classes/${cls.id}`);
+    if (page === "") loadList(); else location.hash = roomPage("klasy");
   } catch (e) {
     ui.toast(e.message, "error");
   }
-});
+}
