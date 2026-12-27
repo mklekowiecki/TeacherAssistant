@@ -193,6 +193,10 @@ body {
 @keyframes clock-flash { 50% { background: #3a2a10; } }
 @media (prefers-reduced-motion: reduce) { .clock-screen.ringing { animation: none; } }
 .clock-unlock { position: absolute; bottom: max(16px, env(safe-area-inset-bottom)); color: var(--muted); font-size: clamp(.85rem, 2.2vh, 1.05rem); opacity: .8; }
+/* Zegar włączony przyciskiem: chowa go tylko „Wyłącz zegar” (w rogu, przygaszony, żeby nie odciągał uwagi od godziny). */
+.clock-off { display: none; position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); color: var(--muted); }
+.clock-screen.pinned { cursor: default; padding-bottom: calc(clamp(40px, 7vh, 60px) + 28px); }
+.clock-screen.pinned .clock-off { display: block; }
 
 /* ---------- Ustawienia zegara i sygnału ---------- */
 .monitor-settings { background: var(--surface); color: var(--text); border: 1px solid var(--edge); border-radius: 18px; padding: 24px; width: min(480px, 94vw); }

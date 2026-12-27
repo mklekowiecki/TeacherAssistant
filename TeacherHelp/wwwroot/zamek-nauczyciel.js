@@ -4,6 +4,7 @@
 // imienia – WELCOME i imię (albo anonimowe „Powrót”, np. z toalety) i listę ostatnich prób.
 // Po kilku minutach bez prób przy drzwiach (na dowolnym panelu) włącza się wygaszacz: godzina i czas do końca
 // lekcji/przerwy ze wspólnego schematu Dzwonka; dotknięcie albo próba wraca do poprzedniego widoku.
+// Zegar włączony przyciskiem „Zegar” jest na stałe: ani próby, ani dotknięcia go nie chowają, tylko „Wyłącz zegar”.
 // Sygnał przed końcem lekcji gra w każdym widoku (ustawienia osobne od Dzwonka, na serwerze).
 import { pad, fmtHM, fmtLeft, fmtDuration, defaultLessons, fetchLessons, stateAt, SOUNDS, playSound, audioReady, unlockAudio, createSignal } from "./bell-core.js";
 import { fillClassSelect, byRoom } from "./class-select.js";
@@ -394,19 +395,30 @@ let lessons = defaultLessons();
 let monitor = { idleMinutes: 1, warnMinutes: 5, sound: "gong", volume: 0.7 };
 let lastActivity = Date.now();
 let clockShown = false;
+let clockPinned = false;    // włączony przyciskiem „Zegar” – zostaje, dopóki nauczyciel nie stuknie „Wyłącz zegar”
 const signal = createSignal();
 const dateFmt = new Intl.DateTimeFormat("pl-PL", { weekday: "long", day: "numeric", month: "long" });
 
 const loggedIn = () => !$("app").classList.contains("hidden");
 
-// Próba przy drzwiach albo dotknięcie monitora: odliczanie od nowa i powrót do poprzedniego widoku.
+function showClock(pinned) {
+  clockShown = true;
+  clockPinned = pinned;
+  $("clock-screen").classList.toggle("pinned", pinned);
+  $("clock-screen").classList.remove("hidden");
+}
+
+function hideClock() {
+  lastActivity = Date.now();
+  clockShown = clockPinned = false;
+  $("clock-screen").classList.add("hidden");
+  $("clock-screen").classList.remove("ringing");
+}
+
+// Próba przy drzwiach albo klawisz: odliczanie od nowa i powrót do poprzedniego widoku (zegar włączony na stałe zostaje).
 function wake() {
   lastActivity = Date.now();
-  if (clockShown) {
-    clockShown = false;
-    $("clock-screen").classList.add("hidden");
-    $("clock-screen").classList.remove("ringing");
-  }
+  if (clockShown && !clockPinned) hideClock();
 }
 
 // Schemat lekcji (wspólny z Dzwonkiem) i ustawienia monitora – na starcie i co minutę.
@@ -428,10 +440,7 @@ function tick() {
       box.classList.add("ringing");
     }
   }
-  if (!clockShown && loggedIn() && !$("monitor-settings").open && now - lastActivity >= monitor.idleMinutes * 60_000) {
-    clockShown = true;
-    $("clock-screen").classList.remove("hidden");
-  }
+  if (!clockShown && loggedIn() && !$("monitor-settings").open && now - lastActivity >= monitor.idleMinutes * 60_000) showClock(false);
   if (clockShown) renderClock(now, st);
 }
 
@@ -472,9 +481,17 @@ function renderClock(now, st) {
   $("clock-unlock").classList.toggle("hidden", audioReady());
 }
 
-// Dotknięcie gdziekolwiek: budzi monitor i wpuszcza dźwięk (przeglądarka wymaga gestu użytkownika).
-document.addEventListener("pointerdown", () => { wake(); unlockAudio(); }, true);
+// Dotknięcie gdziekolwiek: odliczanie od nowa i dźwięk (przeglądarka wymaga gestu użytkownika).
+document.addEventListener("pointerdown", () => { lastActivity = Date.now(); unlockAudio(); }, true);
 document.addEventListener("keydown", () => { wake(); unlockAudio(); }, true);
+// Zegar chowa się dopiero na „click”: schowany już przy dotknięciu przepuściłby stuknięcie na przycisk pod spodem.
+$("clock-screen").addEventListener("click", wake);
+$("clock-on").addEventListener("click", () => {
+  showClock(true);
+  renderClock(new Date(), stateAt(new Date(), lessons));
+  $("clock-off").focus();
+});
+$("clock-off").addEventListener("click", hideClock);
 $("clock-screen").addEventListener("animationend", () => $("clock-screen").classList.remove("ringing"));
 
 // ---------- Ustawienia zegara i sygnału ----------

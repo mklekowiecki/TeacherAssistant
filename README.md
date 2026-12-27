@@ -593,6 +593,9 @@ Testy: `dotnet test` w katalogu `TeacherHelp/`.
   Przy liście: kopiowanie do schowka i „Zamknij wejście” – lista zostaje na ekranie do „OK”. Wejście można też otworzyć z monitora.
   Nad statusem pasek „Zadanie na drzwiach” z odpowiedzią i przyciskiem „Przelosuj” – panel losuje inne zadanie
   (`POST /api/teacher/door/panels/{id}/new-task`); gdy uczeń wybiera już imię, polecenie jest pomijane.
+  Zegar (godzina i czas do końca lekcji albo przerwy): po ustawionej liczbie minut bez prób włącza się sam i chowa go dotknięcie
+  albo próba przy drzwiach. Włączony przyciskiem „🕒 Zegar” zostaje na stałe – chowa go tylko „Wyłącz zegar”; próby i wejścia
+  w tym czasie nadal trafiają na listy pod zegarem.
 - Kara za zgadywanie (zniechęca do klikania na chybił trafił, nie karze za niewiedzę): liczą się tylko złe odpowiedzi
   szybsze niż 3 s (od pokazania zadania albo końca komunikatu o błędzie). Pierwsza – ostrzeżenie „Spokojnie – przeczytaj
   zadanie”, kolejne – blokada klawiatury 5, 10, 20, 40 s, najwyżej 60 s (bursztynowe odliczanie). Licznik jest panelu,

@@ -28,6 +28,7 @@
       <span class="spacer"></span>
       <span id="counter" class="counter"></span>
       <button id="toggle" type="button" class="btn btn-end">Pokaż statusy</button>
+      <button id="clock-on" type="button" class="btn" title="Włącz zegar na stałe – zniknie dopiero po „Wyłącz zegar”">🕒 Zegar</button>
       <button id="btn-monitor-settings" type="button" class="btn btn-icon" title="Zegar i sygnał" aria-label="Ustawienia zegara i sygnału">⚙</button>
       <button id="fullscreen" type="button" class="btn btn-icon" title="Pełny ekran" aria-label="Pełny ekran">⛶</button>
     </header>
@@ -97,7 +98,8 @@
   </main>
 
   <!-- Wygaszacz: po kilku minutach bez prób przy drzwiach – godzina i czas do końca lekcji/przerwy.
-       Dotknięcie albo próba na dowolnym panelu wraca do poprzedniego widoku. -->
+       Dotknięcie albo próba na dowolnym panelu wraca do poprzedniego widoku. Włączony przyciskiem „Zegar”
+       zostaje na stałe – chowa go tylko „Wyłącz zegar”. -->
   <section id="clock-screen" class="clock-screen hidden" aria-live="off">
     <div id="clock-time" class="clock-time">--:--</div>
     <div id="clock-date" class="clock-date"></div>
@@ -106,6 +108,7 @@
     <div id="clock-sub" class="clock-sub"></div>
     <div id="clock-progress" class="clock-progress hidden"><div id="clock-bar"></div></div>
     <div id="clock-unlock" class="clock-unlock hidden">🔇 Dotknij, aby włączyć dźwięk</div>
+    <button id="clock-off" type="button" class="btn clock-off">✕ Wyłącz zegar</button>
   </section>
 
   <dialog id="monitor-settings" class="monitor-settings">
