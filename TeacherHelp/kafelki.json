@@ -205,6 +205,26 @@
       "grupa": "materialy",
       "ikona": "puzzle",
       "kolor": "green"
+    },
+    {
+      "nazwa": "Matematyka 4-8",
+      "adres": "https://www.geogebra.org/m/eeQh6mX2",
+      "skrot": "Interaktywne aplety GeoGebry, kl. 4–8",
+      "opis": "Książka GeoGebry z apletami dla klas 4–8: liczby, ułamki, algebra, geometria, bryły, statystyka, zadania egzaminacyjne i zagadki",
+      "grupa": "materialy",
+      "przedmioty": ["matematyka"],
+      "ikona": "puzzle",
+      "kolor": "amber"
+    },
+    {
+      "nazwa": "PhET",
+      "adres": "https://phet.colorado.edu/pl",
+      "skrot": "Symulacje: chemia, fizyka, matematyka",
+      "opis": "Bezpłatne interaktywne symulacje online z chemii, fizyki i matematyki – polska wersja strony",
+      "grupa": "materialy",
+      "przedmioty": ["chemia", "fizyka", "matematyka"],
+      "ikona": "globe",
+      "kolor": "blue"
     }
   ]
 }

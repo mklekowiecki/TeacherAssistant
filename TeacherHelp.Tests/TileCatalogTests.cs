@@ -25,6 +25,8 @@ public sealed class TileCatalogTests : IDisposable
         Assert.Contains(result.List.Tiles, t => t.Address == "https://app.edtool.com/");
         Assert.Contains(result.List.Tiles, t => t.Address == "https://whiteboard.fi/");
         Assert.Contains(result.List.Tiles, t => t.Address == "https://learningapps.org/");
+        Assert.Contains(result.List.Tiles, t => t.Address == "https://www.geogebra.org/m/eeQh6mX2");
+        Assert.Contains(result.List.Tiles, t => t.Address == "https://phet.colorado.edu/pl");
         Assert.All(result.List.Tiles, t => Assert.InRange(t.Short?.Length ?? 0, 1, 45)); // dwa wiersze na kafelku
     }
 
